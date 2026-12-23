@@ -17,7 +17,7 @@
 - `node --check` clean for app.js and build-and-publish.js.
 - All assets return 200 from the local server.
 - 13/13 theme objects have required keys; 10/10 icon names match `data-icon` usage.
-- Legacy `NorthD-1.0-macOS.dmg` removed from disk, manifest and page.
+- Legacy `NorthD-1.0-macOS.dmg` removed from disk and manifest; current builds are `NorthD-macOS.dmg` (universal), `NorthD-macOS-AppleSilicon.dmg` (arm64) and `NorthD-macOS-Intel.dmg` (x86_64).
 
 ## Not verified
 - Visual appearance: no browser and no vision credits in this session, so composition and motion feel are unconfirmed by eye.

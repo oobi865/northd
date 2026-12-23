@@ -1,38 +1,48 @@
 {
   "version": "1.0.0",
-  "generated": "2026-12-21T03:27:36.064Z",
+  "generated": "2026-12-23T00:00:00.000Z",
   "artifacts": [
     {
-      "platform": "macOS",
-      "file": "NorthD-1.0-macOS.dmg",
-      "bytes": 687156,
-      "sha256": "04f8cc56b6a7222574bab87bbe867ef17983ccaeb35c66d5871c2a3c98997025",
-      "bundle": "NorthD-macOS.app",
-      "bundleBytes": 1601144
+      "platform": "macOS (universal)",
+      "file": "NorthD-macOS.dmg",
+      "bytes": 1248413,
+      "sha256": "34090d219cf1e7e2a27908816b63ab908271bd96ed83b1405c7f25e5b46258ba",
+      "bundle": "NorthD-macOS.app"
     },
     {
-      "platform": "iOS Simulator",
-      "file": "NorthD-1.0-iOS-Simulator.dmg",
-      "bytes": 671652,
-      "sha256": "99d2fd191f0953aa7a3a5822e0cd56c2ba4e1ce1a58922fcaeec49a3ea782834",
-      "bundle": "NorthD-iOS-Simulator.app",
-      "bundleBytes": 1578588
+      "platform": "macOS (Apple Silicon)",
+      "file": "NorthD-macOS-AppleSilicon.dmg",
+      "bytes": 1061179,
+      "sha256": "a01f8e9faefda3ec6d285d9a941f12dd22887be5c3595a5ef92ca363969e1d1d",
+      "bundle": "NorthD-macOS.app"
+    },
+    {
+      "platform": "macOS (Intel)",
+      "file": "NorthD-macOS-Intel.dmg",
+      "bytes": 1077236,
+      "sha256": "7a9611fddf4de8a263180e0ed1b4555de1cdbb5ea4725e84f621b01535e590d9",
+      "bundle": "NorthD-macOS.app"
     },
     {
       "platform": "iOS Device",
       "file": "NorthD-iOS-Device.zip",
-      "bytes": 193744,
-      "sha256": "a2d8e0ca9d9625e669df3eea62d99ba872b01869f86703be2462d91d8701f126",
-      "bundle": "NorthD-iOS-Device.app",
-      "bundleBytes": 808688
+      "bytes": 1342086,
+      "sha256": "9ec1a4ffafeff991ead0324cc4c5279161d2e3de6451f1fc1fd9cbc98e3a9f5f",
+      "bundle": "NorthD-iOS-Device.app"
     },
     {
       "platform": "visionOS Simulator",
       "file": "NorthD-visionOS-Simulator.zip",
-      "bytes": 394862,
-      "sha256": "bc8580569be59ddb9155af358be9768c642d00a90d27228f932ba3c01003cc13",
-      "bundle": "NorthD-visionOS-Simulator.app",
-      "bundleBytes": 1598657
+      "bytes": 1543359,
+      "sha256": "8c37efe32a130df1ba0f12ca1e663d3236dc5f8d4c1e7c65591ca1b0ca2fa626",
+      "bundle": "NorthD-visionOS-Simulator.app"
+    },
+    {
+      "platform": "Xcode project",
+      "file": "NorthD-1.0.xcodeproj.zip",
+      "bytes": 18681,
+      "sha256": "4d39a031d07e0ad952fcd51ea77032c3171905cc0e5cf006220fbae10ee03ac5",
+      "bundle": "NorthD.xcodeproj"
     }
   ]
 }

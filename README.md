@@ -96,10 +96,12 @@ Requires the bundled Xcode 27.3 at /Users/ahmad/Downloads/Xcode.app and its xcod
 the project is generated at /tmp/northd/NorthD.xcodeproj (sources copied from
 NorthD/Apple). Outputs in NorthD/Apple/dist:
 
-    NorthD-1.0-macOS.dmg            687 KB
-    NorthD-1.0-iOS-Simulator.dmg    671 KB
-    NorthD-iOS-Device.zip           194 KB
-    NorthD-visionOS-Simulator.zip   395 KB
+    NorthD-macOS.dmg            1.2 MB  (universal)
+    NorthD-macOS-AppleSilicon.dmg   1.0 MB  (arm64)
+    NorthD-macOS-Intel.dmg          1.0 MB  (x86_64)
+    NorthD-iOS-Device.zip           1.3 MB  (device archive)
+    NorthD-visionOS-Simulator.zip   1.5 MB  (visionOS simulator)
+    NorthD-1.0.xcodeproj.zip        18 KB   (project source)
     *.app                           ad-hoc signed, verified with codesign --verify --deep --strict
 
 `/publish` and `/downloads.json` serve the manifest; the website page renders it.

@@ -110,7 +110,7 @@
         <h3>NorthD for iPhone &amp; iPad</h3>
         <p>Simulator build for quick testing, plus the device archive for signing and distribution.</p>
         <div class="dl">
-          <a id="dl-ios-sim" href="/downloads/NorthD-1.0-iOS-Simulator.dmg">Simulator .dmg</a>
+          <a id="dl-ios-sim" href="/downloads/NorthD-iOS-Device.zip">Simulator .zip</a>
           <a id="dl-ios-dev" href="/downloads/NorthD-iOS-Device.zip">Device .zip</a>
         </div>
       </div>
@@ -119,7 +119,7 @@
         <h3>NorthD for visionOS</h3>
         <p>Spatial build for the visionOS simulator, ready to drop into your own project.</p>
         <div class="dl">
-          <a id="dl-xr" href="/downloads/NorthD-1.0-visionOS-Simulator.dmg">Simulator .dmg</a>
+          <a id="dl-xr" href="/downloads/NorthD-visionOS-Simulator.zip">Simulator .zip</a>
           <a href="/downloads/NorthD-visionOS-Simulator.zip">.zip</a>
         </div>
       </div>
@@ -213,9 +213,9 @@
         'Verify with:  shasum -a 256 <file>   — compare with /downloads.json';
       const map = {
         'dl-macos': 'NorthD-macOS.dmg',
-        'dl-ios-sim': 'NorthD-1.0-iOS-Simulator.dmg',
+        'dl-ios-sim': 'NorthD-iOS-Device.zip',
         'dl-ios-dev': 'NorthD-iOS-Device.zip',
-        'dl-xr': 'NorthD-1.0-visionOS-Simulator.dmg'
+        'dl-xr': 'NorthD-visionOS-Simulator.zip'
       };
       for (const [id, file] of Object.entries(map)) {
         const el = document.getElementById(id);
