@@ -1,0 +1,15 @@
+# Apple build outputs
+Apple/dist/
+*.dmg
+
+# OS artifacts
+.DS_Store
+
+# Environment
+.env
+
+# Server temp/state
+server/server.js
+
+# Scratch
+*.hermes/cache/pruned/*
