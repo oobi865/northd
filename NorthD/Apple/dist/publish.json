@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0",
+  "generated": "2026-12-21T03:27:36.064Z",
+  "artifacts": [
+    {
+      "platform": "macOS",
+      "file": "NorthD-1.0-macOS.dmg",
+      "bytes": 687156,
+      "sha256": "04f8cc56b6a7222574bab87bbe867ef17983ccaeb35c66d5871c2a3c98997025",
+      "bundle": "NorthD-macOS.app",
+      "bundleBytes": 1601144
+    },
+    {
+      "platform": "iOS Simulator",
+      "file": "NorthD-1.0-iOS-Simulator.dmg",
+      "bytes": 671652,
+      "sha256": "99d2fd191f0953aa7a3a5822e0cd56c2ba4e1ce1a58922fcaeec49a3ea782834",
+      "bundle": "NorthD-iOS-Simulator.app",
+      "bundleBytes": 1578588
+    },
+    {
+      "platform": "iOS Device",
+      "file": "NorthD-iOS-Device.zip",
+      "bytes": 193744,
+      "sha256": "a2d8e0ca9d9625e669df3eea62d99ba872b01869f86703be2462d91d8701f126",
+      "bundle": "NorthD-iOS-Device.app",
+      "bundleBytes": 808688
+    },
+    {
+      "platform": "visionOS Simulator",
+      "file": "NorthD-visionOS-Simulator.zip",
+      "bytes": 394862,
+      "sha256": "bc8580569be59ddb9155af358be9768c642d00a90d27228f932ba3c01003cc13",
+      "bundle": "NorthD-visionOS-Simulator.app",
+      "bundleBytes": 1598657
+    }
+  ]
+}

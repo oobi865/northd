@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NorthD — the best browser ever, by Pixel Arts</title>
+<meta name="description" content="NorthD by Pixel Arts. Native browser builds for macOS, iOS, iPadOS and visionOS with terminal shells, split view, private tabs and Veyra. Download 1.0.">
+<meta property="og:title" content="NorthD — the best browser ever">
+<meta property="og:description" content="Native builds for macOS, iOS, iPadOS and visionOS. Terminal in every tier, split screen, private tabs, Veyra.">
+<meta property="og:type" content="website">
+<style>
+  :root{
+    --fg:#e9ecf2; --muted:#98a2b3; --accent:#6ea8fe; --accent2:#8b7bff;
+    --card:#121722; --line:#232b38; --bg:#0a0d13;
+    --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  header.site{position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);
+    background:rgba(10,13,19,.82);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:16px;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em;color:var(--fg)}
+  .brand:hover{text-decoration:none}
+  .brand .dot{width:22px;height:22px;border-radius:7px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  .nav .spacer{flex:1}
+  .nav a.btn{color:var(--fg);border:1px solid var(--line);padding:8px 14px;border-radius:10px;font-size:14px}
+  .nav a.btn:hover{border-color:#39445a;text-decoration:none}
+  .hero{padding:84px 0 56px}
+  .pill{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);
+    border:1px solid var(--line);border-radius:999px;padding:6px 12px;margin-bottom:22px}
+  .pill .live{width:7px;height:7px;border-radius:50%;background:#4ade80}
+  h1{font-size:clamp(34px,6vw,64px);line-height:1.05;letter-spacing:-.03em;margin:0 0 18px}
+  h1 em{font-style:normal;background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{color:var(--muted);font-size:clamp(16px,2vw,19px);max-width:640px;margin:0 0 32px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:12px;
+    font-weight:650;font-size:15px;border:1px solid transparent;cursor:pointer}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#06101f}
+  .btn-primary:hover{text-decoration:none;filter:brightness(1.06)}
+  .btn-ghost{background:transparent;border-color:var(--line);color:var(--fg)}
+  .btn-ghost:hover{border-color:#39445a;text-decoration:none}
+  .meta{color:var(--muted);font-size:13px;margin-top:16px}
+  section{padding:56px 0}
+  h2{font-size:clamp(24px,3.4vw,34px);letter-spacing:-.02em;margin:0 0 8px}
+  .sub{color:var(--muted);margin:0 0 28px;max-width:620px}
+  .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+  .card h3{margin:0 0 6px;font-size:17px}
+  .card p{margin:0 0 14px;color:var(--muted);font-size:14px}
+  .platform{font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+  .dl{display:flex;gap:8px;flex-wrap:wrap}
+  .dl a{font-size:13.5px;padding:8px 12px;border-radius:9px;border:1px solid var(--line);color:var(--fg)}
+  .dl a:hover{border-color:var(--accent);text-decoration:none}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase}
+  tr:last-child td{border-bottom:none}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:var(--muted)}
+  .features{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  .feature{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .feature b{display:block;margin-bottom:6px}
+  .feature span{color:var(--muted);font-size:14px}
+  footer.site{border-top:1px solid var(--line);padding:36px 0 56px;color:var(--muted);font-size:13.5px}
+  .foot{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+  .hash{font-size:11.5px;word-break:break-all}
+</style>
+</head>
+<body>
+<header class="site">
+  <div class="wrap nav">
+    <a class="brand" href="/"><span class="dot"></span> NorthD <span class="mono" style="font-weight:400">by Pixel Arts</span></a>
+    <span class="spacer"></span>
+    <a href="#download" class="btn">Download</a>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="hero">
+    <div class="pill"><span class="live"></span> Version 1.0 — available for macOS, iOS and visionOS</div>
+    <h1>The best browser<br>ever <em>built right.</em></h1>
+    <p class="lede">NorthD is a fast, native browser with tabs, split view, private browsing, a built-in
+      terminal in every tier, Veyra, and the Pixel Arts assistant — AhmadGPT — right where you need it.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="#download">Download NorthD 1.0</a>
+      <a class="btn btn-ghost" href="/NorthD/">Try the web app</a>
+    </div>
+    <div class="meta" id="meta">Loading build info…</div>
+  </div>
+
+  <section id="download">
+    <h2>Choose your platform</h2>
+    <p class="sub">Each download is signed and includes the NorthD icon. Verify hashes in the table below.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="platform">macOS 14+ · arm64</div>
+        <h3>NorthD for Mac</h3>
+        <p>Native windowed browser: tabs, split screen, private tabs, terminal, Veyra and downloads.</p>
+        <div class="dl"><a id="dl-macos" href="/downloads/NorthD-macOS.dmg">Download .dmg</a></div>
+      </div>
+      <div class="card">
+        <div class="platform">iOS / iPadOS 17+</div>
+        <h3>NorthD for iPhone &amp; iPad</h3>
+        <p>Simulator build for quick testing, plus the device archive for signing and distribution.</p>
+        <div class="dl">
+          <a id="dl-ios-sim" href="/downloads/NorthD-1.0-iOS-Simulator.dmg">Simulator .dmg</a>
+          <a id="dl-ios-dev" href="/downloads/NorthD-iOS-Device.zip">Device .zip</a>
+        </div>
+      </div>
+      <div class="card">
+        <div class="platform">visionOS 2+</div>
+        <h3>NorthD for visionOS</h3>
+        <p>Spatial build for the visionOS simulator, ready to drop into your own project.</p>
+        <div class="dl">
+          <a id="dl-xr" href="/downloads/NorthD-1.0-visionOS-Simulator.dmg">Simulator .dmg</a>
+          <a href="/downloads/NorthD-visionOS-Simulator.zip">.zip</a>
+        </div>
+      </div>
+      <div class="card">
+        <div class="platform">Any · web</div>
+        <h3>NorthD in the browser</h3>
+        <p>The full experience with no install: tabs, split, private, terminal, Veyra, themes.</p>
+        <div class="dl"><a href="/NorthD/">Open NorthD</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>All downloads</h2>
+    <p class="sub">Every artifact, with its size and SHA-256 so you can verify what you downloaded.</p>
+    <table>
+      <thead><tr><th>File</th><th>Platform</th><th>Format</th><th>Size</th><th>SHA-256</th></tr></thead>
+      <tbody id="downloads-body">
+        <tr><td colspan="5" class="mono">Loading…</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Store submission</h2>
+    <p class="sub">The pipeline that produces App Store / Mac App Store packages is in
+       <code>scripts/store-submit.js</code>. It stops before writing any artifact when credentials are absent.</p>
+    <table>
+      <thead><tr><th>Target</th><th>Package</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>macOS</td><td>NorthD-1.0.0-macos.pkg</td><td style="color:#fbbf24">Blocked: no Developer ID certificate</td></tr>
+        <tr><td>macOS</td><td>NorthD-1.0.0-macos.dmg (notarized)</td><td style="color:#fbbf24">Blocked: no notarization credentials</td></tr>
+        <tr><td>iOS / iPadOS</td><td>NorthD-1.0.0-ios.ipa</td><td style="color:#fbbf24">Blocked: no team / distribution certificate</td></tr>
+        <tr><td>visionOS</td><td>NorthD-1.0.0-xros.ipa</td><td style="color:#fbbf24">Blocked: no team / distribution certificate</td></tr>
+      </tbody>
+    </table>
+    <p class="mono" style="margin-top:18px">What you need: a Developer ID Application cert + notary keychain profile for macOS;
+      an Apple Distribution cert + App Store Connect API key (or Transporter) for iOS/visionOS. With those set,
+      <code>node scripts/store-submit.js --all</code> produces the packages.</p>
+  </section>
+
+  <section>
+    <h2>Built in</h2>
+    <div class="features">
+      <div class="feature"><b>Terminal, always</b><span>Real shell sessions inside the browser, in every tier — not a demo prompt.</span></div>
+      <div class="feature"><b>Split screen</b><span>Two sites side by side, each with its own history and tabs.</span></div>
+      <div class="feature"><b>Private tabs</b><span>Separate storage, never written to history or bookmarks.</span></div>
+      <div class="feature"><b>Veyra &amp; AI themes</b><span>Prompt-driven theming with generated palettes.</span></div>
+      <div class="feature"><b>AhmadGPT</b><span>The Pixel Arts assistant, with the AGPT model family reserved and never faked.</span></div>
+      <div class="feature"><b>Five tiers</b><span>Free, Plus, Elite, Pro and Ultra — distinct layouts, gated features.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>App icon</h2>
+    <p class="sub">Built from your artwork. Embedded in every .app bundle and package; PNG available directly.</p>
+    <p><img src="/website/icon.png" alt="NorthD app icon" width="180" style="border-radius:22px;box-shadow:0 12px 40px rgba(0,0,0,.45)"></p>
+    <div class="dl" style="margin-top:14px"><a href="/downloads/icon.png">Download icon PNG</a></div>
+  </section>
+
+<section>
+    <h2>Verify a download</h2>
+    <p class="sub">SHA-256 values are in <a href="/downloads.json">downloads.json</a> and in the table above.</p>
+    <p class="mono" id="verify">Fetching hashes…</p>
+  </section>
+</div>
+
+<footer class="site">
+  <div class="wrap foot">
+    <div>© 2026 Pixel Arts. NorthD is an independent project; not affiliated with Apple.</div>
+    <div class="mono">Builds are ad-hoc signed until a Developer ID or App Store account is configured.</div>
+  </div>
+</footer>
+
+<script>
+  const fmt = (n) => (n / 1048576).toFixed(2) + ' MB';
+  fetch('/downloads.json')
+    .then(r => r.json())
+    .then(m => {
+      document.getElementById('meta').textContent =
+        'Version ' + m.version + ' — built ' + new Date(m.generated).toLocaleString();
+      document.getElementById('downloads-body').innerHTML = m.artifacts.map(a =>
+        `<tr>
+           <td><a href="/downloads/${encodeURIComponent(a.file)}">${a.file}</a></td>
+           <td style="color:var(--muted)">${a.platform}</td>
+           <td style="color:var(--muted)">${a.file.endsWith('.dmg') ? '.dmg' : '.zip'}</td>
+           <td style="color:var(--muted)">${fmt(a.bytes)}</td>
+           <td class="hash">${a.sha256.slice(0, 32)}…</td>
+         </tr>`).join('');
+      document.getElementById('verify').textContent =
+        'Verify with:  shasum -a 256 <file>   — compare with /downloads.json';
+      const map = {
+        'dl-macos': 'NorthD-macOS.dmg',
+        'dl-ios-sim': 'NorthD-1.0-iOS-Simulator.dmg',
+        'dl-ios-dev': 'NorthD-iOS-Device.zip',
+        'dl-xr': 'NorthD-1.0-visionOS-Simulator.dmg'
+      };
+      for (const [id, file] of Object.entries(map)) {
+        const el = document.getElementById(id);
+        if (el && m.artifacts.some(a => a.file === file)) el.href = '/downloads/' + file;
+      }
+    })
+    .catch(() => {
+      document.getElementById('downloads-body').innerHTML =
+        '<tr><td colspan="5" class="mono">Could not load /downloads.json — start the Pixel Arts server (node server/server.js) to enable downloads.</td></tr>';
+      document.getElementById('verify').textContent = 'Start the Pixel Arts server to enable downloads.';
+    });
+</script>
+</body>
+</html>

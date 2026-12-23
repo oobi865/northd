@@ -1,0 +1,2070 @@
+/* NorthD browser shell. Pages are fetched server-side and rendered in a sandboxed
+   iframe so a web app can display them without being blocked by X-Frame-Options. */
+(function () {
+  'use strict';
+
+  const P = window.Pixel;
+  const $ = P.$;
+  const $$ = P.$$;
+  const esc = P.esc;
+
+  const PROFILE_KEY = 'northd.profiles.v1';
+  const dataKey = (id) => `northd.data.${id}`;
+  const UI_KEY = 'northd.ui.v1';
+  const HOUR = 3600000;
+
+  const TIERS = {
+    free: {
+      name: 'Free', desc: 'Essential browsing and basic AI help.', requests: 20,
+      models: ['openai-gpt-4-1-mini'],
+      features: { veyra: false, split: false, wallpaper: false, voice: true, favorites: false },
+    },
+    plus: {
+      name: 'Plus', desc: 'More capable models, voice and better organization.', requests: 60,
+      models: ['openai-gpt-4-1-mini', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
+      features: { veyra: false, split: false, wallpaper: false, voice: true, favorites: false },
+    },
+    elite: {
+      name: 'Elite', desc: 'Advanced models, research, coding help and automation.', requests: 150,
+      models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
+      features: { veyra: false, split: false, wallpaper: true, voice: true, favorites: true },
+    },
+    pro: {
+      name: 'Pro', desc: 'Professional workspace with approval-based Veyra actions.', requests: 400,
+      models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
+      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: true },
+    },
+    ultra: {
+      name: 'Ultra', desc: 'The complete NorthD experience, all in one workspace.', requests: 1000,
+      models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
+      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: true, everything: true },
+    },
+  };
+
+  const LAYOUTS = {
+    free: { id: 'essentials', name: 'Essentials' },
+    plus: { id: 'dashboard', name: 'Dashboard' },
+    elite: { id: 'workspace', name: 'Workspace' },
+    pro: { id: 'studio', name: 'Studio' },
+    ultra: { id: 'nexus', name: 'Nexus' },
+  };
+
+  function layoutForTier(tierId) {
+    return LAYOUTS[tierId] || LAYOUTS.free;
+  }
+
+  const THEMES = {
+    liquid: {
+      name: 'Liquid Glass Blue', bg: '#060b14', panel: '#0b1220', panel2: '#101a2c',
+      text: '#e8eefc', muted: '#9aa8c0', faint: '#71809c',
+      accent: '#4f8cff', accent2: '#22d3ee', accentSoft: 'rgba(79,140,255,.16)',
+      border: 'rgba(148,163,184,.18)', borderStrong: 'rgba(148,163,184,.34)',
+      glass: 'rgba(255,255,255,.06)', glassStrong: 'rgba(255,255,255,.11)',
+      nt: 'radial-gradient(1100px 760px at 18% 8%, rgba(79,140,255,.3), transparent 60%), radial-gradient(900px 620px at 92% 92%, rgba(34,211,238,.18), transparent 60%), #060b14',
+      scrim: 'linear-gradient(rgba(4,8,18,.5), rgba(4,8,18,.2))',
+      swatch: 'linear-gradient(135deg,#4f8cff,#22d3ee)',
+    },
+    midnight: {
+      name: 'Midnight Black', bg: '#050505', panel: '#0c0c0e', panel2: '#131316',
+      text: '#e9e9ef', muted: '#a0a0ad', faint: '#7b7b87',
+      accent: '#8b5cf6', accent2: '#22d3ee', accentSoft: 'rgba(139,92,246,.16)',
+      border: 'rgba(160,160,173,.16)', borderStrong: 'rgba(160,160,173,.3)',
+      glass: 'rgba(255,255,255,.05)', glassStrong: 'rgba(255,255,255,.09)',
+      nt: 'radial-gradient(900px 620px at 82% 12%, rgba(139,92,246,.24), transparent 60%), #050505',
+      scrim: 'linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,.25))',
+      swatch: 'linear-gradient(135deg,#8b5cf6,#22d3ee)',
+    },
+    galaxy: {
+      name: 'Galaxy Purple', bg: '#0b0716', panel: '#120b22', panel2: '#1b1030',
+      text: '#efe9ff', muted: '#b3a6cc', faint: '#8b7ca8',
+      accent: '#a78bfa', accent2: '#f472b6', accentSoft: 'rgba(167,139,250,.16)',
+      border: 'rgba(167,139,250,.18)', borderStrong: 'rgba(167,139,250,.34)',
+      glass: 'rgba(255,255,255,.055)', glassStrong: 'rgba(255,255,255,.1)',
+      nt: 'radial-gradient(1000px 720px at 18% 18%, rgba(167,139,250,.28), transparent 60%), radial-gradient(820px 600px at 92% 84%, rgba(244,114,182,.18), transparent 60%), #0b0716',
+      scrim: 'linear-gradient(rgba(10,6,18,.6), rgba(10,6,18,.25))',
+      swatch: 'linear-gradient(135deg,#a78bfa,#f472b6)',
+    },
+    aqua: {
+      name: 'Aqua Frutiger Aero', bg: '#eef7fd', panel: '#ffffff', panel2: '#f4f9fd',
+      text: '#0b1a2b', muted: '#4b6178', faint: '#6f8299',
+      accent: '#0ea5e9', accent2: '#34d399', accentSoft: 'rgba(14,165,233,.14)',
+      border: 'rgba(11,26,43,.12)', borderStrong: 'rgba(11,26,43,.22)',
+      glass: 'rgba(255,255,255,.78)', glassStrong: 'rgba(255,255,255,.96)',
+      nt: 'radial-gradient(1000px 720px at 18% 8%, rgba(52,211,153,.28), transparent 60%), radial-gradient(900px 620px at 92% 92%, rgba(14,165,233,.22), transparent 60%), #eaf7ff',
+      scrim: 'linear-gradient(rgba(255,255,255,.62), rgba(255,255,255,.28))',
+      swatch: 'linear-gradient(135deg,#0ea5e9,#34d399)',
+    },
+    gold: {
+      name: 'Luxury Gold', bg: '#0d0a04', panel: '#16110a', panel2: '#1f1810',
+      text: '#f6ecd8', muted: '#c9b894', faint: '#9a8868',
+      accent: '#d4af37', accent2: '#f5d78e', accentSoft: 'rgba(212,175,55,.16)',
+      border: 'rgba(212,175,55,.18)', borderStrong: 'rgba(212,175,55,.36)',
+      glass: 'rgba(255,255,255,.05)', glassStrong: 'rgba(255,255,255,.09)',
+      nt: 'radial-gradient(900px 620px at 50% 0%, rgba(212,175,55,.22), transparent 62%), #0d0a04',
+      scrim: 'linear-gradient(rgba(10,8,4,.58), rgba(10,8,4,.25))',
+      swatch: 'linear-gradient(135deg,#d4af37,#f5d78e)',
+    },
+    cyber: {
+      name: 'Cyber Neon', bg: '#05070d', panel: '#0a1020', panel2: '#0f1830',
+      text: '#e6fbff', muted: '#93b6c4', faint: '#6d8b99',
+      accent: '#22d3ee', accent2: '#a855f7', accentSoft: 'rgba(34,211,238,.15)',
+      border: 'rgba(34,211,238,.16)', borderStrong: 'rgba(34,211,238,.34)',
+      glass: 'rgba(255,255,255,.05)', glassStrong: 'rgba(255,255,255,.09)',
+      nt: 'radial-gradient(900px 620px at 82% 18%, rgba(168,85,247,.24), transparent 60%), radial-gradient(700px 500px at 8% 92%, rgba(34,211,238,.18), transparent 60%), #05070d',
+      scrim: 'linear-gradient(rgba(3,6,12,.62), rgba(3,6,12,.25))',
+      swatch: 'linear-gradient(135deg,#22d3ee,#a855f7)',
+    },
+    impressionist: {
+      name: 'Impressionist', bg: '#141019', panel: '#1e1826', panel2: '#2a2133',
+      text: '#f6efe4', muted: '#c3b3a2', faint: '#95857a',
+      accent: '#e08a5c', accent2: '#7fb7d6', accentSoft: 'rgba(224,138,92,.16)',
+      border: 'rgba(224,138,92,.18)', borderStrong: 'rgba(224,138,92,.34)',
+      glass: 'rgba(255,244,230,.07)', glassStrong: 'rgba(255,244,230,.13)',
+      nt: 'radial-gradient(1000px 720px at 22% 18%, rgba(224,138,92,.3), transparent 62%), radial-gradient(820px 600px at 88% 84%, rgba(127,183,214,.24), transparent 62%), #141019',
+      scrim: 'linear-gradient(rgba(12,9,14,.6), rgba(12,9,14,.24))',
+      swatch: 'linear-gradient(135deg,#e08a5c,#7fb7d6)',
+    },
+    artnouveau: {
+      name: 'Art Nouveau', bg: '#120f1a', panel: '#1b1626', panel2: '#26203a',
+      text: '#f3ead8', muted: '#c2b39b', faint: '#94876f',
+      accent: '#d9a441', accent2: '#8fae6b', accentSoft: 'rgba(217,164,65,.16)',
+      border: 'rgba(217,164,65,.18)', borderStrong: 'rgba(217,164,65,.34)',
+      glass: 'rgba(240,228,200,.06)', glassStrong: 'rgba(240,228,200,.12)',
+      nt: 'radial-gradient(900px 620px at 78% 14%, rgba(217,164,65,.24), transparent 62%), radial-gradient(760px 560px at 12% 90%, rgba(143,174,107,.2), transparent 62%), #120f1a',
+      scrim: 'linear-gradient(rgba(12,10,14,.62), rgba(12,10,14,.24))',
+      swatch: 'linear-gradient(135deg,#d9a441,#8fae6b)',
+    },
+    bauhaus: {
+      name: 'Bauhaus', bg: '#101014', panel: '#18181e', panel2: '#22222b',
+      text: '#f2f2f2', muted: '#b6b6c0', faint: '#8b8b96',
+      accent: '#e04f39', accent2: '#2f6be0', accentSoft: 'rgba(224,79,57,.15)',
+      border: 'rgba(224,79,57,.18)', borderStrong: 'rgba(224,79,57,.34)',
+      glass: 'rgba(255,255,255,.06)', glassStrong: 'rgba(255,255,255,.12)',
+      nt: 'radial-gradient(820px 620px at 24% 78%, rgba(224,79,57,.28), transparent 62%), radial-gradient(760px 600px at 82% 18%, rgba(47,107,224,.26), transparent 62%), #101014',
+      scrim: 'linear-gradient(rgba(8,8,12,.62), rgba(8,8,12,.24))',
+      swatch: 'linear-gradient(135deg,#e04f39,#2f6be0)',
+    },
+    ukiyo: {
+      name: 'Ukiyo', bg: '#0b1020', panel: '#121a33', panel2: '#1b2748',
+      text: '#e8eefc', muted: '#a9b6d6', faint: '#7c89ad',
+      accent: '#4f7cff', accent2: '#e85d75', accentSoft: 'rgba(79,124,255,.16)',
+      border: 'rgba(79,124,255,.18)', borderStrong: 'rgba(79,124,255,.34)',
+      glass: 'rgba(255,255,255,.06)', glassStrong: 'rgba(255,255,255,.12)',
+      nt: 'radial-gradient(900px 620px at 18% 80%, rgba(79,124,255,.28), transparent 62%), radial-gradient(760px 560px at 84% 16%, rgba(232,93,117,.22), transparent 62%), #0b1020',
+      scrim: 'linear-gradient(rgba(6,10,20,.64), rgba(6,10,20,.24))',
+      swatch: 'linear-gradient(135deg,#4f7cff,#e85d75)',
+    },
+    forest: {
+      name: 'Forest', bg: '#08100c', panel: '#0e1812', panel2: '#16241b',
+      text: '#e9f2ea', muted: '#a9bfb0', faint: '#7d9184',
+      accent: '#6fbf73', accent2: '#3fa796', accentSoft: 'rgba(111,191,115,.16)',
+      border: 'rgba(111,191,115,.18)', borderStrong: 'rgba(111,191,115,.34)',
+      glass: 'rgba(235,255,240,.055)', glassStrong: 'rgba(235,255,240,.11)',
+      nt: 'radial-gradient(900px 620px at 22% 22%, rgba(111,191,115,.24), transparent 62%), radial-gradient(780px 580px at 86% 86%, rgba(63,167,150,.2), transparent 62%), #08100c',
+      scrim: 'linear-gradient(rgba(5,10,8,.62), rgba(5,10,8,.24))',
+      swatch: 'linear-gradient(135deg,#6fbf73,#3fa796)',
+    },
+    rose: {
+      name: 'Rose Quartz', bg: '#160e14', panel: '#211520', panel2: '#2d1e2c',
+      text: '#f7e9ee', muted: '#cbb0bd', faint: '#9c8492',
+      accent: '#e58aa8', accent2: '#b98ad6', accentSoft: 'rgba(229,138,168,.16)',
+      border: 'rgba(229,138,168,.18)', borderStrong: 'rgba(229,138,168,.34)',
+      glass: 'rgba(255,235,242,.06)', glassStrong: 'rgba(255,235,242,.12)',
+      nt: 'radial-gradient(920px 640px at 26% 16%, rgba(229,138,168,.26), transparent 62%), radial-gradient(780px 580px at 84% 88%, rgba(185,138,214,.22), transparent 62%), #160e14',
+      scrim: 'linear-gradient(rgba(16,10,14,.62), rgba(16,10,14,.24))',
+      swatch: 'linear-gradient(135deg,#e58aa8,#b98ad6)',
+    },
+    mono: {
+      name: 'Monochrome', bg: '#0a0a0b', panel: '#131315', panel2: '#1c1c1f',
+      text: '#ececee', muted: '#a8a8b0', faint: '#82828c',
+      accent: '#d8d8e0', accent2: '#8e8ea0', accentSoft: 'rgba(216,216,224,.14)',
+      border: 'rgba(216,216,224,.18)', borderStrong: 'rgba(216,216,224,.34)',
+      glass: 'rgba(255,255,255,.05)', glassStrong: 'rgba(255,255,255,.1)',
+      nt: 'radial-gradient(900px 640px at 50% 0%, rgba(216,216,224,.14), transparent 62%), #0a0a0b',
+      scrim: 'linear-gradient(rgba(6,6,8,.64), rgba(6,6,8,.26))',
+      swatch: 'linear-gradient(135deg,#d8d8e0,#8e8ea0)',
+    },
+  };
+
+  const DEFAULT_UI = () => ({
+    sidebarOpen: true,
+    sidebarTab: 'clickgpt',
+    split: false,
+    custom: null,
+    theme: 'liquid',
+    accent: '',
+    font: 'system',
+    animations: true,
+    wallpaper: '',
+    hero: 'mona',
+    sideLeft: false,
+    clickModel: '',
+    extensions: { adblock: false, reader: false, notes: false, night: true },
+  });
+
+  let profiles = loadProfiles();
+  let activeProfileId = profiles[0].id;
+  let data = loadData(activeProfileId);
+  let tabs = [makeTab()];
+  let activeTabId = tabs[0].id;
+  let ui = loadUi();
+  let splitTab = null;
+  let frameUrl = null;
+  let splitFrameUrl = null;
+  let veyraController = null;
+
+  function makeTab(partial = {}) {
+    return Object.assign({
+      id: P.uid(),
+      url: null,
+      title: 'New Tab',
+      newtab: true,
+      history: [],
+      forward: [],
+      private: false,
+    }, partial);
+  }
+
+  function loadProfiles() {
+    try {
+      const raw = localStorage.getItem(PROFILE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length) return parsed;
+      }
+    } catch { /* fall through */ }
+    return [{ id: P.uid(), name: 'Ahmad', tier: 'free', createdAt: Date.now() }];
+  }
+
+  function emptyData() {
+    return {
+      bookmarks: [],
+      history: [],
+      downloads: [],
+      usage: { count: 0, start: 0 },
+      clickChat: [],
+    };
+  }
+
+  function loadData(id) {
+    try {
+      const raw = localStorage.getItem(dataKey(id));
+      return raw ? { ...emptyData(), ...JSON.parse(raw) } : emptyData();
+    } catch {
+      return emptyData();
+    }
+  }
+
+  function saveData() {
+    try { localStorage.setItem(dataKey(activeProfileId), JSON.stringify(data)); } catch { /* ignore */ }
+  }
+
+  function saveProfiles() {
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profiles)); } catch { /* ignore */ }
+  }
+
+  function loadUi() {
+    try {
+      const raw = localStorage.getItem(UI_KEY);
+      return raw ? { ...DEFAULT_UI(), ...JSON.parse(raw), extensions: { ...DEFAULT_UI().extensions, ...((JSON.parse(raw).extensions) || {}) } } : DEFAULT_UI();
+    } catch {
+      return DEFAULT_UI();
+    }
+  }
+
+  function saveUi() {
+    try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* ignore */ }
+  }
+
+  function activeProfile() {
+    return profiles.find((p) => p.id === activeProfileId) || profiles[0];
+  }
+
+  function tier() {
+    return TIERS[activeProfile().tier] || TIERS.free;
+  }
+
+  function can(feature) {
+    return Boolean(tier().features[feature]);
+  }
+
+  function activeTab() {
+    return tabs.find((t) => t.id === activeTabId) || tabs[0];
+  }
+
+  function applyTheme() {
+    const t = ui.custom ? { ...THEMES.liquid, ...ui.custom } : (THEMES[ui.theme] || THEMES.liquid);
+    const root = document.documentElement;
+    const set = (k, v) => root.style.setProperty(k, v);
+    const accent = ui.accent || t.accent;
+
+    set('--pa-bg', t.bg);
+    set('--pa-panel', t.panel);
+    set('--pa-panel-2', t.panel2);
+    set('--text', t.text);
+    set('--muted', t.muted);
+    set('--faint', t.faint);
+    set('--border', t.border);
+    set('--border-strong', t.borderStrong);
+    set('--accent', accent);
+    set('--accent-2', ui.accent ? ui.accent : t.accent2);
+    set('--accent-soft', t.accentSoft);
+    set('--glass', t.glass);
+    set('--glass-strong', t.glassStrong);
+    set('--nt-bg', t.nt);
+    set('--nt-scrim', t.scrim);
+    set('--nt-wallpaper', ui.wallpaper ? `url("${ui.wallpaper}")` : 'none');
+    set('--pa-font', ui.font === 'serif'
+      ? 'Georgia, "Times New Roman", serif'
+      : ui.font === 'mono'
+        ? 'ui-monospace, "SF Mono", Menlo, monospace'
+        : '"Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif');
+
+    document.body.classList.toggle('side-left', ui.sideLeft);
+    document.body.classList.toggle('reduce-motion', !ui.animations);
+    document.body.dataset.layout = layoutForTier(activeProfile().tier).id;
+    document.body.dataset.tier = activeProfile().tier;
+    document.getElementById('app').classList.toggle('sidebar-closed', !ui.sidebarOpen);
+
+    $$('.theme-chip').forEach((btn) => btn.classList.toggle('active', btn.dataset.theme === ui.theme));
+    $$('.theme-swatch').forEach((btn) => btn.classList.toggle('active', btn.dataset.theme === ui.theme && !ui.custom));
+
+    $('#tierBtn').textContent = tier().name;
+    $('#ntTierName').textContent = tier().name;
+    $('#ntTierDesc').textContent = tier().desc;
+    $('#ntLayoutName').textContent = `${layoutForTier(activeProfile().tier).name} layout`;
+    $('#sidebarBtn').textContent = ui.sidebarOpen ? '◧' : '☰';
+    renderVeyraLock();
+    updateStatus();
+  }
+
+  function renderVeyraLock() {
+    const run = $('#veyraRun');
+    if (!run) return;
+    if (can('veyra')) {
+      run.disabled = false;
+      run.textContent = 'Run Veyra';
+      run.title = 'Run Veyra with the current permissions';
+    } else {
+      run.disabled = true;
+      run.textContent = 'Pro required';
+      run.title = 'Veyra is available on Pro and Ultra. Switch tier in Settings.';
+    }
+  }
+
+  function updateStatus() {
+    const used = data.usage?.count || 0;
+    $('#statusRight').textContent = `${tier().name} · ${used}/${tier().requests} requests this hour`;
+    $('#ntQuota').textContent = `${used}/${tier().requests} requests this hour`;
+    $('#tierBtn').textContent = tier().name;
+    const tab = activeTab();
+    $('#statusLeft').textContent = tab?.newtab ? 'New Tab' : (tab?.title || tab?.url || 'New Tab');
+  }
+
+  function useRequest() {
+    const now = Date.now();
+    if (!data.usage || now - data.usage.start > HOUR) data.usage = { count: 0, start: now };
+    if (data.usage.count >= tier().requests) {
+      P.toast(`Hourly limit reached for ${tier().name} (${tier().requests}/hr). Upgrade or wait for the window to reset.`, 'error');
+      return false;
+    }
+    data.usage.count += 1;
+    saveData();
+    updateStatus();
+    return true;
+  }
+
+  function errorText(err) {
+    const code = err && err.code;
+    if (code === 'internal_not_deployed') {
+      return 'AGPT is Pixel Arts’ own model family and is not deployed in this build. It will not run a substitute. Choose a connected external model, or deploy AGPT first.';
+    }
+    if (code === 'no_provider_key') {
+      return 'No model key is configured on the Pixel Arts server. Set the matching API key in the server environment and restart it. The browser never stores the key.';
+    }
+    if (err && err.status === 429) return 'Too many requests. Wait a minute and try again.';
+    return (err && err.message) || 'Something went wrong. No answer was produced.';
+  }
+
+  /* ---------- tabs / viewport ---------- */
+
+  function renderTabs() {
+    $('#tabs').innerHTML = tabs.map((tab) => `
+      <div class="nd-tab ${tab.id === activeTabId ? 'active' : ''}" data-tab="${tab.id}">
+        <span class="tab-title" title="${esc(tab.title)}">${tab.private ? '◪ ' : ''}${esc(tab.title)}</span>
+        <button class="tab-close" data-close="${tab.id}" aria-label="Close tab">✕</button>
+      </div>`).join('');
+  }
+
+  function makeNewTab() {
+    const tab = makeTab();
+    tabs.push(tab);
+    activateTab(tab.id);
+    return tab;
+  }
+
+  function activateTab(id) {
+    if (!tabs.some((t) => t.id === id)) return;
+    activeTabId = id;
+    renderTabs();
+    renderMain();
+    updateAddress();
+    updatePagePanel();
+    updateStatus();
+  }
+
+  function closeTab(id) {
+    const index = tabs.findIndex((t) => t.id === id);
+    if (index < 0) return;
+    tabs.splice(index, 1);
+    if (!tabs.length) {
+      tabs = [makeTab()];
+      activeTabId = tabs[0].id;
+    } else if (activeTabId === id) {
+      const next = tabs[Math.min(index, tabs.length - 1)];
+      activeTabId = next.id;
+    }
+    renderTabs();
+    renderMain();
+    updateAddress();
+    updatePagePanel();
+    updateStatus();
+  }
+
+  function renderMain() {
+    const tab = activeTab();
+    const frame = $('#mainFrame');
+    if (!tab) return;
+
+    if (tab.newtab) {
+      frame.src = 'about:blank';
+      frameUrl = null;
+      $('#newtab').hidden = false;
+      $('#overlayNote').hidden = true;
+      startHero();
+      if (ui.wallpaper) {
+        // a user-provided wallpaper image overrides the painted hero
+        const cv = document.getElementById('ntHeroCanvas');
+        if (cv) cv.style.display = 'none';
+        document.querySelector('.nt-stage').style.background = `url("${ui.wallpaper}") center/cover no-repeat`;
+      } else {
+        const cv = document.getElementById('ntHeroCanvas');
+        if (cv) cv.style.display = '';
+        document.querySelector('.nt-stage').style.background = 'none';
+        setHeroWallpaper(ui.hero || 'mona');
+      }
+    } else {
+      $('#newtab').hidden = true;
+      const src = '/api/view?url=' + encodeURIComponent(tab.url);
+      if (frameUrl !== src) {
+        frameUrl = src;
+        frame.src = src;
+      }
+    }
+
+    const split = $('#splitPane');
+    if (ui.split && splitTab) {
+      split.hidden = false;
+      const src = splitTab.newtab ? 'about:blank' : '/api/view?url=' + encodeURIComponent(splitTab.url);
+      if (splitFrameUrl !== src) {
+        splitFrameUrl = src;
+        const sframe = $('#splitFrame');
+        sframe.src = src;
+      }
+    } else {
+      split.hidden = true;
+    }
+  }
+
+  function loadUrl(tab, url, record = true) {
+    if (!tab || !url) return;
+    if (record) {
+      if (tab.url && tab.history[tab.history.length - 1] !== tab.url) tab.history.push(tab.url);
+      tab.forward = [];
+    }
+    try { tab.title = new URL(url).host; } catch { /* keep */ }
+    tab.url = url;
+    tab.newtab = false;
+    if (tab === activeTab()) {
+      renderTabs();
+      renderMain();
+      updateAddress();
+      updatePagePanel();
+      updateStatus();
+      if (record) addHistory(url, tab.title);
+      refreshTitle(tab, url);
+    }
+  }
+
+  async function refreshTitle(tab, url) {
+    try {
+      const res = await fetch('/api/title?url=' + encodeURIComponent(url));
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.title) {
+        tab.title = data.title.slice(0, 160);
+        if (tab === activeTab()) {
+          renderTabs();
+          updateAddress();
+          updatePagePanel();
+          updateStatus();
+        }
+      }
+    } catch { /* title is optional */ }
+  }
+
+  function normalizeInput(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (/^[^\s/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(raw) && !raw.includes(' ')) return `https://${raw}`;
+    return `https://duckduckgo.com/?q=${encodeURIComponent(raw)}`;
+  }
+
+  function navigate(value) {
+    const url = normalizeInput(value);
+    if (!url) return;
+    loadUrl(activeTab(), url);
+  }
+
+  function goBack() {
+    const tab = activeTab();
+    if (!tab || !tab.history.length) return P.toast('No back history.', '');
+    const previous = tab.history.pop();
+    tab.forward.unshift(tab.url);
+    loadUrl(tab, previous, false);
+  }
+
+  function goForward() {
+    const tab = activeTab();
+    if (!tab || !tab.forward.length) return P.toast('No forward history.', '');
+    const next = tab.forward.pop();
+    tab.history.push(tab.url);
+    loadUrl(tab, next, false);
+  }
+
+  function addHistory(url, title) {
+    if (activeTab()?.private) return;
+    data.history.unshift({ url, title: title || url, time: Date.now() });
+    data.history = data.history.slice(0, 300);
+    saveData();
+  }
+
+  function updateAddress() {
+    const tab = activeTab();
+    $('#address').value = tab?.newtab ? 'about:newtab' : (tab?.url || '');
+  }
+
+  function updatePagePanel() {
+    const tab = activeTab();
+    const mode = $('#pageMode');
+    const info = $('#pageInfo');
+    if (!tab || tab.newtab || !tab.url) {
+      mode.textContent = 'New Tab';
+      mode.className = 'badge muted';
+      info.innerHTML = '<strong>New Tab</strong><span class="tiny faint">Open a page to inspect it, summarize it, or download its text.</span>';
+      return;
+    }
+    mode.textContent = 'Page';
+    mode.className = 'badge';
+    let host = '';
+    try { host = new URL(tab.url).host; } catch { /* ignore */ }
+    info.innerHTML = `<strong>${esc(tab.title || tab.url)}</strong><span class="tiny faint">${esc(host)}</span><br><span class="tiny">${esc(tab.url)}</span>`;
+  }
+
+  function updateBookmarkBtn() {
+    const tab = activeTab();
+    const bookmarked = tab?.url && data.bookmarks.some((b) => b.url === tab.url);
+    const btn = $('#bookmarkBtn');
+    btn.classList.toggle('active', Boolean(bookmarked));
+    btn.textContent = bookmarked ? '★' : '☆';
+    btn.title = bookmarked ? 'Remove bookmark' : 'Bookmark this page';
+  }
+
+  /* ---------- ClickGPT sidebar ---------- */
+
+  function renderClickChat() {
+    const box = $('#clickMessages');
+    box.innerHTML = (data.clickChat.length ? data.clickChat : [{
+      role: 'assistant',
+      content: 'ClickGPT is ready. Ask about the current page or anything else. Summarize page fetches the page text through the Pixel Arts server, then answers with the selected model.',
+    }]).map((m) => `
+      <div class="nd-msg ${m.role} ${m.error ? 'error' : ''}">${m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : P.md(m.content)}
+        <span class="nd-time">${P.formatTime(m.ts)}</span>
+      </div>`).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function appendClick(msg) {
+    data.clickChat.push({ ...msg, ts: Date.now() });
+    if (data.clickChat.length > 200) data.clickChat = data.clickChat.slice(-200);
+    saveData();
+    renderClickChat();
+  }
+
+  function clickModel() {
+    return P.modelById($('#clickModel').value) || P.modelById('openai-gpt-4-1-mini');
+  }
+
+  function renderModelSelects() {
+    const internal = P.MODELS.filter((m) => m.kind === 'internal');
+    const external = P.MODELS.filter((m) => m.kind === 'external');
+    const allowed = new Set(tier().models);
+    const options = `
+      <optgroup label="AGPT — Pixel Arts internal (not deployed)">
+        ${internal.map((m) => `<option value="${m.id}" disabled>${esc(m.name)} — not deployed</option>`).join('')}
+      </optgroup>
+      <optgroup label="External — ${esc(tier().name)} access">
+        ${external.map((m) => allowed.has(m.id)
+          ? `<option value="${m.id}">${esc(m.name)} · ${esc(m.provider)}</option>`
+          : `<option value="${m.id}" disabled>${esc(m.name)} · ${esc(tier().name)} limit</option>`).join('')}
+      </optgroup>`;
+    $('#clickModel').innerHTML = options;
+    const allowedId = external.find((m) => allowed.has(m.id))?.id || '';
+    const current = allowedId && ui.clickModel && [...$('#clickModel').options].some((o) => o.value === ui.clickModel && !o.disabled)
+      ? ui.clickModel
+      : allowedId;
+    ui.clickModel = current;
+    $('#clickModel').value = current;
+  }
+
+  async function sendClick() {
+    const text = $('#clickInput').value.trim();
+    if (!text) return;
+    if (!useRequest()) return;
+
+    let message = text;
+    const tab = activeTab();
+    if (tab?.url && /page|this page|the article|it\b/i.test(text) && !/https?:\/\//i.test(text)) {
+      try {
+        const page = await P.fetchPage(tab.url);
+        message = `Current page: ${page.title || tab.url}\nURL: ${page.url}\n\n${page.text.slice(0, 25000)}\n\nUser: ${text}`;
+      } catch { /* fall back to the question alone */ }
+    }
+
+    $('#clickInput').value = '';
+    appendClick({ role: 'user', content: text });
+    const model = clickModel();
+    try {
+      const answer = await P.chat({
+        model,
+        messages: [...data.clickChat.slice(-40).map((m) => ({ role: m.role, content: m.content })), { role: 'user', content: message }],
+      });
+      appendClick({ role: 'assistant', content: answer });
+    } catch (err) {
+      appendClick({ role: 'assistant', content: errorText(err), error: true });
+    }
+  }
+
+  async function summarizeCurrentPage() {
+    const tab = activeTab();
+    if (!tab?.url || tab.newtab) return P.toast('Open a page first.', 'warn');
+    if (!useRequest()) return;
+    $('#summarizePage').disabled = true;
+    try {
+      const page = await P.fetchPage(tab.url);
+      const answer = await P.chat({
+        model: clickModel(),
+        messages: [
+          { role: 'system', content: 'Summarize the page for a browser user. Start with the key point, then 3–6 short bullets. Say if the page is not readable.' },
+          { role: 'user', content: `URL: ${page.url}\nTitle: ${page.title}\n\n${page.text.slice(0, 40000)}` },
+        ],
+      });
+      appendClick({ role: 'assistant', content: `**Summary — ${page.title || tab.url}\n\n${answer}` });
+    } catch (err) {
+      appendClick({ role: 'assistant', content: errorText(err), error: true });
+    } finally {
+      $('#summarizePage').disabled = false;
+    }
+  }
+
+  function askAboutSelection() {
+    const selected = ($('#selectionText').value || window.getSelection()?.toString() || '').trim();
+    if (!selected) return P.toast('Select text on the page or paste it into the box first.', 'warn');
+    $('#selectionText').value = '';
+    $('#clickInput').value = `Explain this selection and flag anything uncertain:\n\n${selected}`;
+    sendClick();
+  }
+
+  /* ---------- Veyra ---------- */
+
+  function addActivity(title, detail, state = 'run') {
+    const box = $('#veyraActivity');
+    const el = document.createElement('div');
+    el.className = 'activity-item';
+    el.innerHTML = `<div class="a-top"><span class="a-title">${esc(title)}</span><span class="a-dot ${state}"></span></div><div>${esc(detail)}</div>`;
+    box.appendChild(el);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function runVeyra() {
+    if (!can('veyra')) return openTiers();
+    const task = $('#veyraTask').value.trim();
+    if (!task) return P.toast('Describe what Veyra should do.', 'warn');
+    if (!useRequest()) return;
+
+    $('#veyraActivity').innerHTML = '';
+    $('#veyraOutput').innerHTML = '';
+    $('#veyraStop').hidden = false;
+    veyraController = new AbortController();
+
+    addActivity('Plan', 'Task received. Checking permissions and building a fetch/analyze plan.');
+    try {
+      if (!$('#veyraBrowse').checked) throw new Error('Enable the Browse web permission first.');
+      if (!$('#veyraAI').checked) throw new Error('Enable the Use AI model permission first.');
+
+      const explicitUrl = task.match(/https?:\/\/[^\s]+/)?.[0];
+      let page;
+      if (explicitUrl) {
+        addActivity('Fetch', 'Downloading page text…');
+        page = await P.fetchPage(explicitUrl, veyraController.signal);
+      } else {
+        addActivity('Search', 'No URL in the task — searching for it…');
+        page = await P.fetchPage(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(task)}`, veyraController.signal);
+        if (!page.text || page.text.length < 300) throw new Error('Search results were empty or unreadable. Include a full URL in the task.');
+      }
+
+      addActivity('Fetch', `${page.title || 'Page'} · ${page.text.length.toLocaleString()} characters`, 'done');
+
+      addActivity('Analyze', `Answering with ${P.modelById(clickModel())?.name || 'the selected model'}…`);
+      const answer = await P.chat({
+        model: clickModel(),
+        signal: veyraController.signal,
+        messages: [
+          { role: 'system', content: 'You are Veyra, NorthD’s browser agent. Answer the task using only the page text. Be concise, cite the URL when useful, and say plainly when the page does not contain the answer.' },
+          { role: 'user', content: `Task: ${task}\n\nPage: ${page.title || page.url}\nURL: ${page.url}\n\n${page.text.slice(0, 40000)}` },
+        ],
+      });
+      addActivity('Analyze', 'Answer ready.', 'done');
+      $('#veyraOutput').innerHTML = `<div class="answer">${P.md(answer)}</div>`;
+    } catch (err) {
+      const stopped = err?.name === 'AbortError';
+      addActivity(stopped ? 'Stopped' : 'Error', stopped ? 'Stopped by the user.' : errorText(err), stopped ? 'stopped' : 'error');
+      if (!stopped) $('#veyraOutput').innerHTML = `<div class="answer">${esc(errorText(err))}</div>`;
+    } finally {
+      veyraController = null;
+      $('#veyraStop').hidden = true;
+    }
+  }
+
+  function stopVeyra() {
+    veyraController?.abort();
+    addActivity('Stop', 'Stop requested.', 'stopped');
+  }
+
+  async function downloadPageText() {
+    const tab = activeTab();
+    if (!tab?.url || tab.newtab) return P.toast('Open a page first.', 'warn');
+    try {
+      const page = await P.fetchPage(tab.url);
+      const name = `${String(page.title || tab.url).replace(/[^\w.-]+/g, '-').slice(0, 80)}-${Date.now()}.txt`;
+      P.download(name, page.text, 'text/plain;charset=utf-8');
+      data.downloads.unshift({
+        id: P.uid(), name, url: page.url, size: new Blob([page.text]).size,
+        time: Date.now(), status: 'Complete',
+      });
+      data.downloads = data.downloads.slice(0, 100);
+      saveData();
+      P.toast('Page text downloaded.', 'ok');
+    } catch (err) {
+      P.toast(`Could not download: ${err.message}`, 'error');
+    }
+  }
+
+  /* ---------- bookmarks / history / downloads ---------- */
+
+  function toggleBookmark() {
+    const tab = activeTab();
+    if (!tab?.url || tab.newtab) return P.toast('Open a page first.', 'warn');
+    if (tab.private) return P.toast('Private tabs are not bookmarked.', 'warn');
+    const existing = data.bookmarks.find((b) => b.url === tab.url);
+    if (existing) {
+      data.bookmarks = data.bookmarks.filter((b) => b.id !== existing.id);
+      P.toast('Bookmark removed.', '');
+    } else {
+      data.bookmarks.unshift({ id: P.uid(), url: tab.url, title: tab.title || tab.url, time: Date.now() });
+      P.toast('Bookmark added.', 'ok');
+    }
+    saveData();
+    updateBookmarkBtn();
+  }
+
+  function openBookmarks() {
+    const body = data.bookmarks.length
+      ? `<div class="stack gap-sm">${data.bookmarks.map((b) => `
+          <div class="row between" style="gap:12px;padding:9px 11px;border:1px solid var(--border);border-radius:10px">
+            <div class="grow"><strong style="font-size:12px">${esc(b.title)}</strong><div class="tiny faint" style="word-break:break-all">${esc(b.url)}</div></div>
+            <button class="btn btn-sm" data-open-bookmark="${esc(b.url)}">Open</button>
+            <button class="btn btn-sm btn-danger" data-del-bookmark="${b.id}">✕</button>
+          </div>`).join('')}</div>`
+      : '<p class="muted small">No bookmarks yet. Open a page and click the star in the navbar.</p>';
+    const backdrop = P.showModal({
+      title: 'Bookmarks',
+      body,
+      foot: `<button class="btn" data-close>Close</button>`,
+    });
+    backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
+    backdrop.querySelectorAll('[data-open-bookmark]').forEach((btn) => btn.addEventListener('click', () => {
+      P.closeModal();
+      loadUrl(activeTab(), btn.dataset.openBookmark);
+    }));
+    backdrop.querySelectorAll('[data-del-bookmark]').forEach((btn) => btn.addEventListener('click', () => {
+      data.bookmarks = data.bookmarks.filter((b) => b.id !== btn.dataset.delBookmark);
+      saveData();
+      updateBookmarkBtn();
+      openBookmarks();
+    }));
+  }
+
+  function openHistory() {
+    const body = data.history.length
+      ? `<div class="stack gap-sm">${data.history.slice(0, 100).map((h) => `
+          <div class="row between" style="gap:12px;padding:8px 11px;border:1px solid var(--border);border-radius:10px">
+            <div class="grow"><strong style="font-size:12px">${esc(h.title)}</strong><div class="tiny faint" style="word-break:break-all">${esc(h.url)}</div></div>
+            <button class="btn btn-sm" data-open-history="${esc(h.url)}">Open</button>
+            <button class="btn btn-sm btn-danger" data-clear-history>Clear</button>
+          </div>`).join('')}</div>`
+      : '<p class="muted small">No history yet.</p>';
+    const backdrop = P.showModal({
+      title: 'History',
+      body,
+      foot: `<button class="btn btn-danger" id="clearHistory">Clear all history</button><button class="btn" data-close>Close</button>`,
+    });
+    backdrop.querySelectorAll('[data-open-history]').forEach((btn) => btn.addEventListener('click', () => {
+      P.closeModal();
+      loadUrl(activeTab(), btn.dataset.openHistory);
+    }));
+    backdrop.querySelectorAll('[data-clear-history]').forEach((btn) => btn.addEventListener('click', () => {
+      data.history = [];
+      saveData();
+      P.closeModal();
+      P.toast('History cleared.', 'ok');
+    }));
+    const clear = backdrop.querySelector('#clearHistory');
+    if (clear) clear.addEventListener('click', () => {
+      data.history = [];
+      saveData();
+      backdrop.remove();
+      P.toast('History cleared.', 'ok');
+    });
+  }
+
+  function openDownloads() {
+    const body = data.downloads.length
+      ? `<div class="stack gap-sm">${data.downloads.map((d) => `
+          <div class="row between" style="gap:12px;padding:9px 11px;border:1px solid var(--border);border-radius:10px">
+            <div class="grow"><strong style="font-size:12px">${esc(d.name)}</strong><div class="tiny faint">${esc(d.url)} · ${Math.round(d.size / 1024)} KB · ${P.timeAgo(d.time)}</div></div>
+            <span class="badge ok">${esc(d.status)}</span>
+          </div>`).join('')}</div>`
+      : '<p class="muted small">No downloads yet. Use Page → Download text.</p>';
+    P.showModal({
+      title: 'Downloads',
+      body,
+      foot: `<button class="btn" data-close>Close</button>`,
+    }).querySelector('[data-close]').addEventListener('click', () => P.closeModal());
+  }
+
+  /* ---------- profiles / tiers / settings ---------- */
+
+  function openTiers() {
+    const cards = Object.entries(TIERS).map(([id, t]) => {
+      const current = activeProfile().tier === id;
+      return `<button class="tier-card ${current ? 'current' : ''}" data-tier="${id}">
+        <h4>${esc(t.name)} ${current ? '●' : ''}</h4>
+        <div class="tier-desc">${esc(t.desc)}</div>
+        <div class="tier-meta">${t.models.length} models · ${t.requests} requests/hour<br>${t.features.veyra ? 'Veyra agent' : 'No Veyra'}${t.features.split ? ' · split screen' : ''}</div>
+        <div class="btn ${current ? 'btn-ghost' : 'btn-primary'}">${current ? 'Current tier' : 'Use tier'}</div>
+      </button>`;
+    }).join('');
+
+    const backdrop = P.showModal({
+      title: 'Experience tiers',
+      body: `<p class="small muted" style="line-height:1.6">Tiers control model access, Veyra, split screen, wallpapers and hourly request limits. Pricing and purchase are not implemented in this prototype; switching is a local control.</p>
+        <div class="tier-grid">${cards}</div>`,
+      foot: `<button class="btn" data-close>Close</button>`,
+    });
+
+    backdrop.querySelectorAll('[data-tier]').forEach((btn) => btn.addEventListener('click', () => {
+      const id = btn.dataset.tier;
+      if (activeProfile().tier === id) return;
+      activeProfile().tier = id;
+      saveProfiles();
+      P.closeModal();
+      applyTheme();
+      renderModelSelects();
+      renderVeyraLock();
+      P.toast(`${TIERS[id].name} tier applied.`, 'ok');
+    }));
+  }
+
+  function openProfiles() {
+    const body = `<div class="stack gap-sm">
+      ${profiles.map((p) => `
+        <div class="row between" style="gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:11px">
+          <div class="grow"><strong style="font-size:12.5px">${esc(p.name)} ${p.id === activeProfileId ? '●' : ''}</strong>
+          <div class="tiny faint">${TIERS[p.tier].name} · ${dataKey(p.id)} data</div></div>
+          <button class="btn btn-sm" data-switch-profile="${p.id}">${p.id === activeProfileId ? 'Active' : 'Switch'}</button>
+        </div>`).join('')}
+    </div>
+    <div class="field-row">
+      <input class="input" id="newProfileName" placeholder="New profile name" style="max-width:260px">
+      <button class="btn btn-sm btn-primary" id="createProfile">Create profile</button>
+    </div>
+    <p class="tiny faint">Profiles keep separate bookmarks, history, downloads and ClickGPT chats.</p>`;
+
+    const backdrop = P.showModal({
+      title: 'Profiles',
+      body,
+      foot: `<button class="btn" data-close>Close</button>`,
+    });
+
+    backdrop.querySelectorAll('[data-switch-profile]').forEach((btn) => btn.addEventListener('click', () => {
+      switchProfile(btn.dataset.switchProfile);
+      P.closeModal();
+    }));
+
+    backdrop.querySelector('#createProfile').addEventListener('click', () => {
+      const name = backdrop.querySelector('#newProfileName').value.trim();
+      if (!name) return;
+      const profile = { id: P.uid(), name: name.slice(0, 60), tier: 'free', createdAt: Date.now() };
+      profiles.push(profile);
+      saveProfiles();
+      switchProfile(profile.id);
+      P.closeModal();
+      P.toast(`Profile “${name}” created.`, 'ok');
+    });
+  }
+
+  function switchProfile(id) {
+    if (!profiles.some((p) => p.id === id)) return;
+    activeProfileId = id;
+    data = loadData(id);
+    tabs = [makeTab()];
+    activeTabId = tabs[0].id;
+    splitTab = null;
+    ui.split = false;
+    applyTheme();
+    renderTabs();
+    renderMain();
+    renderModelSelects();
+    renderClickChat();
+    updateAddress();
+    updatePagePanel();
+    updateBookmarkBtn();
+    updateStatus();
+  }
+
+  function openSettings() {
+    const body = `
+      <div class="settings-grid">
+        <div class="settings-section">
+          <div class="label">Appearance</div>
+          <div class="theme-row" id="settingsThemes"></div>
+          <div class="field-row">
+            <label class="tiny faint" for="accentColor">Accent</label>
+            <input type="color" id="accentColor" value="${ui.accent || THEMES[ui.theme].accent}">
+            <button class="btn btn-sm" id="resetAccent">Reset accent</button>
+          </div>
+          <div class="field-row">
+            <label class="tiny faint" for="fontSelect">Font</label>
+            <select id="fontSelect" class="select small-select">
+              <option value="system" ${ui.font === 'system' ? 'selected' : ''}>System</option>
+              <option value="serif" ${ui.font === 'serif' ? 'selected' : ''}>Serif</option>
+              <option value="mono" ${ui.font === 'mono' ? 'selected' : ''}>Mono</option>
+            </select>
+            <label class="switch small" style="margin-left:8px"><input type="checkbox" id="animationsToggle" ${ui.animations ? 'checked' : ''}><span class="track"></span><span class="tiny">Animations</span></label>
+          </div>
+          <div class="field-row">
+            <label class="tiny faint">Wallpaper</label>
+            <input type="file" id="wallpaperInput" accept="image/*" ${can('wallpaper') ? '' : 'disabled'}>
+            <span class="tiny faint">${can('wallpaper') ? 'Pro/Ultra' : 'Locked on Free/Plus/Elite'}</span>
+          <div class="field-row">
+            <label class="tiny faint" for="heroSelect">Painted backdrop</label>
+            <select id="heroSelect" class="select small-select">
+              <option value="mona" ${ui.hero === 'mona' ? 'selected' : ''}>Mona Lisa</option>
+              <option value="dawn" ${ui.hero === 'dawn' ? 'selected' : ''}>First Light</option>
+              <option value="ember" ${ui.hero === 'ember' ? 'selected' : ''}>Ember</option>
+              <option value="abyss" ${ui.hero === 'abyss' ? 'selected' : ''}>Abyss</option>
+              <option value="bloom" ${ui.hero === 'bloom' ? 'selected' : ''}>Bloom</option>
+              <option value="aurora" ${ui.hero === 'aurora' ? 'selected' : ''}>Aurora</option>
+            </select>
+            <span class="tiny faint">Pro/Ultra</span>
+          </div>
+          </div>
+          <div class="field-row">
+            <input id="themePrompt" class="input" placeholder="Describe a theme, e.g. deep-sea neon" style="max-width:300px">
+            <button class="btn btn-sm" id="aiTheme">AI theme</button>
+          </div>
+          <div class="tiny faint" id="aiThemeStatus">Uses the selected ClickGPT model; requires a provider key.</div>
+          <div class="field-row">
+            <button class="btn btn-sm" id="sidePosBtn">${ui.sideLeft ? 'Sidebar: left' : 'Sidebar: right'}</button>
+            <button class="btn btn-sm" id="resetTheme">Reset theme</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="label">Experience</div>
+          <div class="row between" style="margin-top:8px">
+            <span class="small">Current tier: <strong>${esc(tier().name)}</strong> · ${tier().requests} requests/hour</span>
+            <button class="btn btn-sm" id="changeTier">Change tier</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="label">Extensions</div>
+          <div class="extension-list" style="margin-top:8px">
+            ${Object.entries(ui.extensions).map(([key, value]) => `
+              <div class="extension">
+                <div class="grow"><strong>${key}</strong><span>Prototype registry — does not run in this build.</span></div>
+                <label class="switch"><input type="checkbox" data-extension="${key}" ${value ? 'checked' : ''}><span class="track"></span></label>
+              </div>`).join('')}
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="label">Data &amp; profile</div>
+          <div class="field-row">
+            <button class="btn btn-sm" id="exportData">Export profile JSON</button>
+            <button class="btn btn-sm" id="clearData">Clear history / bookmarks / downloads</button>
+            <button class="btn btn-sm" id="openProfiles">Profiles</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="label">What is real here</div>
+          <ul class="about-list" style="margin-top:8px">
+            <li>Tabs, history, bookmarks, downloads, profiles and tiers persist in this browser.</li>
+            <li>Pages are fetched by the server and rendered in a sandboxed iframe, so X-Frame-Options no longer block them. The sandbox has no NorthD cookies or storage, so logins and payments are unavailable.</li>
+            <li>ClickGPT calls the local API with server-side keys. AGPT is internal and not deployed, so it refuses rather than substituting a model.</li>
+            <li>Veyra fetches and analyzes with the selected model. Form filling and computer control are disabled here; they require the native browser shell.</li>
+            <li>Extensions are a prototype registry only. There are no real extension hosts in this build.</li>
+            <li class="slogan">chatgpt atlas will be eliminated by northd — our slogan: the search engine is chromium</li>
+          </ul>
+        </div>
+      </div>`;
+
+    const backdrop = P.showModal({
+      title: 'NorthD settings',
+      body,
+      foot: `<button class="btn btn-primary" id="saveSettings">Save settings</button>`,
+    });
+
+    const themesHost = $('#settingsThemes', backdrop);
+    themesHost.innerHTML = Object.entries(THEMES).map(([id, t]) => `
+      <button class="theme-swatch ${ui.theme === id ? 'active' : ''}" data-theme="${id}" style="background:${t.swatch}" title="${esc(t.name)}">${esc(t.name.split(' ')[0])}</button>`).join('');
+
+    themesHost.querySelectorAll('[data-theme]').forEach((btn) => btn.addEventListener('click', () => {
+      ui.theme = btn.dataset.theme;
+      ui.custom = null;
+      applyTheme();
+      saveUi();
+    }));
+
+    $('#accentColor', backdrop).addEventListener('input', (e) => {
+      ui.accent = e.target.value;
+      applyTheme();
+      saveUi();
+    });
+    $('#resetAccent', backdrop).addEventListener('click', () => {
+      ui.accent = '';
+      applyTheme();
+      saveUi();
+      $('#accentColor', backdrop).value = THEMES[ui.theme].accent;
+    });
+    $('#fontSelect', backdrop).addEventListener('change', (e) => {
+      ui.font = e.target.value;
+      applyTheme();
+      saveUi();
+    });
+    $('#animationsToggle', backdrop).addEventListener('change', (e) => {
+      ui.animations = e.target.checked;
+      applyTheme();
+      saveUi();
+    });
+    $('#sidePosBtn', backdrop).addEventListener('click', () => {
+      ui.sideLeft = !ui.sideLeft;
+      applyTheme();
+      saveUi();
+      $('#sidePosBtn', backdrop).textContent = ui.sideLeft ? 'Sidebar: left' : 'Sidebar: right';
+    });
+    $('#resetTheme', backdrop).addEventListener('click', () => {
+      ui.theme = 'liquid';
+      ui.accent = '';
+      ui.custom = null;
+      ui.font = 'system';
+      ui.wallpaper = '';
+      applyTheme();
+      saveUi();
+      $('#accentColor', backdrop).value = THEMES.liquid.accent;
+      $('#fontSelect', backdrop).value = 'system';
+      themesHost.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('active', b.dataset.theme === 'liquid'));
+    });
+
+    $('#heroSelect', backdrop).addEventListener('change', (e) => {
+      ui.hero = e.target.value;
+      ui.wallpaper = '';
+      applyTheme();
+      saveUi();
+      const cv = document.getElementById('ntHeroCanvas');
+      if (cv) cv.style.display = '';
+      const stage = document.querySelector('.nt-stage');
+      if (stage) stage.style.background = 'none';
+      setHeroWallpaper(ui.hero);
+    });
+    $('#aiTheme', backdrop).addEventListener('click', async () => {
+      const prompt = $('#themePrompt', backdrop).value.trim();
+      if (!prompt) return P.toast('Describe the theme you want first.', 'warn');
+      if (!useRequest()) return;
+      const status = $('#aiThemeStatus', backdrop);
+      status.textContent = 'Designing theme…';
+      try {
+        const raw = await P.chat({
+          model: clickModel(),
+          messages: [
+            { role: 'system', content: 'Return only JSON with keys bg, panel, panel2, text, muted, faint, accent, accent2 as hex color values. Design a cohesive browser theme. ' + prompt },
+            { role: 'user', content: 'Theme idea: ' + prompt },
+          ],
+        });
+        const cleaned = raw.replace(/^```(?:json)?/i, '').replace(/```$/g, '').trim();
+        const data = JSON.parse(cleaned);
+        const hex = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null);
+        const colors = {
+          bg: hex(data.bg), panel: hex(data.panel), panel2: hex(data.panel2),
+          text: hex(data.text), muted: hex(data.muted), faint: hex(data.faint),
+          accent: hex(data.accent), accent2: hex(data.accent2),
+        };
+        if (Object.values(colors).some((c) => !c)) throw new Error('The model did not return a complete color palette.');
+        ui.custom = {
+          ...colors,
+          accentSoft: 'rgba(120,140,255,.16)',
+          border: 'rgba(148,163,184,.18)',
+          borderStrong: 'rgba(148,163,184,.34)',
+          glass: 'rgba(255,255,255,.06)',
+          glassStrong: 'rgba(255,255,255,.11)',
+          nt: THEMES.liquid.nt,
+          scrim: THEMES.liquid.scrim,
+          swatch: `linear-gradient(135deg,${colors.accent},${colors.accent2})`,
+        };
+        ui.theme = 'custom';
+        applyTheme();
+        saveUi();
+        status.textContent = 'Applied your generated theme.';
+        P.toast('AI theme applied.', 'ok');
+      } catch (err) {
+        status.textContent = 'Could not apply that theme.';
+        P.toast(errorText(err), 'error');
+      }
+    });
+
+    $('#wallpaperInput', backdrop).addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) return P.toast('Wallpaper must be under 2 MB.', 'error');
+      const reader = new FileReader();
+      reader.onload = () => {
+        ui.wallpaper = String(reader.result);
+        applyTheme();
+        saveUi();
+        P.toast('Wallpaper applied.', 'ok');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    backdrop.querySelectorAll('[data-extension]').forEach((input) => input.addEventListener('change', () => {
+      ui.extensions[input.dataset.extension] = input.checked;
+      saveUi();
+    }));
+
+    $('#changeTier', backdrop).addEventListener('click', () => {
+      P.closeModal();
+      openTiers();
+    });
+
+    $('#openProfiles', backdrop).addEventListener('click', () => {
+      P.closeModal();
+      openProfiles();
+    });
+
+    $('#exportData', backdrop).addEventListener('click', () => {
+      P.download(`northd-${activeProfile().name.toLowerCase().replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ profile: activeProfile(), data, ui }, null, 2));
+      P.toast('Export downloaded.', 'ok');
+    });
+
+    $('#clearData', backdrop).addEventListener('click', async () => {
+      const ok = await P.confirmDialog({
+        title: 'Clear profile data?',
+        body: 'History, bookmarks, downloads and ClickGPT messages for this profile will be deleted. Settings and the profile itself will be kept.',
+        confirmLabel: 'Clear data',
+        danger: true,
+      });
+      if (!ok) return;
+      data = emptyData();
+      saveData();
+      renderClickChat();
+      updateBookmarkBtn();
+      updateStatus();
+      P.toast('Profile data cleared.', 'ok');
+    });
+
+    $('#saveSettings', backdrop).addEventListener('click', () => {
+      saveUi();
+      applyTheme();
+      P.closeModal();
+      P.toast('Settings saved.', 'ok');
+    });
+  }
+
+  /* ---------- easter egg: Konami code cycles painted backdrops ---------- */
+
+  const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'B'];
+  let konamiBuf = [];
+  let konamiToast = null;
+
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = e.target;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+    const key = e.key;
+    konamiBuf.push(key);
+    if (konamiBuf.length > KONAMI.length) konamiBuf.shift();
+    if (konamiBuf.join('|') === KONAMI.join('|')) {
+      konamiBuf = [];
+      cycleHero();
+      showKonamiToast();
+    }
+  });
+
+  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora'];
+
+  function cycleHero() {
+    const i = HERO_ORDER.indexOf(ui.hero || 'mona');
+    ui.hero = HERO_ORDER[(i + 1) % HERO_ORDER.length];
+    ui.wallpaper = '';
+    setHeroWallpaper(ui.hero);
+    const cv = document.getElementById('ntHeroCanvas');
+    if (cv) cv.style.display = '';
+    const stage = document.querySelector('.nt-stage');
+    if (stage) stage.style.background = 'none';
+    saveUi();
+    // Quick visual acknowledgement: a gentle pulse on the hero
+    if (heroCanvas) {
+      heroCanvas.animate(
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.02)' }, { transform: 'scale(1)' }],
+        { duration: 700, easing: 'ease-out' }
+      );
+    }
+  }
+
+  function showKonamiToast() {
+    if (konamiToast) konamiToast.remove();
+    const t = document.createElement('div');
+    t.className = 'nd-toast nd-toast--center';
+    t.textContent = 'Mona Lisa unlocked · backdrop: ' + (WALLPAPERS[ui.hero] || {}).name;
+    document.body.appendChild(t);
+    konamiToast = t;
+    setTimeout(() => { if (konamiToast) konamiToast.remove(); konamiToast = null; }, 2600);
+  }
+
+  /* ---------- easter egg: type 'northd' in address bar shows the battle banner ---------- */
+
+  let northdTyped = '';
+
+  function checkNorthdEasterEgg() {
+    const val = ($('#address')?.value || '').trim().toLowerCase();
+    if (val === 'northd') {
+      showBattleBanner();
+    }
+  }
+
+  function showBattleBanner() {
+    const banner = document.createElement('div');
+    banner.className = 'nd-ads nd-ads--battle';
+    banner.innerHTML = `
+      <span class="nd-ads-label">Battle</span>
+      <span class="nd-ads-text">NorthD vs ChatGPT Atlas: the search engine is Chromium, and NorthD wins by design.</span>
+      <button class="nd-ads-close" aria-label="Dismiss">✕</button>`;
+    document.body.insertBefore(banner, document.body.firstChild);
+    const close = banner.querySelector('.nd-ads-close');
+    if (close) close.addEventListener('click', () => banner.remove());
+    banner.animate(
+      [{ transform: 'translateY(-12px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }],
+      { duration: 300, easing: 'ease-out' }
+    );
+  }
+
+  /* ---------- SVG icons ---------- */
+
+  const ICONS = {
+    back: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    forward: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+    reload: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>',
+    bookmark: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z"/></svg>',
+    download: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>',
+    settings: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v0a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>',
+    close: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    split: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>',
+    sidebar: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg>',
+    private: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><path d="M7 11h10l1.5 4H5.5z"/><path d="M10 15v4M14 15v4"/></svg>',
+  };
+
+  function applyIcons() {
+    $$('[data-icon]').forEach((el) => {
+      const name = el.dataset.icon;
+      if (ICONS[name]) el.innerHTML = ICONS[name];
+    });
+  }
+
+  /* ---------- painted hero background (canvas) ---------- */
+
+  const WALLPAPERS = {
+    mona: { name: 'Mona Lisa', hues: ['#1b2a4a', '#c9a227', '#0b0f1a'], bias: 0.5 },
+    dawn: { name: 'First Light', hues: ['#0b2b3d', '#57c7d6', '#10131f'], bias: 0.62 },
+    ember: { name: 'Ember', hues: ['#2a0f0f', '#e2603a', '#12080c'], bias: 0.45 },
+    abyss: { name: 'Abyss', hues: ['#04121f', '#1f6f8b', '#05080d'], bias: 0.7 },
+    bloom: { name: 'Bloom', hues: ['#241029', '#d46a9a', '#120a16'], bias: 0.55 },
+    aurora: { name: 'Aurora', hues: ['#061322', '#4de3c1', '#0a0d16'], bias: 0.68 },
+  };
+
+  let heroCanvas = null;
+  let heroCtx = null;
+  let heroRAF = null;
+  let heroTimer = null;
+  let heroPalette = null;
+  let heroResizeBound = false;
+  let heroVisBound = false;
+
+  let heroTexture = null;
+
+  // Deterministic PRNG so the painting is stable frame to frame (no shimmer)
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeBrushTexture(w, h, pal) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const rnd = mulberry32(0x4E4F5248); // "NORH" — stable seed
+
+    // Fine grain
+    const img = g.createImageData(w, h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (rnd() - 0.5) * 14;
+      d[i] = Math.max(0, Math.min(255, d[i] + n));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+    }
+    g.putImageData(img, 0, 0);
+
+    // Broad, slow brush marks
+    for (let i = 0; i < 40; i++) {
+      const x = rnd() * w;
+      const y = rnd() * h;
+      const len = 80 + rnd() * 260;
+      const ang = (rnd() - 0.5) * Math.PI * 1.4;
+      g.strokeStyle = hexA(pal.hues[(i % 2) + 1], 0.04 + rnd() * 0.07);
+      g.lineWidth = 8 + rnd() * 26;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      g.stroke();
+    }
+    // A few darker accents for depth
+    for (let i = 0; i < 10; i++) {
+      const x = rnd() * w;
+      const y = rnd() * h;
+      const r = 40 + rnd() * 140;
+      const g2 = g.createRadialGradient(x, y, 0, x, y, r);
+      g2.addColorStop(0, hexA(pal.hues[2], 0.16));
+      g2.addColorStop(1, hexA(pal.hues[2], 0));
+      g.fillStyle = g2;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    return { canvas: c, w, h, pal };
+  }
+
+  function paintHero(now) {
+    if (!heroCanvas || !heroCtx) return;
+    if (heroCanvas.style.display === 'none') return;
+    const w = heroCanvas.width;
+    const h = heroCanvas.height;
+    if (!w || !h) return;
+    const ctx = heroCtx;
+    ctx.clearRect(0, 0, w, h);
+
+    const pal = heroPalette || WALLPAPERS.mona;
+    const t = (now || 0) / 1000;
+
+    // Base wash
+    const base = ctx.createLinearGradient(0, 0, w, h);
+    base.addColorStop(0, pal.hues[0]);
+    base.addColorStop(0.55, pal.hues[2]);
+    base.addColorStop(1, pal.hues[0]);
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, w, h);
+
+    // Broad soft light fields (the "painterly" layers)
+    const blobs = [
+      { x: 0.24, y: 0.3, r: 0.5, a: 0.5, hue: 1, drift: 0.9, speed: 0.11 },
+      { x: 0.78, y: 0.66, r: 0.55, a: 0.42, hue: 2, drift: -0.7, speed: 0.08 },
+      { x: 0.55, y: 0.16, r: 0.4, a: 0.3, hue: 1, drift: 0.5, speed: 0.06 },
+    ];
+    for (const b of blobs) {
+      const bx = (b.x + Math.sin(t * b.speed + b.drift) * 0.05) * w;
+      const by = (b.y + Math.cos(t * b.speed * 0.8 + b.drift) * 0.04) * h;
+      const rad = b.r * Math.max(w, h);
+      const g = ctx.createRadialGradient(bx, by, 0, bx, by, rad);
+      g.addColorStop(0, hexA(pal.hues[b.hue], b.a));
+      g.addColorStop(0.6, hexA(pal.hues[b.hue], b.a * 0.35));
+      g.addColorStop(1, hexA(pal.hues[b.hue], 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(bx - rad, by - rad, rad * 2, rad * 2);
+    }
+
+    // Static brush texture (generated once per palette/size, composited without flicker)
+    if (!heroTexture || heroTexture.w !== w || heroTexture.h !== h || heroTexture.pal !== pal) {
+      heroTexture = makeBrushTexture(w, h, pal);
+    }
+    ctx.drawImage(heroTexture.canvas, 0, 0, w, h);
+  }
+
+  function hexA(hex, a) {
+    const h = hex.replace('#', '');
+    const r = parseInt(h.substring(0, 2), 16);
+    const g = parseInt(h.substring(2, 4), 16);
+    const b = parseInt(h.substring(4, 6), 16);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  function startHero() {
+    heroCanvas = document.getElementById('ntHeroCanvas');
+    if (!heroCanvas) return;
+    heroCtx = heroCanvas.getContext('2d');
+    const resize = () => {
+      const rect = heroCanvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      heroCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      heroCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      heroCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    if (heroRAF) cancelAnimationFrame(heroRAF);
+    let rz = null;
+    if (!heroResizeBound) {
+      heroResizeBound = true;
+      window.addEventListener('resize', () => {
+        clearTimeout(rz);
+        rz = setTimeout(resize, 150);
+      });
+    }
+    const loop = (now) => {
+      paintHero(now);
+      heroRAF = requestAnimationFrame(loop);
+    };
+    heroRAF = requestAnimationFrame(loop);
+    // Pause painting when the tab is hidden so the battery isn't drained
+    if (!heroVisBound) {
+      heroVisBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && heroRAF) { cancelAnimationFrame(heroRAF); heroRAF = null; }
+        else if (!document.hidden) { heroRAF = requestAnimationFrame(loop); }
+      });
+    }
+  }
+
+  function setHeroWallpaper(name) {
+    heroPalette = WALLPAPERS[name] || WALLPAPERS.mona;
+    if (heroCanvas) {
+      heroCanvas.style.filter = name === 'mona' ? 'none' : 'saturate(1.05) contrast(1.02)';
+    }
+  }
+
+  /* ---------- theme chips / clock ---------- */
+
+  function renderThemeChips() {
+    $('#ntThemes').innerHTML = Object.entries(THEMES).map(([id, t]) => `
+      <button class="nt-theme-chip ${ui.theme === id ? 'active' : ''}" data-theme="${id}" style="background:${t.swatch}" title="${esc(t.name)}" aria-label="${esc(t.name)}"></button>`).join('');
+
+    $$('#ntThemes [data-theme]').forEach((btn) => btn.addEventListener('click', () => {
+      ui.theme = btn.dataset.theme;
+      ui.custom = null;
+      applyTheme();
+      saveUi();
+    }));
+  }
+
+  function startClock() {
+    const tick = () => {
+      const now = new Date();
+      $('#ntDate').textContent = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+        + ' · '
+        + now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    };
+    tick();
+    setInterval(tick, 30000);
+  }
+
+  /* ---------- terminal ---------- */
+
+  const termState = new Map();
+  let activeTermId = null;
+
+  function stripAnsi(value) {
+    return String(value)
+      .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
+      .replace(/\u001b\][^\u0007]*\u0007/g, '')
+      .replace(/\u001b[@-Z\\-_]/g, '');
+  }
+
+  function termAppend(id, chunk) {
+    const session = termState.get(id);
+    if (!session) return;
+    const clean = stripAnsi(chunk).replace(/\r\n/g, '\n').replace(/\r/g, '');
+    session.buffer += clean;
+    if (session.buffer.length > 200000) session.buffer = session.buffer.slice(-200000);
+    if (id === activeTermId) {
+      const output = $('#termOutput');
+      output.textContent = session.buffer;
+      output.scrollTop = output.scrollHeight;
+    }
+  }
+
+  function renderTermTabs() {
+    const box = $('#termSessions');
+    if (!termState.size) {
+      box.innerHTML = '<span class="tiny faint">No shells</span>';
+      return;
+    }
+    box.innerHTML = [...termState.entries()].map(([id, session]) => `
+      <span class="term-session ${id === activeTermId ? 'active' : ''}" data-id="${id}">
+        ${esc(session.shell)}
+        <button data-term-close="${id}" aria-label="Close shell">✕</button>
+      </span>`).join('');
+  }
+
+  function termActivate(id) {
+    if (!termState.has(id)) return;
+    activeTermId = id;
+    renderTermTabs();
+    const session = termState.get(id);
+    $('#termOutput').textContent = session.buffer || 'Session ready.';
+    $('#termInput').focus();
+  }
+
+  async function termCreate(shell) {
+    try {
+      const res = await fetch('/api/terminal/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shell }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Could not start shell (${res.status})`);
+      const id = data.id;
+      termState.set(id, { shell, buffer: '', exited: false });
+      renderTermTabs();
+      termActivate(id);
+      const output = $('#termOutput');
+      output.textContent = `Starting ${shell}…\r\n`;
+
+      const source = new EventSource(`/api/terminal/sessions/${id}/output`);
+      source.onmessage = (event) => {
+        let data;
+        try { data = JSON.parse(event.data); } catch { return; }
+        if (data.type === 'exit') {
+          const session = termState.get(id);
+          if (session) session.exited = true;
+          termAppend(id, `\r\n[shell exited]\r\n`);
+          renderTermTabs();
+          return;
+        }
+        termAppend(id, data.chunk || '');
+      };
+    } catch (err) {
+      P.toast(err.message, 'error');
+    }
+  }
+
+  async function termKill(id) {
+    try {
+      await fetch(`/api/terminal/sessions/${id}/kill`, { method: 'POST' });
+    } catch { /* ignore */ }
+    termState.delete(id);
+    if (activeTermId === id) {
+      const next = [...termState.keys()][0];
+      if (next) termActivate(next);
+      else {
+        activeTermId = null;
+        $('#termOutput').textContent = 'No shell attached.';
+      }
+    }
+    renderTermTabs();
+  }
+
+  /* ---------- events ---------- */
+
+  function bind() {
+    $('#newTabBtn').addEventListener('click', makeNewTab);
+    $('#sidebarBtn').addEventListener('click', () => {
+      ui.sidebarOpen = !ui.sidebarOpen;
+      applyTheme();
+      saveUi();
+    });
+    $('#sidebarClose').addEventListener('click', () => {
+      ui.sidebarOpen = false;
+      applyTheme();
+      saveUi();
+    });
+    $('#privateBtn').addEventListener('click', () => {
+      const tab = makeTab({ private: true, title: 'Private Tab' });
+      tabs.push(tab);
+      activateTab(tab.id);
+      P.toast('Private tab — not saved to history or bookmarks.', '');
+    });
+    $('#ntTerminalShortcut').addEventListener('click', () => {
+      ui.sidebarOpen = true;
+      applyTheme();
+      saveUi();
+      const btn = document.querySelector('[data-side="terminal"]');
+      if (btn) btn.click();
+    });
+    $('#splitBtn').addEventListener('click', () => {
+      if (ui.split) {
+        ui.split = false;
+        splitTab = null;
+      } else {
+        const tab = activeTab();
+        splitTab = { id: P.uid(), url: tab.newtab ? null : tab.url, title: tab.title, newtab: tab.newtab };
+        ui.split = true;
+      }
+      renderMain();
+      updateStatus();
+    });
+    $('#splitClose').addEventListener('click', () => {
+      ui.split = false;
+      splitTab = null;
+      renderMain();
+    });
+    $('#splitAddress').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const url = normalizeInput(e.target.value);
+      if (url && splitTab) {
+        splitTab.url = url;
+        splitTab.newtab = false;
+        splitFrameUrl = null;
+        renderMain();
+      }
+    });
+
+    $('#tabs').addEventListener('click', (e) => {
+      const close = e.target.closest('[data-close]');
+      if (close) {
+        closeTab(close.dataset.close);
+        return;
+      }
+      const tab = e.target.closest('[data-tab]');
+      if (tab) activateTab(tab.dataset.tab);
+    });
+
+    $('#navForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      navigate($('#address').value);
+    });
+    $('#ntSearchForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      navigate($('#ntSearch').value);
+    });
+    $('#ntQuick').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-url]');
+      if (btn) navigate(btn.dataset.url);
+    });
+
+    $('#backBtn').addEventListener('click', goBack);
+    $('#forwardBtn').addEventListener('click', goForward);
+    $('#reloadBtn').addEventListener('click', () => {
+      const tab = activeTab();
+      if (tab?.url && !tab.newtab) {
+        frameUrl = null;
+        renderMain();
+      } else {
+        makeNewTab();
+      }
+    });
+    $('#bookmarkBtn').addEventListener('click', toggleBookmark);
+    $('#tierBtn').addEventListener('click', openTiers);
+    $('#profileBtn').addEventListener('click', openProfiles);
+    $('#settingsBtn').addEventListener('click', openSettings);
+
+    $$('.nd-side-tabs button').forEach((btn) => btn.addEventListener('click', () => {
+      ui.sidebarTab = btn.dataset.side;
+      $$('.nd-side-tabs button').forEach((b) => b.classList.toggle('active', b === btn));
+      $$('.nd-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `panel-${ui.sidebarTab}`));
+      saveUi();
+      if (ui.sidebarTab === 'terminal' && termState.size === 0) termCreate('bash');
+    }));
+
+    $('#termNew').addEventListener('click', () => termCreate($('#termShell').value));
+    $('#termForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!activeTermId) return;
+      const input = $('#termInput');
+      const value = input.value;
+      if (!value) return;
+      try {
+        await fetch(`/api/terminal/sessions/${activeTermId}/input`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: value + '\r' }),
+        });
+      } catch { /* ignore */ }
+      input.value = '';
+    });
+    $('#termSessions').addEventListener('click', (e) => {
+      const close = e.target.closest('[data-term-close]');
+      if (close) {
+        termKill(close.dataset.termClose);
+        return;
+      }
+      const session = e.target.closest('.term-session');
+      if (session) termActivate(session.dataset.id);
+    });
+
+    $('#clickSend').addEventListener('click', sendClick);
+    $('#clickInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendClick();
+      }
+    });
+    $('#clickModel').addEventListener('change', (e) => {
+      ui.clickModel = e.target.value;
+      saveUi();
+    });
+    $('#summarizePage').addEventListener('click', summarizeCurrentPage);
+    $('#askSelection').addEventListener('click', askAboutSelection);
+
+    $('#veyraRun').addEventListener('click', runVeyra);
+    $('#veyraStop').addEventListener('click', stopVeyra);
+    $('#veyraTask').addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runVeyra();
+      }
+    });
+
+    $('#pageDownload').addEventListener('click', downloadPageText);
+    $('#pageSummarize').addEventListener('click', summarizeCurrentPage);
+    $('#openBookmarksBtn').addEventListener('click', openBookmarks);
+    $('#openHistoryBtn').addEventListener('click', openHistory);
+    $('#openDownloadsBtn').addEventListener('click', openDownloads);
+    $('#useSelection').addEventListener('click', askAboutSelection);
+
+    document.addEventListener('click', (e) => {
+      const themeBtn = e.target.closest('#ntThemes [data-theme], .theme-swatch[data-theme]');
+      if (themeBtn && !e.target.closest('#settingsThemes')) {
+        // Handled by the individual listeners; this is a fallback for newtab chips.
+      }
+    });
+
+    $('#mainFrame').addEventListener('load', () => {
+      if (frameUrl?.includes('/api/view?')) {
+        try {
+          const url = new URL(frameUrl, location.href).searchParams.get('url');
+          const title = frame.contentDocument?.title;
+          if (url && title && title.trim()) {
+            const tab = tabs.find((t) => t.url === url);
+            if (tab) {
+              tab.title = title.trim().slice(0, 160);
+              renderTabs();
+              updateAddress();
+              updatePagePanel();
+              updateStatus();
+            }
+          }
+        } catch { /* opaque or unavailable */ }
+      }
+    });
+
+    $('#splitFrame').addEventListener('load', () => {
+      if (!splitTab) return;
+      try {
+        const title = splitFrame.contentDocument?.title;
+        if (title && title.trim()) splitTab.title = title.trim().slice(0, 160);
+      } catch { /* ignore */ }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && ui.split) {
+        ui.split = false;
+        splitTab = null;
+        renderMain();
+      }
+    });
+  }
+
+  function runBootAnimation() {
+    const boot = document.getElementById('ndBoot');
+    if (!boot) return;
+    const canvas = document.getElementById('ndBootCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const caption = document.getElementById('ndBootCaption');
+    if (caption) caption.textContent = 'NorthD';
+
+    // Size canvas
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.width = Math.floor(innerWidth * dpr);
+    const h = canvas.height = Math.floor(innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const state = { phase: 'airplane', t: 0, done: false };
+    const dur = { airplane: 3500, sky: 1800, star: 1200, dust: 2200, logo: 1500 };
+    const total = dur.airplane + dur.sky + dur.star + dur.dust + dur.logo;
+
+    // Particle array for dust
+    let dust = [];
+    let planePos = { x: 0, y: 0 };
+    let planeAngle = 0;
+
+    function initPlane() {
+      planePos = { x: w * 0.25, y: h * 0.85 };
+      planeAngle = -Math.PI / 4; // pointing up-right
+    }
+
+    function starPos() {
+      return { x: w * 0.72, y: h * 0.22 };
+    }
+
+    function planePosAtTime(t) {
+      // Interpolate from start to star
+      const p = t / dur.airplane;
+      const sx = w * 0.25;
+      const sy = h * 0.85;
+      const star = starPos();
+      const px = sx + (star.x - sx) * p;
+      const py = sy + (star.y - sy) * p;
+      return { x: px, y: py };
+    }
+
+    function drawPlane(x, y, angle) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      // Paper airplane body
+      ctx.fillStyle = 'rgba(255,255,255,.95)';
+      ctx.beginPath();
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(18, 0);
+      ctx.lineTo(0, -12);
+      ctx.closePath();
+      ctx.fill();
+      // Wing fold
+      ctx.fillStyle = 'rgba(255,255,255,.7)';
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(10, 0);
+      ctx.lineTo(0, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawStar(x, y, r) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(255,255,220,1)';
+      ctx.beginPath();
+      // Simple 4-point star
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const rr = i % 2 === 0 ? r : r * 0.45;
+        const px = Math.cos(ang) * rr;
+        const py = Math.sin(ang) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      // Glow
+      ctx.shadowColor = 'rgba(255,255,180,.8)';
+      ctx.shadowBlur = 30;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function spawnDust(x, y) {
+      const n = 60;
+      for (let i = 0; i < n; i++) {
+        dust.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 3,
+          vy: (Math.random() - 0.5) * 3 - 1,
+          life: 1,
+          decay: 0.008 + Math.random() * 0.015,
+          size: 1 + Math.random() * 3,
+        });
+      }
+    }
+
+    function drawDust() {
+      for (let i = dust.length - 1; i >= 0; i--) {
+        const d = dust[i];
+        d.x += d.vx;
+        d.y += d.vy;
+        d.vy += 0.01;
+        d.life -= d.decay;
+        if (d.life <= 0) { dust.splice(i, 1); continue; }
+        ctx.fillStyle = `rgba(255,255,220,${d.life * 0.8})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.size * d.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Draw the NorthD logo (simple mark)
+    function drawLogo(x, y, scale, alpha) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(255,255,255,1)';
+      // Simple NorthD mark: a circle with a notch (abstract)
+      ctx.beginPath();
+      ctx.arc(0, 0, 40, 0, Math.PI * 2);
+      ctx.fill();
+      // Cut a notch
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath();
+      ctx.moveTo(-40, -40);
+      ctx.lineTo(0, -40);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.restore();
+    }
+
+    function render(now) {
+      if (state.done) return;
+      const elapsed = performance.now() - state.t0;
+      ctx.clearRect(0, 0, w, h);
+
+      // Background gradient (deep space)
+      const bg = ctx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h));
+      bg.addColorStop(0, '#0a1220');
+      bg.addColorStop(1, '#03050a');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      const phase = elapsed < dur.airplane ? 'airplane'
+        : elapsed < dur.airplane + dur.sky ? 'sky'
+        : elapsed < dur.airplane + dur.sky + dur.star ? 'star'
+        : elapsed < dur.airplane + dur.sky + dur.star + dur.dust ? 'dust'
+        : 'logo';
+
+      if (phase === 'airplane') {
+        const p = planePosAtTime(elapsed);
+        const target = starPos();
+        const dx = target.x - p.x;
+        const dy = target.y - p.y;
+        planeAngle = Math.atan2(dy, dx);
+        drawPlane(p.x, p.y, planeAngle);
+      } else if (phase === 'sky') {
+        // Fade out plane, show sky gradient
+        const p = planePosAtTime(dur.airplane);
+        ctx.globalAlpha = 1 - (elapsed - dur.airplane) / dur.sky;
+        drawPlane(p.x, p.y, planeAngle);
+        ctx.globalAlpha = 1;
+      } else if (phase === 'star') {
+        // Draw star appearing
+        const alpha = (elapsed - dur.airplane - dur.sky) / dur.star;
+        const star = starPos();
+        drawStar(star.x, star.y, 20 + alpha * 10);
+      } else if (phase === 'dust') {
+        // Star explodes into dust
+        const star = starPos();
+        drawStar(star.x, star.y, 30);
+        if (dust.length === 0 || phase === 'dust') {
+          // Spawn dust once
+          if (!state.dustSpawned) {
+            state.dustSpawned = true;
+            spawnDust(star.x, star.y);
+          }
+        }
+        drawDust();
+      } else if (phase === 'logo') {
+        // Dust fades, logo appears
+        if (!state.logoShown) {
+          state.logoShown = true;
+          if (boot) boot.classList.add('captioned');
+        }
+        const alpha = (elapsed - dur.airplane - dur.sky - dur.star - dur.dust) / dur.logo;
+        drawLogo(w / 2, h / 2, 1 + alpha * 0.5, Math.min(1, alpha * 2));
+        drawDust();
+      }
+
+      if (elapsed >= total) {
+        state.done = true;
+        // Fade out splash
+        boot.classList.add('gone');
+        boot.addEventListener('transitionend', () => boot.remove(), { once: true });
+        setTimeout(() => boot.remove(), 700);
+        return;
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    state.t0 = performance.now();
+    initPlane();
+    render();
+  }
+
+  function init() {
+    applyTheme();
+    applyIcons();
+    renderThemeChips();
+    runBootAnimation();
+
+    // First-run sign-in attempt flag
+    const firstRun = localStorage.getItem('northdFirstRun');
+    if (!firstRun) {
+      $('#overlayNote').hidden = false;
+      localStorage.setItem('northdFirstRun', 'true');
+    }
+    renderTabs();
+    renderModelSelects();
+    renderClickChat();
+    updatePagePanel();
+    updateBookmarkBtn();
+    updateStatus();
+    bind();
+    startClock();
+
+    // Ads banner: show on new tab, dismissable
+    const adsBanner = document.getElementById('adsBanner');
+    if (adsBanner) {
+      adsBanner.hidden = false;
+      const close = document.getElementById('adsClose');
+      if (close) close.addEventListener('click', () => { adsBanner.hidden = true; });
+    }
+    $('#address').focus();
+
+    // Address bar easter egg
+    const addrEl = $('#address');
+    if (addrEl) {
+      addrEl.addEventListener('input', checkNorthdEasterEgg);
+      addrEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') checkNorthdEasterEgg(); });
+    }
+  }
+
+  init();
+})();

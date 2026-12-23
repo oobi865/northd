@@ -1,0 +1,349 @@
+/* ==========================================================================
+   NorthD — "Browser Edition" art direction
+   Layered, painterly surfaces, museum-style motion, and an SVG icon set.
+   Loaded after styles.css so it can refine and extend the base shell.
+   ========================================================================== */
+
+/* ---------- 1. Motion: the designer-made part ---------- */
+
+@keyframes nd-drift-a {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(2.5%, -1.6%, 0) scale(1.06); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes nd-drift-b {
+  0%   { transform: translate3d(0, 0, 0) scale(1.04); }
+  50%  { transform: translate3d(-2%, 1.8%, 0) scale(1); }
+  100% { transform: translate3d(0, 0, 0) scale(1.04); }
+}
+@keyframes nd-drift-c {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(1.4%, 2.2%, 0) scale(1.05); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes nd-breathe {
+  0%, 100% { opacity: .55; transform: scale(1); }
+  50%      { opacity: .95; transform: scale(1.035); }
+}
+@keyframes nd-shimmer {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes nd-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes nd-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes nd-scale-in {
+  from { opacity: 0; transform: scale(.965); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes nd-pulse-dot {
+  0%   { box-shadow: 0 0 0 0 rgba(74, 222, 128, .45); }
+  70%  { box-shadow: 0 0 0 9px rgba(74, 222, 128, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
+}
+@keyframes nd-sweep {
+  0%   { transform: translateX(-120%); }
+  100% { transform: translateX(220%); }
+}
+
+
+/* Motion opt-out (respect the user's toggle and OS setting) */
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Staged entrance for the new tab, so first paint feels composed, not static */
+.nd-newtab .nt-inner > * {
+  animation: nd-fade-up .7s cubic-bezier(.22, 1, .36, 1) both;
+}
+.nd-newtab .nt-inner > *:nth-child(1) { animation-delay: .02s; }
+.nd-newtab .nt-inner > *:nth-child(2) { animation-delay: .07s; }
+.nd-newtab .nt-inner > *:nth-child(3) { animation-delay: .12s; }
+.nd-newtab .nt-inner > *:nth-child(4) { animation-delay: .17s; }
+.nd-newtab .nt-inner > *:nth-child(5) { animation-delay: .22s; }
+
+/* ---------- 2. Painted hero background (canvas) ---------- */
+
+#ntHeroCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .95;
+}
+.nt-hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(4, 8, 18, .55) 0%, rgba(4, 8, 18, .05) 38%, rgba(4, 8, 18, .72) 100%),
+    radial-gradient(120% 90% at 50% 12%, transparent 40%, rgba(4, 8, 18, .55) 100%);
+}
+/* ---------- 3. Art-directed surfaces ---------- */
+
+/* Museum card: hairline border, soft inner light, no cheap glow */
+/* Search field: generous, focused ring, subtle sweep on focus */
+.nt-search {
+  position: relative;
+  transition: box-shadow .22s ease, border-color .22s ease, transform .22s cubic-bezier(.22, 1, .36, 1);
+}
+.nt-search:hover { transform: translateY(-1px); }
+.nt-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft), 0 18px 40px rgba(2, 6, 23, .32);
+}
+.nt-search::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .4) 48%, transparent 62%);
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity .3s ease;
+}
+.nt-search:focus-within::after {
+  opacity: .55;
+  animation: nd-shimmer 1.4s linear infinite;
+}
+
+/* Buttons: tactile press, soft lift, gradient sheen */
+.btn-primary {
+  position: relative;
+  overflow: hidden;
+  transition: transform .14s cubic-bezier(.22, 1, .36, 1), filter .18s ease, box-shadow .22s ease;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .45) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform .55s cubic-bezier(.22, 1, .36, 1);
+}
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 14px 34px rgba(2, 6, 23, .3); }
+.btn-primary:active { transform: translateY(0) scale(.985); }
+.btn-primary:hover::after { transform: translateX(120%); }
+
+.icon-btn {
+  transition: background .16s ease, color .16s ease, transform .16s cubic-bezier(.22, 1, .36, 1), border-color .16s ease;
+}
+.icon-btn:hover { transform: translateY(-1px); }
+.icon-btn:active { transform: translateY(0) scale(.94); }
+.icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  color: var(--text);
+}
+
+/* Sidebar panels: gentler enter, stable layout (no layout shift) */
+.nd-panel { animation: nd-fade-in .28s ease both; }
+.nd-panel.active { animation: nd-fade-in .3s cubic-bezier(.22, 1, .36, 1) both; }
+
+/* Modal: scale+fade instead of a hard pop */
+.nd-modal-backdrop { animation: nd-fade-in .18s ease both; }
+.nd-modal {
+  animation: nd-scale-in .22s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+/* Toasts: slide in from the side */
+.nd-toast {
+  animation: nd-fade-up .24s cubic-bezier(.22, 1, .36, 1) both;
+}
+.nd-toast.out { animation: nd-fade-up .18s ease both reverse; }
+
+/* Scrollbars: softer, thinner */
+* { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, .3) transparent; }
+
+/* ---------- 4. SVG icon set ---------- */
+
+.icn {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.12em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.icn-fill { fill: currentColor; stroke: none; }
+
+/* ---------- 5. Typography & spacing refinements ---------- */
+
+.nt-name { font-weight: 800; letter-spacing: -.035em; }
+.nt-tag { max-width: 46ch; line-height: 1.5; }
+.tiny { line-height: 1.55; }
+
+/* Selection: on-brand, readable */
+::selection { background: var(--accent); color: #04101f; }
+
+/* Focus visibility everywhere */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* High-contrast / forced colors fallback */
+@media (forced-colors: active) {
+  .nt-art-card, .nt-search, .btn { border: 1px solid CanvasText; }
+}
+/* Hero canvas layering inside the new tab */
+.nt-stage { position: relative; isolation: isolate; }
+.nt-stage > #ntHeroCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+.nt-stage > .nt-hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(4, 8, 18, .45), rgba(4, 8, 18, .08) 40%, rgba(4, 8, 18, .6));
+}
+.nt-stage > .nt-rail, .nt-stage > .nt-main, .nt-stage > .nt-aside { position: relative; z-index: 2; }
+
+/* Hero height: give the painting a real stage */
+body[data-layout="essentials"] .nt-stage { min-height: min(74vh, 780px); }
+.nt-stage { min-height: 420px; }
+
+/* Toasts (used by easter egg) */
+.nd-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--glass-strong);
+  border: 1px solid var(--border-strong, var(--border));
+  box-shadow: 0 18px 40px rgba(2, 6, 23, .35);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  z-index: 9999;
+  pointer-events: none;
+}
+
+/* Easter-egg toast */
+.nd-toast--center {
+  left: 50%;
+  transform: translate(-50%, 0);
+  bottom: 28px;
+  white-space: nowrap;
+}
+.nd-toast.out {
+  transform: translate(-50%, -10px) !important;
+  opacity: 0;
+  transition: opacity .18s ease, transform .18s ease;
+}
+
+/* Signature motion: hero pulse on easter-egg trigger */
+#ntHeroCanvas { will-change: transform; }
+
+/* ---------- Boot splash: paper airplane -> sky -> star -> dust -> logo ---------- */
+
+.nd-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  background: #05070d;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  transition: opacity .6s ease, visibility .6s ease;
+}
+.nd-boot.gone {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.nd-boot canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.nd-boot-caption {
+  position: relative;
+  z-index: 2;
+  color: #e8ecf5;
+  font-size: 14px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity .5s ease .8s;
+}
+.nd-boot.captioned .nd-boot-caption { opacity: 1; }
+
+/* ---------- Ads banner ---------- */
+
+.nd-ads {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, .12), rgba(148, 163, 184, .06));
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  animation: nd-fade-up .25s cubic-bezier(.22, 1, .36, 1) both;
+}
+.nd-ads[hidden] { display: none; }
+.nd-ads-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--faint);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  flex: none;
+}
+.nd-ads-text { flex: 1; line-height: 1.4; }
+.nd-ads-close {
+  flex: none;
+  background: none;
+  border: none;
+  color: var(--faint);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition: color .15s ease, background .15s ease;
+}
+.nd-ads-close:hover { color: var(--text); background: rgba(148, 163, 184, .12); }
+.nd-ads-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.nd-ads--battle {
+  background: linear-gradient(90deg, rgba(224, 79, 57, .18), rgba(47, 107, 224, .14));
+  border-bottom: 1px solid rgba(224, 79, 57, .3);
+}
+.nd-ads--battle .nd-ads-label {
+  color: #ffb4a8;
+  border-color: rgba(224, 79, 57, .5);
+}
+.nd-ads--battle .nd-ads-text { color: #f0e0dc; }

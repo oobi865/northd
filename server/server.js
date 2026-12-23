@@ -1,0 +1,722 @@
+#!/usr/bin/env node
+/**
+ * Pixel Arts local API proxy.
+ *
+ * Runs the two prototype apps and keeps provider keys server-side.
+ *
+ *   PORT=8787 node server.js
+ *
+ * Optional env:
+ *   OPENAI_API_KEY, OPENAI_BASE_URL (default https://api.openai.com/v1), OPENAI_MODEL
+ *   ANTHROPIC_API_KEY, ANTHROPIC_MODEL
+ *   GEMINI_API_KEY, GEMINI_MODEL
+ *
+ * AGPT is Pixel Arts' own model family. It is not deployed in this build, so the
+ * API refuses AGPT model IDs instead of presenting an external model as AGPT.
+ */
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+
+const ROOT = path.resolve(__dirname, '..');
+const ARTIFACTS = path.join(ROOT, 'NorthD', 'Apple', 'dist');
+const PORT = Number(process.env.PORT || 8787);
+const MAX_BODY = 1024 * 1024;
+const FETCH_BYTES = 400 * 1024;
+const FETCH_TIMEOUT = 12000;
+
+const PROVIDERS = {
+  openai: {
+    key: process.env.OPENAI_API_KEY || '',
+    base: (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
+    model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+  },
+  anthropic: {
+    key: process.env.ANTHROPIC_API_KEY || '',
+    model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-5',
+  },
+  google: {
+    key: process.env.GEMINI_API_KEY || '',
+    model: process.env.GEMINI_MODEL || 'gemini-2.5-pro',
+  },
+};
+
+const AGPT_IDS = new Set([
+  'agpt-chat', 'agpt-reason', 'agpt-code', 'agpt-vision', 'agpt-voice',
+]);
+
+const rateBuckets = new Map();
+
+function rateLimit(req, limit) {
+  const ip = req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip) || { count: 0, reset: now + 60000 };
+  if (now > bucket.reset) {
+    bucket.count = 0;
+    bucket.reset = now + 60000;
+  }
+  bucket.count += 1;
+  rateBuckets.set(ip, bucket);
+  return bucket.count <= limit;
+}
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(new Error('Body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        reject(new Error('Invalid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function cleanMessages(messages) {
+  if (!Array.isArray(messages)) return null;
+  const out = [];
+  for (const m of messages) {
+    if (!m || (m.role !== 'system' && m.role !== 'user' && m.role !== 'assistant')) continue;
+    if (typeof m.content !== 'string') continue;
+    out.push({ role: m.role, content: m.content.slice(0, 120000) });
+  }
+  return out.length ? out : null;
+}
+
+async function callOpenAI(provider, messages, upstreamModel, signal) {
+  const res = await fetch(`${provider.base}/chat/completions`, {
+    method: 'POST',
+    signal,
+    headers: {
+      Authorization: `Bearer ${provider.key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: upstreamModel,
+      messages,
+      temperature: 0.7,
+      max_tokens: 4000,
+    }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Provider error ${res.status}: ${text.slice(0, 400)}`);
+  const data = JSON.parse(text);
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content !== 'string') throw new Error('Unexpected provider response shape');
+  return content;
+}
+
+async function callAnthropic(provider, messages, upstreamModel, signal) {
+  const system = messages.find((m) => m.role === 'system')?.content || '';
+  const rest = messages.filter((m) => m.role !== 'system');
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    signal,
+    headers: {
+      'x-api-key': provider.key,
+      'anthropic-version': '2023-06-01',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: upstreamModel,
+      max_tokens: 4000,
+      system,
+      messages: rest,
+    }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Provider error ${res.status}: ${text.slice(0, 400)}`);
+  const data = JSON.parse(text);
+  const content = data?.content?.find((p) => p.type === 'text')?.text;
+  if (typeof content !== 'string') throw new Error('Unexpected provider response shape');
+  return content;
+}
+
+async function callGoogle(provider, messages, upstreamModel, signal) {
+  const system = messages.find((m) => m.role === 'system')?.content || '';
+  const rest = messages.filter((m) => m.role !== 'system').map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: m.content }],
+  }));
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(upstreamModel)}:generateContent?key=${encodeURIComponent(provider.key)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+      contents: rest,
+    }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Provider error ${res.status}: ${text.slice(0, 400)}`);
+  const data = JSON.parse(text);
+  const content = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('');
+  if (typeof content !== 'string') throw new Error('Unexpected provider response shape');
+  return content;
+}
+
+async function handleChat(req, res) {
+  if (!rateLimit(req, 60)) return sendJson(res, 429, { error: 'Rate limit exceeded. Try again in a minute.' });
+
+  let body;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
+
+  const messages = cleanMessages(body.messages);
+  if (!messages) return sendJson(res, 400, { error: 'messages must be a non-empty array' });
+
+  const modelId = String(body.model || '');
+  if (AGPT_IDS.has(modelId)) {
+    return sendJson(res, 501, {
+      error: 'AGPT is Pixel Arts\u2019 own model family and is not deployed in this build. Connect a supported external provider or deploy AGPT before using it.',
+      code: 'internal_not_deployed',
+    });
+  }
+
+  const providerId = String(body.provider || '');
+  const provider = PROVIDERS[providerId];
+  if (!provider) return sendJson(res, 400, { error: `Unknown provider: ${providerId}` });
+  if (!provider.key) {
+    return sendJson(res, 503, {
+      error: `No ${providerId} API key is configured on the server. Set the matching environment variable and restart the server; keys are never sent from the browser.`,
+      code: 'no_provider_key',
+      provider: providerId,
+    });
+  }
+
+  const upstreamModel = String(body.upstreamModel || provider.model || '');
+  if (!upstreamModel) return sendJson(res, 400, { error: 'Missing upstream model' });
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 90000);
+
+  try {
+    const content = await (providerId === 'openai'
+      ? callOpenAI(provider, messages, upstreamModel, controller.signal)
+      : providerId === 'anthropic'
+        ? callAnthropic(provider, messages, upstreamModel, controller.signal)
+        : callGoogle(provider, messages, upstreamModel, controller.signal));
+    clearTimeout(timeout);
+    return sendJson(res, 200, { content, model: upstreamModel, provider: providerId });
+  } catch (err) {
+    clearTimeout(timeout);
+    const aborted = err.name === 'AbortError';
+    return sendJson(res, aborted ? 504 : 502, {
+      error: aborted ? 'The provider request timed out.' : err.message.slice(0, 800),
+      code: aborted ? 'provider_timeout' : 'provider_error',
+    });
+  }
+}
+
+function extractText(html) {
+  const noScripts = html.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ');
+  const title = noScripts.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.trim() || '';
+  const text = noScripts
+    .replace(/<[^>]+>/g, '\n')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return { title: title.slice(0, 300), text: text.slice(0, 60000) };
+}
+
+async function handleFetch(req, res) {
+  if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+
+  let body;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
+
+  let target;
+  try {
+    target = new URL(String(body.url || ''));
+  } catch {
+    return sendJson(res, 400, { error: 'A valid http(s) URL is required.' });
+  }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    return sendJson(res, 400, { error: 'Only http(s) URLs are supported.' });
+  }
+  // Keep this prototype away from local network services.
+  const blocked = ['localhost', '127.0.0.1', '0.0.0.0', '::1', '169.254.169.254'];
+  if (blocked.some((h) => target.hostname === h || target.hostname.endsWith(`.${h}`))) {
+    return sendJson(res, 400, { error: 'Local and link-local addresses are blocked.' });
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+  try {
+    const upstream = await fetch(target, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'PixelArtsNorthD/1.0 prototype',
+        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
+      },
+    });
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    const slice = buffer.subarray(0, FETCH_BYTES);
+    const type = upstream.headers.get('content-type') || '';
+    const html = type.includes('text') ? slice.toString('utf8') : slice.toString('utf8');
+    const { title, text } = extractText(html);
+    clearTimeout(timeout);
+    return sendJson(res, 200, {
+      url: target.href,
+      finalUrl: upstream.url || target.href,
+      title,
+      text,
+      truncated: buffer.length > FETCH_BYTES,
+    });
+  } catch (err) {
+    clearTimeout(timeout);
+    const aborted = err.name === 'AbortError';
+    return sendJson(res, aborted ? 504 : 502, {
+      error: aborted ? 'Fetch timed out.' : `Could not read page: ${err.message.slice(0, 300)}`,
+    });
+  }
+}
+
+async function handleView(req, res) {
+  if (!rateLimit(req, 40)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  let target;
+  try {
+    target = new URL(url.searchParams.get('url') || '');
+  } catch {
+    return sendJson(res, 400, { error: 'A valid http(s) URL is required.' });
+  }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    return sendJson(res, 400, { error: 'Only http(s) URLs are supported.' });
+  }
+  const blocked = ['localhost', '127.0.0.1', '0.0.0.0', '::1', '169.254.169.254'];
+  if (blocked.some((h) => target.hostname === h || target.hostname.endsWith(`.${h}`))) {
+    return sendJson(res, 400, { error: 'Local and link-local addresses are blocked.' });
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+  try {
+    const upstream = await fetch(target, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) NorthD/1.0 prototype',
+        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    });
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    clearTimeout(timeout);
+    const type = upstream.headers.get('content-type') || '';
+    const finalUrl = upstream.url || target.href;
+
+    if (!type.includes('text/html') && !type.includes('application/xhtml')) {
+      const text = buffer.subarray(0, 20000).toString('utf8');
+      const page = `<!doctype html><meta charset="utf-8"><title>Content viewer</title>
+        <style>body{font:14px/1.6 system-ui;background:#0d1524;color:#e8eefc;margin:0;padding:28px}
+        pre{white-space:pre-wrap;word-wrap:break-word;color:#b9c6dd}</style>
+        <h1>${extractText(buffer.toString('utf8')).title || 'Content viewer'}</h1>
+        <p class="hint">Non-HTML content shown as text.</p><pre>${esc(text)}</pre>`;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(page);
+    }
+
+    let html = buffer.subarray(0, 1200 * 1024).toString('utf8');
+    // Strip the site's own CSP so the sandboxed viewer can load its resources.
+    html = html.replace(/<meta[^>]+http-equiv=["']?Content-Security-Policy[^>]*>/gi, '');
+    // Replace any existing base element with ours.
+    html = html.replace(/<base\b[^>]*>/gi, '');
+    const safeBase = finalUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    if (/<head([^>]*)>/i.test(html)) {
+      html = html.replace(/(<head[^>]*>)/i, `$1<base href="${safeBase}">`);
+    } else {
+      html = `<head><base href="${safeBase}"></head>` + html;
+    }
+    const document = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(extractText(buffer.toString('utf8')).title || finalUrl)}</title>
+</head>
+<body>
+${html}
+</body>
+</html>`;
+
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      // Sandboxed: scripts may run, but the page is on an opaque origin and
+      // cannot access NorthD, its cookies, or the parent DOM.
+      'Content-Security-Policy': "sandbox allow-scripts allow-forms allow-popups allow-downloads; default-src 'none'; style-src 'unsafe-inline' https: data:; img-src https: data: blob:; font-src https: data:; script-src 'unsafe-inline' https:; connect-src https:; frame-src https:; object-src 'none'",
+      'Referrer-Policy': 'no-referrer',
+    });
+    res.end(document);
+  } catch (err) {
+    clearTimeout(timeout);
+    const aborted = err.name === 'AbortError';
+    return sendJson(res, aborted ? 504 : 502, {
+      error: aborted ? 'Fetch timed out.' : `Could not read page: ${err.message.slice(0, 300)}`,
+    });
+  }
+}
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function handleTitle(req, res) {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  let target;
+  try {
+    target = new URL(url.searchParams.get('url') || '');
+  } catch {
+    return sendJson(res, 400, { error: 'A valid http(s) URL is required.' });
+  }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    return sendJson(res, 400, { error: 'Only http(s) URLs are supported.' });
+  }
+  const blocked = ['localhost', '127.0.0.1', '0.0.0.0', '::1', '169.254.169.254'];
+  if (blocked.some((h) => target.hostname === h || target.hostname.endsWith(`.${h}`))) {
+    return sendJson(res, 400, { error: 'Local and link-local addresses are blocked.' });
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const upstream = await fetch(target, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': 'PixelArtsNorthD/1.0 prototype', Accept: 'text/html;q=0.9,*/*;q=0.5' },
+    });
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    clearTimeout(timeout);
+    const html = buffer.subarray(0, 128 * 1024).toString('utf8');
+    const title = extractText(html).title || target.hostname;
+    return sendJson(res, 200, { url: target.href, title: title.slice(0, 300) });
+  } catch (err) {
+    clearTimeout(timeout);
+    return sendJson(res, 502, { error: `Could not read page: ${err.message.slice(0, 300)}` });
+  }
+}
+
+async function handleSearch(req, res) {
+  if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+
+  let body;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
+
+  const query = String(body.query || '').trim();
+  if (!query) return sendJson(res, 400, { error: 'query is required' });
+
+  const endpoint = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+  try {
+    const upstream = await fetch(endpoint, {
+      headers: { 'User-Agent': 'Mozilla/5.0 PixelArtsNorthD/1.0 prototype' },
+    });
+    const html = (await upstream.text()).slice(0, 800000);
+    const results = [];
+    const re = /<a rel="nofollow" class="result__a" href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+    let m;
+    while ((m = re.exec(html)) && results.length < 10) {
+      const rawUrl = m[1].replace(/&amp;/g, '&');
+      let href = rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl;
+      if (rawUrl.includes('uddg=')) {
+        try {
+          const redirect = new URL(rawUrl, 'https://duckduckgo.com/');
+          const target = redirect.searchParams.get('uddg');
+          if (target) href = target;
+        } catch { /* keep the redirect URL */ }
+      }
+      const title = m[2].replace(/<[^>]+>/g, '').trim()
+        .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      results.push({ title, url: href });
+    }
+    if (!results.length) return sendJson(res, 502, { error: 'No search results could be parsed. Try a different query or provider.' });
+    return sendJson(res, 200, { query, results });
+  } catch (err) {
+    return sendJson(res, 502, { error: `Search failed: ${err.message.slice(0, 300)}` });
+  }
+}
+
+const terminalSessions = new Map();
+
+function broadcastTerminal(session, payload) {
+  const frame = `data: ${JSON.stringify(payload)}\n\n`;
+  for (const res of [...session.subscribers]) {
+    try {
+      res.write(frame);
+    } catch {
+      session.subscribers.delete(res);
+    }
+  }
+}
+
+function handleTerminalCreate(req, res) {
+  readBody(req)
+    .then((body) => {
+      const shell = ['bash', 'zsh', 'sh'].includes(body.shell) ? body.shell : 'bash';
+      const id = randomUUID();
+      const child = spawn('python3', [path.join(__dirname, 'pty-relay.py'), shell], {
+        cwd: process.env.HOME || '/',
+        env: process.env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+
+      const session = { id, child, subscribers: new Set(), buffer: '' };
+
+      const push = (chunk) => {
+        const text = chunk.toString();
+        if (!text) return;
+        session.buffer += text;
+        if (session.buffer.length > 300000) session.buffer = session.buffer.slice(-300000);
+        broadcastTerminal(session, { chunk: text });
+      };
+
+      child.stdout.on('data', push);
+      child.stderr.on('data', push);
+      child.on('error', (err) => {
+        broadcastTerminal(session, { chunk: `\r\nCould not start ${shell}: ${err.message}\r\n` });
+        terminalSessions.delete(id);
+      });
+      child.on('exit', (code, signal) => {
+        broadcastTerminal(session, { type: 'exit', code, signal });
+        session.subscribers.clear();
+        terminalSessions.delete(id);
+      });
+
+      terminalSessions.set(id, session);
+      sendJson(res, 201, { id, shell });
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+
+function handleTerminalInput(req, res, url) {
+  const match = url.pathname.match(/^\/api\/terminal\/sessions\/([^/]+)\/input$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  readBody(req)
+    .then((body) => {
+      const session = terminalSessions.get(match[1]);
+      if (!session) return sendJson(res, 404, { error: 'Unknown session' });
+      if (typeof body.data !== 'string') return sendJson(res, 400, { error: 'data must be a string' });
+      session.child.stdin.write(body.data);
+      return sendJson(res, 202, { ok: true });
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+
+function handleTerminalKill(req, res, url) {
+  const match = url.pathname.match(/^\/api\/terminal\/sessions\/([^/]+)\/kill$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  const session = terminalSessions.get(match[1]);
+  if (!session) return sendJson(res, 404, { error: 'Unknown session' });
+  broadcastTerminal(session, { type: 'exit', code: null, signal: 'kill' });
+  session.subscribers.clear();
+  try { session.child.kill('SIGHUP'); } catch { /* ignore */ }
+  terminalSessions.delete(match[1]);
+  return sendJson(res, 202, { ok: true });
+}
+
+function handleTerminalOutput(req, res, url) {
+  const match = url.pathname.match(/^\/api\/terminal\/sessions\/([^/]+)\/output$/);
+  if (!match) {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
+  const session = terminalSessions.get(match[1]);
+  if (!session) {
+    res.writeHead(404);
+    res.end('Unknown session');
+    return;
+  }
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write(': connected\n\n');
+  session.subscribers.add(res);
+  if (session.buffer) {
+    res.write(`data: ${JSON.stringify({ chunk: session.buffer })}\n\n`);
+  }
+  req.on('close', () => session.subscribers.delete(res));
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/plain; charset=utf-8',
+};
+
+function serveStatic(req, res, url) {
+  let rel = decodeURIComponent(url.pathname);
+  if (rel === '/') rel = '/index.html';
+  if (rel.endsWith('/')) rel += 'index.html';
+  const file = path.resolve(ROOT, `.${rel}`);
+  if (!file.startsWith(ROOT)) {
+    return sendJson(res, 403, { error: 'Forbidden' });
+  }
+  fs.readFile(file, (err, data) => {
+    if (err) return sendJson(res, 404, { error: 'Not found' });
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(data);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    });
+    return res.end();
+  }
+
+  if (req.method === 'GET' && (url.pathname === '/api/status' || url.pathname === '/api/config')) {
+    return sendJson(res, 200, {
+      ok: true,
+      providers: {
+        openai: { configured: Boolean(PROVIDERS.openai.key), model: PROVIDERS.openai.model },
+        anthropic: { configured: Boolean(PROVIDERS.anthropic.key), model: PROVIDERS.anthropic.model },
+        google: { configured: Boolean(PROVIDERS.google.key), model: PROVIDERS.google.model },
+      },
+      agpt: { deployed: false, note: 'AGPT is Pixel Arts\u2019 internal model family; deployment is not part of this prototype.' },
+    });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/publish') {
+    const manifestPath = path.join(ROOT, 'website', 'downloads.json');
+    return fs.readFile(manifestPath, (err, data) => {
+      if (err) return sendJson(res, 404, { error: 'No manifest yet — run scripts/build-and-publish.js' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+      res.end(data);
+    });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/downloads.json') {
+    const manifest = path.join(ROOT, 'website', 'downloads.json');
+    return fs.readFile(manifest, (err, data) => {
+      if (err) return sendJson(res, 404, { error: 'No manifest yet' });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+      res.end(data);
+    });
+  }
+
+  if (req.method === 'GET' && url.pathname.startsWith('/downloads/')) {
+    const name = decodeURIComponent(url.pathname.slice('/downloads/'.length));
+    const file = path.resolve(ARTIFACTS, name);
+    if (!file.startsWith(ARTIFACTS)) return sendJson(res, 403, { error: 'Forbidden' });
+    return fs.readFile(file, (err, data) => {
+      if (err) return sendJson(res, 404, { error: 'Not found' });
+      const ext = path.extname(file).toLowerCase();
+      const type = ext === '.dmg' ? 'application/x-apple-diskimage'
+        : ext === '.zip' ? 'application/zip'
+        : ext === '.app' ? 'application/x-apple-app' : 'application/octet-stream';
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Length': data.length,
+        'Content-Disposition': `attachment; filename="${path.basename(file)}"`,
+        'Cache-Control': 'no-cache',
+      });
+      res.end(data);
+    });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/chat') return handleChat(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/fetch') return handleFetch(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/search') return handleSearch(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/view') return handleView(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/title') return handleTitle(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/terminal/sessions') return handleTerminalCreate(req, res);
+  if (req.method === 'POST' && /^\/api\/terminal\/sessions\/[^/]+\/input$/.test(url.pathname)) return handleTerminalInput(req, res, url);
+  if (req.method === 'POST' && /^\/api\/terminal\/sessions\/[^/]+\/kill$/.test(url.pathname)) return handleTerminalKill(req, res, url);
+  if (req.method === 'GET' && /^\/api\/terminal\/sessions\/[^/]+\/output$/.test(url.pathname)) return handleTerminalOutput(req, res, url);
+
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      const browserIndex = path.join(ROOT, 'NorthD', 'index.html');
+      if (fs.existsSync(browserIndex)) {
+        fs.readFile(browserIndex, (err, data) => {
+          if (err) return serveStatic(req, res, url);
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+          res.end(data);
+        });
+        return;
+      }
+    }
+    return serveStatic(req, res, url);
+  }
+
+  return sendJson(res, 405, { error: 'Method not allowed' });
+});
+
+server.listen(PORT, process.env.HOST || '127.0.0.1', () => {
+  console.log(`Pixel Arts prototype running at http://localhost:${PORT}`);
+  console.log('AhmadGPT: /AhmadGPT/   NorthD: /NorthD/');
+  console.log('Providers:', Object.entries(PROVIDERS)
+    .filter(([, p]) => p.key)
+    .map(([k]) => k)
+    .join(', ') || 'none configured');
+});

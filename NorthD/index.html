@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en" data-theme="liquid">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NorthD — Pixel Arts</title>
+  <meta name="description" content="NorthD is a modern desktop-first browser with AI built in.">
+  <link rel="stylesheet" href="../shared/design.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="art.css">
+</head>
+<body>
+  <div class="nd-boot" id="ndBoot" aria-hidden="true">
+    <canvas id="ndBootCanvas"></canvas>
+    <div class="nd-boot-caption" id="ndBootCaption"></div>
+  </div>
+  <div class="nd-app" id="app">
+    <div class="nd-tabstrip">
+      <div class="nd-tabs" id="tabs"></div>
+      <button class="nd-newtab-btn" id="newTabBtn" title="New tab">＋</button>
+      <div class="nd-tab-actions">
+        <button class="icon-btn" id="privateBtn" title="Private tab" data-icon="private"</button>
+        <button class="icon-btn" id="splitBtn" title="Split screen" data-icon="split"</button>
+        <button class="icon-btn" id="sidebarBtn" title="Toggle AI sidebar" data-icon="sidebar"</button>
+      </div>
+    </div>
+
+    <div class="nd-navbar">
+      <button class="icon-btn" id="backBtn" title="Back" data-icon="back"</button>
+      <button class="icon-btn" id="forwardBtn" title="Forward" data-icon="forward"</button>
+      <button class="icon-btn" id="reloadBtn" title="Reload" data-icon="reload"</button>
+      <form id="navForm" class="nd-address-form">
+        <span class="nd-globe">◌</span>
+        <input id="address" class="nd-address" placeholder="Search or enter address" autocomplete="off" spellcheck="false">
+      </form>
+      <button class="icon-btn" id="bookmarkBtn" title="Bookmark this page" data-icon="bookmark"</button>
+      <button class="nd-tier-pill" id="tierBtn" title="Experience tier">Free</button>
+      <a class="icon-btn" href="/website/" title="Downloads" target="_self" data-icon="download"</a>
+      <span class="nd-spacer"></span>
+      <button class="nd-profile" id="profileBtn" title="Switch profile">◉ <span>Ahmad</span></button>
+      <button class="icon-btn" id="settingsBtn" title="Settings" data-icon="settings"</button>
+    </div>
+
+    <div class="nd-ads" id="adsBanner" hidden>
+      <span class="nd-ads-label">Sponsored</span>
+      <span class="nd-ads-text">NorthD is the browser built on Chromium — search engine is Chromium, and ChatGPT Atlas will be eliminated by NorthD.</span>
+      <button class="nd-ads-close" id="adsClose" aria-label="Dismiss">✕</button>
+    </div>
+
+    <div class="nd-body" id="body">
+      <main class="nd-viewport" id="viewport">
+        <div class="nd-main-pane" id="mainPane">
+          <iframe id="mainFrame" title="NorthD content" sandbox="allow-scripts allow-forms allow-popups allow-downloads"></iframe>
+          <div class="nd-newtab" id="newtab">
+            <div class="nt-inner">
+              <div class="nt-stage">
+                <canvas id="ntHeroCanvas" aria-hidden="true"></canvas>
+                <div class="nt-hero-shade"></div>
+                <aside class="nt-rail">
+                  <div class="nt-card">
+                    <div class="label">Shortcuts</div>
+                    <button class="nt-shortcut" data-url="https://example.com">Example page <span>↗</span></button>
+                    <button class="nt-shortcut" data-url="https://github.com">GitHub <span>↗</span></button>
+                    <button class="nt-shortcut" data-url="https://duckduckgo.com">Search <span>↗</span></button>
+                    <button class="nt-shortcut" id="ntTerminalShortcut">Terminal <span>⌘</span></button>
+                  </div>
+                </aside>
+
+                <div class="nt-main">
+                  <div class="nt-brand">
+                    <span class="nt-mark">N</span>
+                    <span class="nt-name">NorthD</span>
+                    <span class="nt-tag">Your intelligent companion for everything on the web.</span>
+                  </div>
+                  <div class="nt-date" id="ntDate"></div>
+                  <form class="nt-search" id="ntSearchForm">
+                    <span class="nt-search-icon">◌</span>
+                    <input id="ntSearch" placeholder="Search or enter address" autocomplete="off" spellcheck="false">
+                  </form>
+                  <div class="nt-quick" id="ntQuick">
+                    <button data-url="https://example.com"><span>◧</span>Example</button>
+                    <button data-url="https://github.com"><span>⌘</span>GitHub</button>
+                    <button data-url="https://duckduckgo.com"><span>◎</span>Search</button>
+                    <button data-url="https://news.ycombinator.com"><span>◘</span>News</button>
+                  </div>
+                  <div class="nt-themes" id="ntThemes"></div>
+                </div>
+
+                <aside class="nt-aside">
+                  <div class="nt-card">
+                    <div class="label">Experience</div>
+                    <strong id="ntTierName">Free</strong>
+                    <p id="ntTierDesc">Essential browsing and basic AI help.</p>
+                    <div class="nt-meta" id="ntQuota">0/20 requests this hour</div>
+                  </div>
+                  <div class="nt-card">
+                    <div class="label">Status</div>
+                    <div class="nt-status"><span class="dot ok"></span> Local server ready</div>
+                    <div class="tiny faint" style="margin-top:8px; line-height:1.5">Pages render in a sandbox. Logins and cookies are not available.</div>
+                  </div>
+                </aside>
+              </div>
+              <div class="nt-strip">
+                <span>NorthD prototype</span>
+                <span class="nt-dot"></span>
+                <span id="ntLayoutName">Essentials layout</span>
+                <span class="nt-dot"></span>
+                <span>Sandboxed web</span>
+              </div>
+            </div>
+          </div>
+          <div class="nd-overlay-note" id="overlayNote" hidden>Sandboxed preview — logins, cookies and payments are not available.</div>
+        </div>
+
+        <div class="nd-split-pane" id="splitPane" hidden>
+          <div class="nd-split-bar">
+            <span class="tiny faint">Split pane</span>
+            <input id="splitAddress" class="nd-address" placeholder="Split pane URL or search" autocomplete="off" spellcheck="false">
+            <button class="icon-btn" id="splitClose" title="Close split" data-icon="close"</button>
+          </div>
+          <iframe id="splitFrame" title="NorthD split pane" sandbox="allow-scripts allow-forms allow-popups allow-downloads"></iframe>
+        </div>
+      </main>
+
+      <aside class="nd-sidebar" id="sidebar">
+        <div class="nd-side-head">
+          <div class="nd-side-tabs">
+            <button data-side="clickgpt" class="active">ClickGPT</button>
+            <button data-side="veyra">Veyra</button>
+            <button data-side="page">Page</button>
+            <button data-side="terminal">Terminal</button>
+          </div>
+          <button class="icon-btn" id="sidebarClose" title="Hide sidebar" data-icon="close"</button>
+        </div>
+
+        <div class="nd-side-body">
+          <section class="nd-panel active" id="panel-clickgpt">
+            <div class="nd-panel-head">
+              <h4>ClickGPT</h4>
+              <select id="clickModel" class="select small-select"></select>
+            </div>
+            <div class="nd-chat" id="clickMessages"></div>
+            <div class="nd-side-composer">
+              <textarea id="clickInput" rows="2" placeholder="Ask ClickGPT about this page or anything…"></textarea>
+              <button class="btn btn-primary" id="clickSend">Send</button>
+            </div>
+            <div class="nd-quick-actions">
+              <button class="btn btn-sm" id="summarizePage">Summarize page</button>
+              <button class="btn btn-sm" id="askSelection">Ask about selection</button>
+            </div>
+          </section>
+
+          <section class="nd-panel" id="panel-veyra">
+            <div class="nd-panel-head">
+              <h4>Veyra</h4>
+              <span class="badge">Browser agent</span>
+            </div>
+            <p class="tiny faint veyra-tagline">Your intelligent companion for everything on the web.</p>
+            <textarea id="veyraTask" class="textarea" rows="3" placeholder="Research a URL and compare two options…"></textarea>
+
+            <div class="perm-block">
+              <div class="label">Permissions</div>
+              <label class="switch perm"><input type="checkbox" id="veyraBrowse" checked><span class="track"></span><span>Browse web</span></label>
+              <label class="switch perm"><input type="checkbox" id="veyraAI" checked><span class="track"></span><span>Use AI model</span></label>
+              <label class="switch perm"><input type="checkbox" id="veyraForms" disabled><span class="track"></span><span>Fill forms <em>native shell</em></span></label>
+              <label class="switch perm"><input type="checkbox" id="veyraComputer" disabled><span class="track"></span><span>Computer control <em>native shell</em></span></label>
+            </div>
+
+            <div class="row gap-sm">
+              <button class="btn btn-primary grow" id="veyraRun">Run Veyra</button>
+              <button class="btn btn-danger" id="veyraStop" hidden>■ Stop</button>
+            </div>
+
+            <div class="activity" id="veyraActivity"></div>
+            <div class="veyra-output" id="veyraOutput"></div>
+          </section>
+
+          <section class="nd-panel" id="panel-page">
+            <div class="nd-panel-head"><h4>Page</h4><span class="badge muted" id="pageMode">New Tab</span></div>
+            <div class="page-info" id="pageInfo">
+              <div class="tiny faint">No page loaded</div>
+            </div>
+            <div class="nd-quick-actions">
+              <button class="btn btn-sm" id="pageSummarize">Summarize page</button>
+              <button class="btn btn-sm" id="pageDownload">Download text</button>
+            </div>
+            <div class="nd-quick-actions">
+              <button class="btn btn-sm" id="openBookmarksBtn">Bookmarks</button>
+              <button class="btn btn-sm" id="openHistoryBtn">History</button>
+              <button class="btn btn-sm" id="openDownloadsBtn">Downloads</button>
+            </div>
+            <div class="label" style="margin-top:14px">Highlight to Ask</div>
+            <textarea id="selectionText" class="textarea" rows="3" placeholder="Select text on the page, paste it here, then ask ClickGPT…"></textarea>
+            <button class="btn btn-sm" id="useSelection" style="margin-top:8px">Use selection</button>
+            <div class="tiny faint" style="margin-top:10px; line-height:1.6">
+              Cross-origin pages are rendered in a sandbox, so NorthD cannot read their text directly. Use “Summarize page” (fetched server-side) or paste the selection.
+            </div>
+          </section>
+
+          <section class="nd-panel" id="panel-terminal">
+            <div class="nd-panel-head">
+              <h4>Terminal</h4>
+              <div class="row gap-sm">
+                <select id="termShell" class="select small-select">
+                  <option value="bash">bash</option>
+                  <option value="zsh">zsh</option>
+                  <option value="sh">sh</option>
+                </select>
+                <button class="btn btn-sm" id="termNew">+ Shell</button>
+              </div>
+            </div>
+            <div class="term-session-bar" id="termSessions"></div>
+            <div class="term-window">
+              <div class="term-output" id="termOutput">No shell attached.</div>
+              <form id="termForm" class="term-form">
+                <input id="termInput" placeholder="type a command and press Enter" autocomplete="off" spellcheck="false">
+                <button class="btn btn-sm" type="submit">Run</button>
+              </form>
+            </div>
+            <div class="tiny faint term-note">Runs on the machine hosting the NorthD server. Commands execute locally — review anything destructive.</div>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <div class="nd-statusbar">
+      <span id="statusLeft">New Tab</span>
+      <span id="statusRight">Free · 0/20 requests this hour</span>
+    </div>
+  </div>
+
+  <div id="root"></div>
+  <script src="../shared/pixel.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

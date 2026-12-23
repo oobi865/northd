@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixel Arts — Prototype Hub</title>
+  <link rel="stylesheet" href="shared/design.css">
+  <style>
+    body { min-height: 100dvh; margin: 0; font-family: var(--pa-font); background: var(--pa-bg); color: var(--text); }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 72px 24px 80px; }
+    .eyebrow { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent-2); font-weight: 750; }
+    h1 { font-size: clamp(34px, 5vw, 58px); letter-spacing: -.04em; margin: 14px 0 16px; line-height: 1.02; }
+    .lede { color: var(--muted); font-size: 16px; line-height: 1.65; max-width: 720px; }
+    .apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-top: 44px; }
+    .app-card {
+      display: block; padding: 24px; border-radius: 22px;
+      border: 1px solid var(--border); background: var(--glass);
+      text-decoration: none; color: var(--text);
+      transition: transform .16s ease, border-color .16s ease, background .16s ease;
+    }
+    .app-card:hover { transform: translateY(-2px); border-color: var(--border-strong); background: var(--glass-strong); }
+    .app-card h2 { font-size: 22px; margin: 14px 0 6px; }
+    .app-card p { color: var(--muted); font-size: 13.5px; line-height: 1.6; margin: 0; }
+    .tag { display: inline-block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--accent-2); font-weight: 750; }
+    .notes { margin-top: 40px; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: rgba(148,163,184,.06); color: var(--muted); font-size: 13px; line-height: 1.7; }
+    .notes strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="eyebrow">Pixel Arts · built for creation</div>
+    <h1>Two working apps. A roadmap for the rest.</h1>
+    <p class="lede">AhmadGPT and NorthD are runnable prototypes with a shared local API server. Provider keys stay on the server. AGPT is Pixel Arts' own family and is deliberately not deployed, so the apps refuse it instead of passing off an external model as AGPT.</p>
+
+    <div class="apps">
+      <a class="app-card" href="AhmadGPT/">
+        <span class="tag">App 1 · General assistant</span>
+        <h2>AhmadGPT</h2>
+        <p>Chat, model selection, projects, local history, text-file attachments, voice input, speech output, user-approved memory and light/dark themes.</p>
+      </a>
+      <a class="app-card" href="NorthD/">
+        <span class="tag">App 3 · Browser</span>
+        <h2>NorthD</h2>
+        <p>Tabs, private tabs, search, sandboxed page rendering, bookmarks/history/downloads, profiles, five tiers with quotas, ClickGPT, Veyra with activity and STOP, split screen and themes.</p>
+      </a>
+    </div>
+
+    <div class="notes">
+      <strong>Run:</strong> <code>node server/server.js</code>, then open <code>http://localhost:8787/AhmadGPT/</code> or <code>http://localhost:8787/NorthD/</code>.<br>
+      <strong>Providers:</strong> set <code>OPENAI_API_KEY</code> (and optional <code>OPENAI_BASE_URL</code>/<code>OPENAI_MODEL</code>), <code>ANTHROPIC_API_KEY</code>, or <code>GEMINI_API_KEY</code> before starting the server. The browser never receives keys.<br>
+      <strong>Prototype boundaries:</strong> pages are fetched server-side and rendered in a sandboxed iframe, so logins/cookies/payments are unavailable. Veyra can fetch and analyze; form filling and computer control need the native browser shell. Extensions are a registry, not a runtime. AGPT, model training, AITube, the CLIs and the DMGs are not part of this build.
+    </div>
+  </div>
+</body>
+</html>
