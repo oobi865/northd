@@ -444,6 +444,8 @@
       $('#overlayNote').hidden = true;
       startHero();
       ensureBuddy();
+      renderAiApps();
+      renderBackgrounds();
       if (ui.wallpaper) {
         // a user-provided wallpaper image overrides the painted hero
         const cv = document.getElementById('ntHeroCanvas');
@@ -1247,6 +1249,7 @@
             <label class="tiny faint">Wallpaper</label>
             <input type="file" id="wallpaperInput" accept="image/*" ${can('wallpaper') ? '' : 'disabled'}>
             <span class="tiny faint">${can('wallpaper') ? 'Pro/Ultra' : 'Locked on Free/Plus/Elite'}</span>
+          </div>
           <div class="field-row">
             <label class="tiny faint" for="heroSelect">Painted backdrop</label>
             <select id="heroSelect" class="select small-select">
@@ -1259,6 +1262,9 @@
             </select>
             <span class="tiny faint">Pro/Ultra</span>
           </div>
+          <div class="field-row">
+            <span class="tiny faint">Backdrops</span>
+            <div class="nt-bgrow" id="settingsBackgrounds" style="justify-content:flex-start"></div>
           </div>
           <div class="field-row">
             <input id="themePrompt" class="input" placeholder="Describe a theme, e.g. deep-sea neon" style="max-width:300px">
@@ -1322,6 +1328,7 @@
     themesHost.innerHTML = Object.entries(THEMES).map(([id, t]) => `
       <button class="theme-swatch ${ui.theme === id ? 'active' : ''}" data-theme="${id}" style="background:${t.swatch}" title="${esc(t.name)}">${esc(t.name.split(' ')[0])}</button>`).join('');
 
+    renderBackgrounds();
     themesHost.querySelectorAll('[data-theme]').forEach((btn) => btn.addEventListener('click', () => {
       ui.theme = btn.dataset.theme;
       ui.custom = null;
@@ -1767,6 +1774,107 @@
       applyTheme();
       saveUi();
     }));
+  }
+
+  /* ---------- AI apps (famous companies) + home backgrounds ---------- */
+  const AI_APPS = [
+    { id: 'chatgpt', name: 'ChatGPT', company: 'OpenAI', url: 'https://chatgpt.com', ico: '\u2726', accent: '#10a37f' },
+    { id: 'claude', name: 'Claude', company: 'Anthropic', url: 'https://claude.ai', ico: '\u274B', accent: '#d97757' },
+    { id: 'gemini', name: 'Gemini', company: 'Google', url: 'https://gemini.google.com', ico: '\u25C6', accent: '#4285f4' },
+    { id: 'grok', name: 'Grok', company: 'xAI', url: 'https://grok.x.ai', ico: '\u25C8', accent: '#1d1d1f' },
+    { id: 'perplexity', name: 'Perplexity', company: 'Perplexity', url: 'https://www.perplexity.ai', ico: '\u25CD', accent: '#20808d' },
+    { id: 'copilot', name: 'Copilot', company: 'Microsoft', url: 'https://copilot.microsoft.com', ico: '\u25C8', accent: '#7b61ff' },
+    { id: 'deepseek', name: 'DeepSeek', company: 'DeepSeek', url: 'https://www.deepseek.com', ico: '\u2B22', accent: '#4f6bed' },
+    { id: 'metaai', name: 'Meta AI', company: 'Meta', url: 'https://ai.meta.ai', ico: '\u25C9', accent: '#0866ff' },
+    { id: 'mistral', name: 'Le Chat', company: 'Mistral', url: 'https://chat.mistral.ai', ico: '\u2727', accent: '#ff7000' },
+    { id: 'qwen', name: 'Qwen', company: 'Alibaba', url: 'https://chat.qwen.ai', ico: '\u2B26', accent: '#6a5dff' },
+  ];
+
+  function aiTile(a, pop) {
+    if (pop) {
+      return `<button class="ai-app" data-ai="${a.id}"><span class="ai-ico" style="background:${a.accent}">${a.ico}</span><span>${a.name}<small>${a.company}</small></span></button>`;
+    }
+    return `<button class="nt-ai" data-ai="${a.id}" style="--ai-accent:${a.accent}" title="${esc(a.company)}"><span class="ai-ico" style="background:${a.accent}">${a.ico}</span>${a.name}</button>`;
+  }
+
+  function openAIApp(id) {
+    const a = AI_APPS.find((x) => x.id === id);
+    if (!a) return;
+    const t = makeTab({ url: a.url, title: a.name });
+    tabs.push(t); activateTab(t.id); renderMain(); updateAddress();
+    closeAiPopover();
+  }
+
+  function renderAiApps() {
+    const host = $('#ntAiApps');
+    if (!host) return;
+    host.innerHTML = AI_APPS.map((a) => aiTile(a, false)).join('');
+    host.querySelectorAll('[data-ai]').forEach((b) => b.addEventListener('click', () => openAIApp(b.dataset.ai)));
+  }
+
+  let aiPop = null;
+  function buildAiPopover() {
+    if (aiPop) return aiPop;
+    aiPop = document.createElement('div');
+    aiPop.className = 'ai-pop'; aiPop.id = 'aiAppsPanel'; aiPop.hidden = true;
+    aiPop.innerHTML = `<div class="label" style="margin-bottom:8px">AI apps \u2014 famous companies</div>
+      <div class="ai-pop-grid">${AI_APPS.map((a) => aiTile(a, true)).join('')}</div>`;
+    document.body.appendChild(aiPop);
+    aiPop.querySelectorAll('[data-ai]').forEach((b) => b.addEventListener('click', () => openAIApp(b.dataset.ai)));
+    return aiPop;
+  }
+  function toggleAiPopover(anchor) {
+    const pop = buildAiPopover();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    if (open) {
+      const r = anchor.getBoundingClientRect();
+      pop.style.top = `${r.bottom + 6}px`;
+      pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 430))}px`;
+    }
+  }
+  function closeAiPopover() { if (aiPop) aiPop.hidden = true; }
+  document.addEventListener('click', (e) => {
+    if (aiPop && !aiPop.hidden && !e.target.closest('#aiAppsBtn') && !e.target.closest('.ai-pop')) closeAiPopover();
+  });
+
+  function bgSwatch(name) {
+    const w = WALLPAPERS[name];
+    if (!w) return 'linear-gradient(135deg,#333,#111)';
+    const [a, b, c] = w.hues;
+    return `linear-gradient(135deg, ${a}, ${b} 55%, ${c})`;
+  }
+  function renderBackgrounds() {
+    const paint = () => {
+      ui.wallpaper = '';
+      setHeroWallpaper(ui.hero);
+      const cv = document.getElementById('ntHeroCanvas'); if (cv) cv.style.display = '';
+      const stage = document.querySelector('.nt-stage'); if (stage) stage.style.background = 'none';
+      const hs = $('#heroSelect'); if (hs) hs.value = ui.hero;
+      renderBackgrounds(); saveUi();
+    };
+    const mk = (host) => {
+      if (!host) return;
+      host.innerHTML = HERO_ORDER.map((n) => `<button class="nt-bg ${ui.hero === n && !ui.wallpaper ? 'active' : ''}" data-bg="${n}" style="background:${bgSwatch(n)}" title="${esc((WALLPAPERS[n] || {}).name || n)}" aria-label="${esc((WALLPAPERS[n] || {}).name || n)}"></button>`).join('');
+      host.querySelectorAll('[data-bg]').forEach((b) => b.addEventListener('click', () => { ui.hero = b.dataset.bg; paint(); }));
+    };
+    mk($('#ntBackgrounds'));
+    mk($('#settingsBackgrounds'));
+  }
+
+  function handleQuick(value) {
+    const v = (value || '').trim();
+    if (!v) return;
+    if (/^[\/!?]/.test(v)) {
+      ui.sidebarOpen = true; applyTheme(); saveUi();
+      switchSidebarTab('clickgpt');
+      return P.toast('Commands run in ClickGPT \u2014 type them there.', 'info');
+    }
+    let url = v;
+    if (!/^https?:\/\//i.test(v) && !/\.[a-z]{2,}(\/|$)/i.test(v)) url = `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(v)}`;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    const t = makeTab({ url, title: v.slice(0, 60) });
+    tabs.push(t); activateTab(t.id); renderMain(); updateAddress();
   }
 
   function startClock() {
@@ -2528,6 +2636,13 @@ async function cloudRunCommand(command) {
         e.target.value = '';
       }
     });
+    // toolbar AI tools + quick bar
+    $('#toolClickgpt').addEventListener('click', () => { ui.sidebarOpen = true; applyTheme(); saveUi(); switchSidebarTab('clickgpt'); });
+    $('#toolVeyra').addEventListener('click', () => { ui.sidebarOpen = true; applyTheme(); saveUi(); switchSidebarTab('veyra'); });
+    $('#aiAppsBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleAiPopover($('#aiAppsBtn')); });
+    $('#quickForm').addEventListener('submit', (e) => { e.preventDefault(); handleQuick($('#quickInput').value); });
+    $('#quickSettings').addEventListener('click', () => openSettings());
+    if (activeTab().newtab) { renderAiApps(); renderBackgrounds(); }
     $('#cloudVmTypes').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cloud-type]');
       if (chip) cloudCreateVm(chip.dataset.cloudType);

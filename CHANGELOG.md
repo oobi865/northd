@@ -1,4 +1,14 @@
 # Changelog
+## Unreleased
+
+### Added
+- Toolbar: Veyra and ClickGPT buttons plus an AI apps launcher (dropdown of
+  famous-company AI apps: ChatGPT, Claude, Gemini, Grok, Perplexity, Copilot,
+  DeepSeek, Meta AI, Le Chat, Qwen).
+- A second search-like bar in the navbar with a Settings button and Go.
+- Home page: AhmadGPT/NorthD logo next to the search bar, an AI-apps grid, and
+  a backdrops row (painted hero wallpapers). Settings gained a Backdrops row.
+- Tests: ui.test.mjs (19). CI runs five suites (72 assertions).
 
 All notable changes to this workspace are documented here. Format follows
 Keep a Changelog and this project uses semantic versioning.

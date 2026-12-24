@@ -861,3 +861,60 @@ body[data-layout="essentials"] .nt-stage { width: min(720px, 92%); margin: 0 aut
 .d-eq { color: var(--muted, #9a9a9a); }
 .linkish { background: none; border: none; color: var(--accent, #7cb8ff); cursor: pointer; padding: 0; font: inherit; text-align: left; }
 .linkish:hover { text-decoration: underline; }
+/* ---------- toolbar AI tools, quick bar, home logo / apps / backgrounds ---------- */
+.nd-tool {
+  height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--glass); color: var(--text); font: 600 12px/1 inherit; cursor: pointer;
+}
+.nd-tool:hover { background: var(--glass-strong); border-color: var(--border-strong); }
+.nd-tool--ai { border-color: var(--accent); color: var(--accent); }
+
+.nd-quickbar {
+  display: flex; align-items: center; gap: 8px; margin: 8px 16px 0; padding: 6px 8px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--glass);
+  backdrop-filter: blur(12px);
+}
+.nd-quickbar .nd-address { border: none; background: transparent; box-shadow: none; padding: 4px 6px; }
+.nd-quick-icon { color: var(--muted); }
+.nd-quickbar .btn { margin-left: auto; }
+
+.nt-searchlogo { display: flex; align-items: center; gap: 10px; margin: 0 auto 10px; width: fit-content; }
+.nt-logo-mark { width: 34px; height: 34px; display: block; filter: drop-shadow(0 4px 14px rgba(79,140,255,.35)); }
+.nt-logo-text { display: flex; flex-direction: column; line-height: 1.05; text-align: left; }
+.nt-logo-text strong { font-size: 15px; letter-spacing: .2px; }
+.nt-logo-text em { font-size: 11px; font-style: normal; color: var(--muted); letter-spacing: .8px; text-transform: uppercase; }
+
+.nt-aiapps { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 640px; margin: 12px auto 0; }
+.nt-ai {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--glass); color: var(--text);
+  font: 500 12px/1 inherit; cursor: pointer; transition: transform .12s ease, border-color .12s ease;
+}
+.nt-ai:hover { transform: translateY(-1px); border-color: var(--border-strong); }
+.nt-ai .ai-ico {
+  width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center;
+  font-size: 11px; color: #06121f; background: var(--ai-accent, #4f8cff); flex: none;
+}
+
+.nt-bgrow { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px auto 0; max-width: 640px; }
+.nt-bg {
+  width: 46px; height: 30px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer;
+  background-size: cover; background-position: center;
+}
+.nt-bg.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accentSoft); }
+
+/* AI apps popover */
+.ai-pop {
+  position: fixed; z-index: 2000; min-width: 320px; max-width: 420px; padding: 12px;
+  border: 1px solid var(--border-strong); border-radius: 14px; background: var(--panel);
+  box-shadow: 0 18px 50px rgba(0,0,0,.45); backdrop-filter: blur(16px);
+}
+.ai-pop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ai-app {
+  display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--glass); color: var(--text); cursor: pointer; text-align: left;
+  font: 500 12px/1.15 inherit;
+}
+.ai-app:hover { background: var(--glass-strong); border-color: var(--border-strong); }
+.ai-app .ai-ico { width: 22px; height: 22px; }
+.ai-app small { display: block; color: var(--faint); font-weight: 400; }

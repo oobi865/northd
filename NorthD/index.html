@@ -36,10 +36,20 @@
       <button class="icon-btn" id="bookmarkBtn" title="Bookmark this page" data-icon="bookmark"</button>
       <button class="nd-tier-pill" id="tierBtn" title="Experience tier">Free</button>
       <a class="icon-btn" href="/website/" title="Downloads" target="_self" data-icon="download"</a>
+      <button class="nd-tool" id="toolClickgpt" title="ClickGPT" type="button">GPT</button>
+      <button class="nd-tool" id="toolVeyra" title="Veyra" type="button">Veyra</button>
+      <button class="nd-tool nd-tool--ai" id="aiAppsBtn" title="AI apps" type="button">AI</button>
       <span class="nd-spacer"></span>
       <button class="nd-profile" id="profileBtn" title="Switch profile">◉ <span>Ahmad</span></button>
       <button class="icon-btn" id="settingsBtn" title="Settings" data-icon="settings"</button>
     </div>
+
+    <form class="nd-quickbar" id="quickForm">
+      <span class="nd-quick-icon">◌</span>
+      <input id="quickInput" class="nd-address" placeholder="Search or jump — URL, topic, or /command" autocomplete="off" spellcheck="false">
+      <button type="button" class="icon-btn" id="quickSettings" title="Settings" data-icon="settings"></button>
+      <button type="submit" class="btn btn-sm" id="quickGo">Go</button>
+    </form>
 
     <div class="nd-ads" id="adsBanner" hidden>
       <span class="nd-ads-label">Sponsored</span>
@@ -73,6 +83,14 @@
                     <span class="nt-tag">Your intelligent companion for everything on the web.</span>
                   </div>
                   <div class="nt-date" id="ntDate"></div>
+                  <div class="nt-searchlogo">
+                    <svg class="nt-logo-mark" viewBox="0 0 40 40" aria-hidden="true">
+                      <defs><linearGradient id="ndLogoGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs>
+                      <rect x="1.5" y="1.5" width="37" height="37" rx="11" fill="url(#ndLogoGrad)"/>
+                      <text x="20" y="27" text-anchor="middle" font-size="21" font-weight="700" fill="#06121f" font-family="system-ui, sans-serif">N</text>
+                    </svg>
+                    <span class="nt-logo-text"><strong>AhmadGPT</strong><em>NorthD</em></span>
+                  </div>
                   <form class="nt-search" id="ntSearchForm">
                     <span class="nt-search-icon">◌</span>
                     <input id="ntSearch" placeholder="Search or enter address" autocomplete="off" spellcheck="false">
@@ -83,6 +101,8 @@
                     <button data-url="https://duckduckgo.com"><span>◎</span>Search</button>
                     <button data-url="https://news.ycombinator.com"><span>◘</span>News</button>
                   </div>
+                  <div class="nt-aiapps" id="ntAiApps"></div>
+                  <div class="nt-bgrow" id="ntBackgrounds"></div>
                   <div class="nt-themes" id="ntThemes"></div>
                   <div id="ntBuddy" class="nt-buddy"></div>
                 </div>
