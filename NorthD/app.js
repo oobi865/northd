@@ -1017,16 +1017,27 @@
 
       addActivity('Fetch', `${page.title || 'Page'} · ${page.text.length.toLocaleString()} characters`, 'done');
 
-      addActivity('Analyze', `Answering with ${P.modelById(clickModel())?.name || 'the selected model'}…`);
+      const agent = await loadVeyraAgent();
+      const veyraSystemPrompt = [
+        'You are Veyra, NorthD’s browser agent.',
+        (agent.identity || '').trim(),
+        (agent.soul || '').trim(),
+        'Persistent memory (carry across jobs):',
+        trimMemory(agent.memory, 8000) || '(empty)',
+        'Answer the task using only the page text. Be concise, cite the URL when useful, and say plainly when the page does not contain the answer.',
+      ].filter((s) => s && s.trim()).join('\n\n');
       const answer = await P.chat({
         model: clickModel(),
         signal: veyraController.signal,
         messages: [
-          { role: 'system', content: 'You are Veyra, NorthD’s browser agent. Answer the task using only the page text. Be concise, cite the URL when useful, and say plainly when the page does not contain the answer.' },
+          { role: 'system', content: veyraSystemPrompt },
           { role: 'user', content: `Task: ${task}\n\nPage: ${page.title || page.url}\nURL: ${page.url}\n\n${page.text.slice(0, 40000)}${cloudOutput ? `\n\nCloud computer output:\n${cloudOutput.slice(0, 20000)}` : ''}` },
         ],
       });
       addActivity('Analyze', 'Answer ready.', 'done');
+      const entry = `\n\n## ${new Date().toISOString().slice(0, 10)} — job\nTask: ${task}\nOutcome: ${answer.replace(/\s+/g, ' ').slice(0, 400)}`;
+      const newMemory = (agent.memory || '') + entry;
+      if (await saveVeyraAgent('memory', newMemory)) { veyraAgent.memory = newMemory; addActivity('Memory', 'Saved this job to memory.md.', 'done'); }
       let html = `<div class="answer">${P.md(answer)}</div>`;
       if ($('#veyraPlan').checked) {
         const steps = parsePlan(answer);
@@ -1046,6 +1057,47 @@
   function stopVeyra() {
     veyraController?.abort();
     addActivity('Stop', 'Stop requested.', 'stopped');
+  }
+
+  /* ---------- Veyra agent: identity / soul / memory (NorthD/veyra/*.md) ---------- */
+  let veyraAgent = { identity: '', soul: '', memory: '' };
+  async function loadVeyraAgent() {
+    try { const r = await fetch('/api/veyra/agent'); if (r.ok) veyraAgent = await r.json(); } catch (e) {}
+    return veyraAgent;
+  }
+  function trimMemory(s, n) {
+    n = n || 8000; const t = (s || '').trim();
+    return t.length > n ? t.slice(0, n) + '\n…' : t;
+  }
+  async function saveVeyraAgent(name, content) {
+    try { const r = await fetch('/api/veyra/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, content }) }); return r.ok; }
+    catch (e) { return false; }
+  }
+  function openVeyraAgent() {
+    const al = veyraAgent || {};
+    const body = `
+      <div class="stack gap-sm">
+        <label class="tiny faint">Identity (who Veyra is)</label>
+        <textarea class="input" data-ve="identity" rows="5">${esc(al.identity || '')}</textarea>
+        <label class="tiny faint">Soul / voice</label>
+        <textarea class="input" data-ve="soul" rows="6">${esc(al.soul || '')}</textarea>
+        <label class="tiny faint">Persistent memory (memory.md)</label>
+        <textarea class="input" data-ve="memory" rows="10">${esc(al.memory || '')}</textarea>
+        <div class="row between"><span class="tiny faint">Saved to NorthD/veyra/*.md on the server.</span>
+          <span class="row"><button class="btn btn-sm" data-ve-reload>Reload</button><button class="btn btn-sm btn-primary" data-ve-save>Save all</button></span>
+        </div>
+      </div>`;
+    const backdrop = P.showModal({ title: 'Veyra agent — identity, soul & memory', body, foot: `<button class="btn" data-close>Close</button>` });
+    const get = (k) => backdrop.querySelector(`[data-ve="${k}"]`).value;
+    backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
+    backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadVeyraAgent(); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
+    backdrop.querySelector('[data-ve-save]').addEventListener('click', async () => {
+      const ok1 = await saveVeyraAgent('identity', get('identity'));
+      const ok2 = await saveVeyraAgent('soul', get('soul'));
+      const ok3 = await saveVeyraAgent('memory', get('memory'));
+      if (ok1 && ok2 && ok3) { await loadVeyraAgent(); P.toast('Agent saved.', 'ok'); openVeyraAgent(); }
+      else P.toast('Save failed.', 'error');
+    });
   }
 
   async function downloadPageText() {
@@ -2579,6 +2631,7 @@ async function cloudSendVm(data) {
     { id: 'vm-windows', title: 'Start a Windows Server VM', hint: 'Refused if PowerShell is missing on the host', run: () => cloudCreateVm('windows') },
     { id: 'summarize', title: 'Summarize current page', hint: 'ClickGPT summarize', run: () => summarizeCurrentPage() },
     { id: 'veyra', title: 'Run Veyra', hint: 'Run the agent on the task box', run: () => runVeyra() },
+    { id: 'veyra-agent', title: 'Veyra agent — identity, soul & memory', hint: 'Edit who Veyra is and what it remembers', run: () => openVeyraAgent() },
     { id: 'stop', title: 'Stop Veyra', hint: 'Abort the running agent', run: () => stopVeyra() },
     { id: 'settings', title: 'Open settings', hint: 'Appearance, tiers, data', run: () => openSettings() },
     { id: 'tiers', title: 'Change tier', hint: 'Model access and limits', run: () => openTiers() },

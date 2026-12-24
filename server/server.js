@@ -1055,6 +1055,26 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  const VEYRA_DIR = path.join(ROOT, 'NorthD', 'veyra');
+  const VEYRA_FILES = { identity: 'identity.md', soul: 'soul.md', memory: 'memory.md' };
+  function veRead(name) { try { return fs.readFileSync(path.join(VEYRA_DIR, VEYRA_FILES[name]), 'utf8'); } catch (e) { return ''; } }
+  if (req.method === 'GET' && url.pathname === '/api/veyra/agent') {
+    return sendJson(res, 200, { identity: veRead('identity'), soul: veRead('soul'), memory: veRead('memory') });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/veyra/agent') {
+    let body = ''; for await (const chunk of req) body += chunk;
+    let data = null; try { data = JSON.parse(body); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const name = data && data.name, content = data && data.content;
+    if (!VEYRA_FILES[name] || typeof content !== 'string') return sendJson(res, 400, { error: 'name/content required' });
+    try {
+      fs.mkdirSync(VEYRA_DIR, { recursive: true });
+      fs.writeFileSync(path.join(VEYRA_DIR, VEYRA_FILES[name]), content);
+      return sendJson(res, 200, { ok: true, name });
+    } catch (e) {
+      return sendJson(res, 500, { error: 'Write failed' });
+    }
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/chat') return handleChat(req, res);
   if (req.method === 'POST' && url.pathname === '/api/fetch') return handleFetch(req, res);
   if (req.method === 'POST' && url.pathname === '/api/search') return handleSearch(req, res);
