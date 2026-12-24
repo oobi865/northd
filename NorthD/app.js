@@ -1548,7 +1548,7 @@
     }
   });
 
-  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night', 'meadow', 'storm', 'copper', 'glacier', 'sky', 'violet', 'lime', 'crimson', 'amber', 'rose', 'teal', 'navy', 'maroon', 'slate'];
+  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night', 'meadow', 'storm', 'copper', 'glacier', 'sky', 'violet', 'lime', 'crimson', 'amber', 'rose', 'teal', 'navy', 'maroon', 'slate', 'olive', 'coral', 'azure', 'plum', 'mint', 'sand'];
 
   function cycleHero() {
     const i = HERO_ORDER.indexOf(ui.hero || 'mona');
@@ -1655,6 +1655,12 @@
   navy: { name: 'Navy', hues: ['#08102a', '#3a5fc9', '#060a18'], bias: 0.6 },
   maroon: { name: 'Maroon', hues: ['#1a0a10', '#8a2b3a', '#12060a'], bias: 0.5 },
   slate: { name: 'Slate', hues: ['#0e1418', '#5a7a8a', '#0a1014'], bias: 0.55 },
+  olive: { name: 'Olive', hues: ['#14140a', '#8a9a3a', '#0c0c08'], bias: 0.55 },
+  coral: { name: 'Coral', hues: ['#1a0e12', '#e2685a', '#14080c'], bias: 0.6 },
+  azure: { name: 'Azure', hues: ['#0a1424', '#3a7bd5', '#08101c'], bias: 0.6 },
+  plum: { name: 'Plum', hues: ['#160a1a', '#8a3a8a', '#0d0614'], bias: 0.6 },
+  mint: { name: 'Mint', hues: ['#0a1a12', '#4ad98a', '#08120c'], bias: 0.55 },
+  sand: { name: 'Sand', hues: ['#1a1610', '#d9c49a', '#120e0a'], bias: 0.5 },
   };
 
   let heroCanvas = null;
@@ -2747,6 +2753,21 @@ async function cloudSendVm(data) {
     } catch (err) { P.toast('Could not save: ' + err.message, 'error'); }
   }
 
+  function setOsWallpaper() {
+    const cv = document.getElementById('ntHeroCanvas');
+    if (!cv) return P.toast('No backdrop to apply yet.', 'warn');
+    let dataUrl;
+    try { dataUrl = cv.toDataURL('image/png'); } catch (err) { return P.toast('Could not read the backdrop: ' + err.message, 'error'); }
+    fetch('/api/os/wallpaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl, dryRun: false }) })
+      .then((r) => r.json().catch(() => ({})))
+      .then((d) => {
+        if (d.ok) P.toast('OS wallpaper set (' + (d.method || '') + ').', 'ok');
+        else if (d.error) P.toast('OS wallpaper not applied: ' + d.error + (d.platform === 'darwin' ? ' macOS may need Automation permission for System Events; the image is saved in Pictures.' : ''), 'error');
+        else P.toast('OS wallpaper: no supported method here.', 'warn');
+      })
+      .catch((err) => P.toast('Could not reach the OS wallpaper service: ' + err.message, 'error'));
+  }
+
   function bind() {
     $('#newTabBtn').addEventListener('click', makeNewTab);
     $('#sidebarBtn').addEventListener('click', () => {
@@ -2915,6 +2936,7 @@ async function cloudSendVm(data) {
     const ac = $('#ntAutoCycle'); if (ac) ac.addEventListener('click', () => toggleAutoCycle(!ui.autocycle));
     const sm = $('#ntSurprise'); if (sm) sm.addEventListener('click', surpriseMe);
     const sb = $('#ntSaveBg'); if (sb) sb.addEventListener('click', saveWallpaper);
+    const osb = $('#ntOsBg'); if (osb) osb.addEventListener('click', setOsWallpaper);
     updateAutoCycleButton();
     if (ui.autocycle) startAutoCycle();
     $('#cloudVmTypes').addEventListener('click', (e) => {

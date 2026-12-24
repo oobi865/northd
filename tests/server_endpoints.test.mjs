@@ -106,6 +106,13 @@ try {
   const vmP = await post('/api/cloud/run-vm', { type: 'posix', command: 'echo sh-ok' });
   eq(vmP.status === 200 && /sh-ok/.test(vmP.json.output || '') && vmP.json.exitCode === 0, 'run-vm posix (sh) runs', vmP.json);
 
+  // OS wallpaper endpoint (dryRun only — tests never change the real desktop)
+  const png1x1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const os1 = await post('/api/os/wallpaper', { dataUrl: png1x1, dryRun: true });
+  eq(os1.status === 200 && os1.json.dryRun === true && typeof os1.json.command === 'string' && !!os1.json.platform, 'os/wallpaper dryRun returns plan', os1.json);
+  const os2 = await post('/api/os/wallpaper', { dataUrl: 'not-a-data-url', dryRun: true });
+  eq(os2.status === 400, 'os/wallpaper bad dataUrl 400', os2.json);
+
 } catch (e) {
   fail++; console.log('FAIL harness', e.message);
 } finally {

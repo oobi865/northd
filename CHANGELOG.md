@@ -1,6 +1,12 @@
 # Changelog
 ## Unreleased
 
+- Wallpapers: add Olive, Coral, Azure, Plum, Mint, Sand (30 total).
+- New: "Set as OS wallpaper" button + POST /api/os/wallpaper — writes the
+  backdrop to ~/Pictures and sets the desktop (macOS osascript/System Events,
+  Linux gsettings->feh, Windows 409 without PowerShell). Supports dryRun;
+  tests use dryRun so the real desktop is never changed.
+
 - Wallpapers: add Teal, Navy, Maroon, Slate (24 total).
 - Home: add "Save wallpaper (PNG)" button (exports the hero canvas and downloads it).
 

@@ -18,7 +18,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn, execSync } = require('node:child_process');
+const { spawn, execSync, execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -835,6 +835,51 @@ function handleCloudRunVm(req, res) {
     .catch((err) => sendJson(res, 400, { error: err.message }));
 }
 
+function handleOsWallpaper(req, res) {
+  readBody(req)
+    .then((body) => {
+      const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl : '';
+      const dryRun = body.dryRun === true;
+      const m = /^data:image\/(png|jpeg|jpe|gif);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+      if (!m) return sendJson(res, 400, { error: 'dataUrl must be a base64 PNG/JPEG image.' });
+      if (dataUrl.length > 24 * 1024 * 1024) return sendJson(res, 413, { error: 'Image too large (max 24 MB).' });
+      const platform = process.platform;
+      const ext = (m[1] === 'jpeg' || m[1] === 'jpe') ? 'jpg' : m[1];
+      const dir = path.join(os.homedir(), 'Pictures');
+      fs.mkdirSync(dir, { recursive: true });
+      const outPath = path.join(dir, `northd-wallpaper-${Date.now()}.${ext}`);
+      if (platform === 'win32') return sendJson(res, 409, { error: 'Windows wallpaper setting needs PowerShell on the host, which is not available here. The image was not changed.', platform, dryRun });
+      if (dryRun) {
+        const command = platform === 'darwin'
+          ? `osascript -e 'tell application "System Events" to set picture of every desktop to POSIX file "${outPath}"'`
+          : `gsettings set org.gnome.desktop.background picture-uri "file://${outPath}"`;
+        return sendJson(res, 200, { ok: true, dryRun: true, platform, path: outPath, method: platform === 'darwin' ? 'osascript' : 'gsettings', command });
+      }
+      try {
+        fs.writeFileSync(outPath, Buffer.from(m[2], 'base64'));
+        if (platform === 'darwin') {
+          execFileSync('osascript', ['-e', `tell application "System Events" to set picture of every desktop to POSIX file "${outPath}"`]);
+          return sendJson(res, 200, { ok: true, platform, path: outPath, method: 'osascript' });
+        }
+        try {
+          execFileSync('gsettings', ['set', 'org.gnome.desktop.background picture-uri', 'file://' + outPath]);
+          try { execFileSync('gsettings', ['set', 'org.gnome.desktop.background picture-uri-dark', 'file://' + outPath]); } catch {}
+          return sendJson(res, 200, { ok: true, platform, path: outPath, method: 'gsettings' });
+        } catch {
+          try {
+            execFileSync('feh', ['--bg-fill', outPath]);
+            return sendJson(res, 200, { ok: true, platform, path: outPath, method: 'feh' });
+          } catch (e2) {
+            return sendJson(res, 200, { ok: false, platform, path: outPath, method: 'none', error: 'No supported desktop setter found (gsettings/feh). The image is saved; set it manually.' });
+          }
+        }
+      } catch (err) {
+        return sendJson(res, 200, { ok: false, platform, path: outPath, method: platform === 'darwin' ? 'osascript' : 'gsettings', error: String(err.message || err) });
+      }
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+
 function handleCloudVmsList(req, res) {
   const list = [...cloudVms.values()].map((s) => ({
     id: s.id, name: s.name, type: s.type, shell: s.shell, createdAt: s.createdAt,
@@ -1018,6 +1063,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/terminal/sessions') return handleTerminalCreate(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/run') return handleCloudRun(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/run-vm') return handleCloudRunVm(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/os/wallpaper') return handleOsWallpaper(req, res);
   if (req.method === 'GET' && url.pathname === '/api/cloud/vms') return handleCloudVmsList(req, res);
   if (req.method === 'GET' && url.pathname === '/api/cloud/files') return handleCloudFiles(req, res, url);
   if (req.method === 'GET' && url.pathname === '/api/cloud/file') return handleCloudFiles(req, res, url);

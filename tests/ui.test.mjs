@@ -59,5 +59,9 @@ ok(app.includes("name: 'Teal'") && app.includes("name: 'Navy'") && app.includes(
 ok(app.includes("'teal', 'navy', 'maroon', 'slate'"), 'HERO_ORDER includes the newer wallpapers');
 ok(html.includes('id="ntSaveBg"') && app.includes('function saveWallpaper'), 'save-wallpaper button + handler present');
 
+ok(app.includes("name: 'Olive'") && app.includes("name: 'Coral'") && app.includes("name: 'Azure'") && app.includes("name: 'Plum'") && app.includes("name: 'Mint'") && app.includes("name: 'Sand'"), 'six more wallpapers defined');
+ok(app.includes("'olive', 'coral', 'azure', 'plum', 'mint', 'sand'"), 'HERO_ORDER includes the newer wallpapers');
+ok(html.includes('id="ntOsBg"') && app.includes('function setOsWallpaper') && app.includes("'/api/os/wallpaper'"), 'OS wallpaper button + handler + endpoint present');
+
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);
