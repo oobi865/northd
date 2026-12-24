@@ -601,6 +601,7 @@ body.side-left .nd-sidebar { border-left: 0; border-right: 1px solid var(--borde
 
 /* ---------- weekly buddy easter egg ---------- */
 .nt-buddy { margin-top: 14px; display: flex; justify-content: center; }
+.term-buddy { margin: 0 14px 10px; }
 .buddy-card {
   display: flex; align-items: center; gap: 14px; width: min(420px, 100%);
   text-align: left; font: inherit; color: inherit;

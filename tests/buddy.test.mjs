@@ -1,6 +1,5 @@
-// Tests the weekly buddy easter-egg helpers extracted from NorthD/app.js.
-// Verifies ISO-week bucketing, per-week determinism, and that buddies vary.
-// Run: node tests/buddy.test.mjs
+// Tests the weekly buddy easter egg in BOTH hosts (new tab + terminal),
+// plus ISO-week bucketing and per-week determinism. Run: node tests/buddy.test.mjs
 import fs from 'fs';
 import path from 'path';
 
@@ -17,27 +16,26 @@ const block = app.slice(start, end)
   .map((l) => (l.startsWith('  ') ? l.slice(2) : l))
   .join('\n');
 
-const sandbox = { console, Date, Math, JSON, String, Number };
+const esc = (s) => String(s);
+const sandbox = { console, Date, Math, JSON, String, Number, esc, setInterval: () => 0, clearInterval: () => {} };
 const factory = new Function(...Object.keys(sandbox), block + "\nreturn { weekKey, buddyForWeek };");
 const { weekKey, buddyForWeek } = factory(...Object.values(sandbox));
 
 let pass = 0, fail = 0;
 const eq = (a, b, m) => { if (a === b) pass++; else { fail++; console.log('FAIL', m, 'got', a, 'want', b); } };
 
-// 2026-12-24 is a Thursday -> ISO week Mon Dec 21 .. Sun Dec 27.
+// ISO-week bucketing (2026-12-24 is a Thursday -> week of Mon 21 .. Sun 27)
 const wed = weekKey(new Date(2026, 11, 24));
 eq(weekKey(new Date(2026, 11, 21)), wed, 'Monday in same week');
 eq(weekKey(new Date(2026, 11, 27)), wed, 'Sunday in same week');
 eq(wed !== weekKey(new Date(2026, 11, 28)), true, 'next week differs');
 eq(wed !== weekKey(new Date(2026, 11, 20)), true, 'previous week differs');
 
-// determinism within a week
+// determinism + shape
 const b1 = buddyForWeek(wed);
 const b2 = buddyForWeek(weekKey(new Date(2026, 11, 25)));
 eq(b1.name, b2.name, 'deterministic name');
 eq(b1.line, b2.line, 'deterministic line');
-
-// shape + format
 eq(/^\d{4}-W\d{2}$/.test(wed), true, 'weekKey format');
 eq(typeof b1.name === 'string' && b1.name.length > 0, true, 'buddy name');
 eq(typeof b1.line === 'string' && b1.line.length > 0, true, 'buddy line');
@@ -51,6 +49,28 @@ for (let i = 0; i < 20; i++) {
   seen.add(b.name + '|' + b.line);
 }
 eq(seen.size >= 15, true, 'buddies vary across weeks');
+
+// multi-host: new tab + terminal both render, and hatching in one hatches both
+function makeEl() { return { innerHTML: '', querySelector: () => null, addEventListener() {}, animate() {} }; }
+const els = { ntBuddy: makeEl(), termBuddy: makeEl() };
+const $ = (sel) => (sel === '#ntBuddy' ? els.ntBuddy : sel === '#termBuddy' ? els.termBuddy : null);
+const data = { buddyWeek: null };
+const saveData = () => {};
+let toastMsg = '';
+const P = { toast: (m) => { toastMsg = m; } };
+const s2 = { console, Date, Math, JSON, String, Number, esc, $, data, saveData, P, setInterval: () => 0, clearInterval: () => {} };
+const fn2 = new Function(...Object.keys(s2), block + "\nreturn { buddyHosts, renderBuddy, hatchBuddy };");
+const { buddyHosts, renderBuddy, hatchBuddy } = fn2(...Object.values(s2));
+
+eq(buddyHosts().length, 2, 'two hosts discovered');
+renderBuddy();
+eq(els.ntBuddy.innerHTML.includes('buddy-card egg'), true, 'new tab shows egg');
+eq(els.termBuddy.innerHTML.includes('buddy-card egg'), true, 'terminal shows egg');
+hatchBuddy(els.termBuddy);
+eq(data.buddyWeek, weekKey(), 'buddy week recorded after hatch');
+eq(els.ntBuddy.innerHTML.includes('buddy-card hatched'), true, 'new tab now hatched');
+eq(els.termBuddy.innerHTML.includes('buddy-card hatched'), true, 'terminal now hatched');
+eq(toastMsg.length > 0, true, 'toast shown on hatch');
 
 console.log(`buddy: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

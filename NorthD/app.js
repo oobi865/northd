@@ -2071,14 +2071,13 @@
 
   const buddyBurst = { el: null, timer: null };
 
-  function renderBuddy() {
-    const host = $('#ntBuddy');
-    if (!host) return;
-    const key = weekKey();
-    const hatched = data.buddyWeek === key;
-    const buddy = buddyForWeek(key);
+  function buddyHosts() {
+    return ['#ntBuddy', '#termBuddy'].map((s) => $(s)).filter(Boolean);
+  }
+
+  function buddyCardHTML(buddy, key, hatched) {
     if (hatched) {
-      host.innerHTML = `
+      return `
         <div class="buddy-card hatched" style="--hue:${buddy.hue}">
           <div class="buddy-art" aria-hidden="true"><span></span><span></span><i></i></div>
           <div class="buddy-body">
@@ -2087,10 +2086,9 @@
             <span class="tiny faint">Next egg: ${esc(weekKey(new Date(Date.now() + 7 * 86400000)))}</span>
           </div>
         </div>`;
-      return;
     }
-    host.innerHTML = `
-      <button class="buddy-card egg" id="ntBuddyEgg" style="--hue:${buddy.hue}">
+    return `
+      <button class="buddy-card egg" style="--hue:${buddy.hue}">
         <span class="buddy-egg" aria-hidden="true"></span>
         <span class="buddy-body">
           <strong>This week's egg</strong>
@@ -2099,17 +2097,33 @@
         </span>
         <span class="buddy-cta">Hatch ↗</span>
       </button>`;
-    const egg = $('#ntBuddyEgg');
-    if (egg) egg.addEventListener('click', hatchBuddy);
   }
 
-  function hatchBuddy() {
+  // Renders the weekly buddy into every host (new tab + terminal) for the current week.
+  function renderBuddy() {
+    const hosts = buddyHosts();
+    if (!hosts.length) return;
+    const key = weekKey();
+    const hatched = data.buddyWeek === key;
+    const buddy = buddyForWeek(key);
+    const html = buddyCardHTML(buddy, key, hatched);
+    for (const host of hosts) {
+      host.innerHTML = html;
+      if (!hatched) {
+        const egg = host.querySelector('.buddy-card.egg');
+        if (egg) egg.addEventListener('click', () => hatchBuddy(host));
+      }
+    }
+  }
+
+  function hatchBuddy(host) {
     const key = weekKey();
     data.buddyWeek = key;
     saveData();
     renderBuddy();
-    const card = $('#ntBuddy .buddy-card');
-    if (card) {
+    const target = host || buddyHosts()[0];
+    const card = target?.querySelector('.buddy-card');
+    if (card && card.animate) {
       card.animate(
         [{ transform: 'scale(.92)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
         { duration: 420, easing: 'ease-out' }
@@ -2118,12 +2132,13 @@
     P.toast(`${buddyForWeek(key).name} hatched. See you next week.`, 'ok');
   }
 
-  // Re-check when the new tab is shown (and on a weekly timer as a backstop).
+  // Re-check when the new tab or terminal is shown (and on a weekly timer).
   function ensureBuddy() {
     renderBuddy();
     if (buddyBurst.timer) clearInterval(buddyBurst.timer);
     buddyBurst.timer = setInterval(() => {
-      if (activeTab()?.newtab) renderBuddy();
+      const tab = activeTab();
+      if (tab?.newtab || ui.sidebarTab === 'terminal') renderBuddy();
     }, 60000);
   }
 
@@ -2256,7 +2271,10 @@
     $$('.nd-side-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.side === tab));
     $$('.nd-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `panel-${tab}`));
     saveUi();
-    if (tab === 'terminal' && termState.size === 0) termCreate('bash');
+    if (tab === 'terminal') {
+      if (termState.size === 0) termCreate('bash');
+      ensureBuddy();
+    }
     if (tab === 'computer') {
       cloudRefreshTypes();
       cloudRefreshVms();
