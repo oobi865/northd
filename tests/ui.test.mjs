@@ -43,5 +43,10 @@ ok(html.includes('value="posix"'), 'fresh-computer select has POSIX (sh) option'
 ok(app.includes("name: 'Forest'") && app.includes("name: 'Sunset'") && app.includes("name: 'Dune'") && app.includes("name: 'Night'"), 'four new wallpapers defined');
 ok(app.includes("'forest', 'sunset', 'dune', 'night'"), 'HERO_ORDER includes the new wallpapers');
 
+ok(app.includes("name: 'Meadow'") && app.includes("name: 'Storm'") && app.includes("name: 'Copper'") && app.includes("name: 'Glacier'"), 'four more wallpapers defined');
+ok(app.includes("'meadow', 'storm', 'copper', 'glacier'"), 'HERO_ORDER includes the newer wallpapers');
+ok(html.includes('id="ntRandomBg"'), 'random backdrop button present');
+ok(app.includes('function pickRandomBg'), 'pickRandomBg handler present');
+
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

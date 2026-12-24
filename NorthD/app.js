@@ -1525,7 +1525,7 @@
     }
   });
 
-  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night'];
+  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night', 'meadow', 'storm', 'copper', 'glacier'];
 
   function cycleHero() {
     const i = HERO_ORDER.indexOf(ui.hero || 'mona');
@@ -1618,6 +1618,10 @@
   sunset: { name: 'Sunset', hues: ['#2a0f2a', '#e2557a', '#160a1a'], bias: 0.6 },
   dune: { name: 'Dune', hues: ['#2a1a10', '#c98a4b', '#1a100a'], bias: 0.5 },
   night: { name: 'Night', hues: ['#0b0620', '#4b3a8b', '#08060f'], bias: 0.66 },
+  meadow: { name: 'Meadow', hues: ['#0e1a10', '#4a7a3a', '#0a120c'], bias: 0.55 },
+  storm: { name: 'Storm', hues: ['#1a1a22', '#4a5a7a', '#0e0e14'], bias: 0.6 },
+  copper: { name: 'Copper', hues: ['#1f120a', '#b5651d', '#120a06'], bias: 0.5 },
+  glacier: { name: 'Glacier', hues: ['#0a1a22', '#5fb7c9', '#0a141a'], bias: 0.6 },
   };
 
   let heroCanvas = null;
@@ -2009,6 +2013,22 @@
     const prev = $('#logoPreview');
     if (prev) prev.innerHTML = `<img src="${ui.logo}" alt="Logo preview">`;
     P.toast('Logo reset.', '');
+  }
+
+  function pickRandomBg() {
+    if (!HERO_ORDER.length) return;
+    const n = HERO_ORDER[Math.floor(Math.random() * HERO_ORDER.length)];
+    ui.hero = n;
+    ui.wallpaper = '';
+    setHeroWallpaper(n);
+    const cv = document.getElementById('ntHeroCanvas');
+    if (cv) cv.style.display = '';
+    const stage = document.querySelector('.nt-stage');
+    if (stage) stage.style.background = 'none';
+    renderBackgrounds();
+    saveUi();
+    const nm = (WALLPAPERS[n] && WALLPAPERS[n].name) || n;
+    P.toast('Backdrop: ' + nm, '');
   }
 
   function startClock() {
@@ -2810,6 +2830,7 @@ async function cloudSendVm(data) {
     $('#vmRun').addEventListener('click', () => runVmCommand($('#vmRunCmd').value, $('#vmRunType').value));
     $('#vmRunCmd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runVmCommand(e.target.value, $('#vmRunType').value); } });
     if (activeTab().newtab) { renderAiApps(); renderBackgrounds(); renderLogo(); }
+    const rb = $('#ntRandomBg'); if (rb) rb.addEventListener('click', pickRandomBg);
     $('#cloudVmTypes').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cloud-type]');
       if (chip) cloudCreateVm(chip.dataset.cloudType);

@@ -1,6 +1,10 @@
 # Changelog
 ## Unreleased
 
+- Wallpapers: add Meadow, Storm, Copper, Glacier (full backdrop list now 14).
+- Home: add a "Random backdrop" button that picks from the full list, applies
+  it, saves, and toasts the name.
+
 - Computers: add POSIX (sh) as a computer/shell option (Linux=bash, macOS=zsh,
   POSIX=sh); Windows still needs PowerShell (not installed). Note: these are
   host shells, not full-distro VMs.
