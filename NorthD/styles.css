@@ -553,6 +553,51 @@ body.side-left .nd-sidebar { border-left: 0; border-right: 1px solid var(--borde
   white-space: pre-wrap; word-break: break-word; color: var(--text);
 }
 .cloud-note { padding: 0 14px 14px; line-height: 1.5; }
+
+/* ---------- command palette (⌘K) ---------- */
+.cmd-palette {
+  position: fixed; inset: 0; z-index: 2000;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12vh 16px 16px;
+  background: rgba(4, 8, 18, .5);
+  backdrop-filter: blur(4px);
+}
+.cmd-palette[hidden] { display: none; }
+.cmd-palette-box {
+  width: min(620px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55);
+  overflow: hidden;
+}
+.cmd-palette-inputrow { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.cmd-k {
+  font-size: 10.5px; color: var(--faint); border: 1px solid var(--border);
+  border-radius: 6px; padding: 2px 6px; flex: none;
+}
+.cmd-input {
+  flex: 1; background: transparent; border: 0; outline: 0;
+  color: var(--text); font-size: 15px; font-family: inherit;
+}
+.cmd-input::placeholder { color: var(--faint); }
+.cmd-escape { background: none; border: 0; color: var(--faint); cursor: pointer; font-size: 13px; }
+.cmd-results { max-height: 40vh; overflow-y: auto; padding: 6px; }
+.cmd-item {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  border-radius: 10px; cursor: pointer; font-size: 13px;
+}
+.cmd-item.active { background: var(--accent-soft); }
+.cmd-ico { color: var(--faint); flex: none; }
+.cmd-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cmd-body strong { font-weight: 500; }
+.cmd-hint { color: var(--faint); font-size: 11.5px; }
+.cmd-empty { padding: 18px; text-align: center; color: var(--faint); font-size: 12.5px; }
+.cmd-foot {
+  display: flex; gap: 16px; padding: 9px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 11px; color: var(--faint);
+}
 .term-note { padding: 0 14px 12px; }
 
 .term-session-bar {

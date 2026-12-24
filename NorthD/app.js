@@ -1797,6 +1797,127 @@
     return null;
   }
 
+  /* ---------- command palette (⌘K / Ctrl+K) ---------- */
+
+  const COMMANDS = [
+    { id: 'computer', title: 'Open Cloud computer', hint: 'Switch to the Computer tab', run: () => switchSidebarTab('computer') },
+    { id: 'cloud-run', title: 'Run a command in the cloud computer', hint: 'One-shot command on the server host', run: () => {
+      const cmd = window.prompt('Command to run on the cloud computer:');
+      if (cmd && cmd.trim()) cloudRunCommand(cmd.trim());
+    } },
+    { id: 'vm-linux', title: 'Start a Linux VM', hint: 'Persistent bash VM', run: () => cloudCreateVm('linux') },
+    { id: 'vm-mac', title: 'Start a macOS VM', hint: 'Persistent zsh VM', run: () => cloudCreateVm('mac') },
+    { id: 'vm-windows', title: 'Start a Windows Server VM', hint: 'Refused if PowerShell is missing on the host', run: () => cloudCreateVm('windows') },
+    { id: 'summarize', title: 'Summarize current page', hint: 'ClickGPT summarize', run: () => summarizeCurrentPage() },
+    { id: 'veyra', title: 'Run Veyra', hint: 'Run the agent on the task box', run: () => runVeyra() },
+    { id: 'stop', title: 'Stop Veyra', hint: 'Abort the running agent', run: () => stopVeyra() },
+    { id: 'settings', title: 'Open settings', hint: 'Appearance, tiers, data', run: () => openSettings() },
+    { id: 'tiers', title: 'Change tier', hint: 'Model access and limits', run: () => openTiers() },
+    { id: 'bookmarks', title: 'Open bookmarks', hint: 'Saved pages', run: () => openBookmarks() },
+    { id: 'history', title: 'Open history', hint: 'Recently visited pages', run: () => openHistory() },
+    { id: 'backdrop', title: 'Change painted backdrop', hint: 'Cycle the new-tab hero art', run: () => cycleHero() },
+    { id: 'terminal', title: 'Open Terminal', hint: 'Interactive shell tab', run: () => switchSidebarTab('terminal') },
+  ];
+
+  let paletteEl = null;
+  let paletteInput = null;
+  let paletteResults = [];
+  let paletteIndex = 0;
+
+  function buildCommandPalette() {
+    if (paletteEl) return;
+    paletteEl = document.createElement('div');
+    paletteEl.className = 'cmd-palette';
+    paletteEl.hidden = true;
+    paletteEl.innerHTML = `
+      <div class="cmd-palette-box" role="dialog" aria-label="Command palette">
+        <div class="cmd-palette-inputrow">
+          <span class="cmd-k">⌘K</span>
+          <input class="cmd-input" id="cmdInput" placeholder="Type a command or search…" autocomplete="off" spellcheck="false">
+          <button class="cmd-escape" id="cmdEscape" aria-label="Close">✕</button>
+        </div>
+        <div class="cmd-results" id="cmdResults" role="listbox"></div>
+        <div class="cmd-foot"><span>↑↓ navigate</span><span>↵ run</span><span>esc close</span></div>
+      </div>`;
+    document.body.appendChild(paletteEl);
+    paletteInput = $('#cmdInput', paletteEl);
+    paletteInput.addEventListener('input', () => renderPaletteCommands(paletteInput.value));
+    paletteInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); movePalette(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); movePalette(-1); }
+      else if (e.key === 'Enter') { e.preventDefault(); runPaletteIndex(); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeCommandPalette(); }
+    });
+    $('#cmdEscape', paletteEl).addEventListener('click', closeCommandPalette);
+    paletteEl.addEventListener('mousedown', (e) => { if (e.target === paletteEl) closeCommandPalette(); });
+  }
+
+  function renderPaletteCommands(query) {
+    const q = (query || '').trim().toLowerCase();
+    paletteResults = COMMANDS.filter((c) => {
+      if (!q) return true;
+      return (c.title + ' ' + (c.hint || '') + ' ' + c.id).toLowerCase().includes(q);
+    }).slice(0, 12);
+    paletteIndex = Math.min(paletteIndex, Math.max(0, paletteResults.length - 1));
+    const box = $('#cmdResults', paletteEl);
+    if (!box) return;
+    if (!paletteResults.length) {
+      box.innerHTML = '<div class="cmd-empty">No commands match “' + esc(query) + '”.</div>';
+      return;
+    }
+    box.innerHTML = paletteResults.map((c, i) => `
+      <div class="cmd-item ${i === paletteIndex ? 'active' : ''}" data-idx="${i}" role="option" aria-selected="${i === paletteIndex}">
+        <span class="cmd-ico">▸</span>
+        <span class="cmd-body"><strong>${esc(c.title)}</strong><span class="cmd-hint">${esc(c.hint || '')}</span></span>
+      </div>`).join('');
+    box.querySelectorAll('.cmd-item').forEach((item) => item.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      paletteIndex = Number(item.dataset.idx);
+      runPaletteIndex();
+    }));
+  }
+
+  function movePalette(delta) {
+    if (!paletteResults.length) return;
+    paletteIndex = (paletteIndex + delta + paletteResults.length) % paletteResults.length;
+    const box = $('#cmdResults', paletteEl);
+    box.querySelectorAll('.cmd-item').forEach((el, i) => {
+      el.classList.toggle('active', i === paletteIndex);
+      el.setAttribute('aria-selected', String(i === paletteIndex));
+    });
+    const active = box.querySelector('.cmd-item.active');
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function runPaletteIndex() {
+    const cmd = paletteResults[paletteIndex];
+    closeCommandPalette();
+    if (cmd && typeof cmd.run === 'function') {
+      try { const r = cmd.run(); if (r && typeof r.then === 'function') r.catch(() => {}); } catch (err) { P.toast(err.message, 'error'); }
+    }
+  }
+
+  function openCommandPalette() {
+    buildCommandPalette();
+    paletteEl.hidden = false;
+    paletteInput.value = '';
+    paletteIndex = 0;
+    renderPaletteCommands('');
+    paletteInput.focus();
+  }
+
+  function closeCommandPalette() {
+    if (paletteEl) paletteEl.hidden = true;
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (paletteEl && !paletteEl.hidden) closeCommandPalette();
+      else openCommandPalette();
+    }
+  });
+
   /* ---------- events ---------- */
 
   function switchSidebarTab(tab) {

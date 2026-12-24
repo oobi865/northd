@@ -1,0 +1,67 @@
+# Commands
+
+NorthD exposes two kinds of commands: a **searchable command palette** in the
+browser, and **cloud-computer commands** that run on the server host.
+
+## Command palette (⌘K / Ctrl+K)
+
+Open the palette and type to filter. Use `↑`/`↓` to navigate and `↵` to run;
+`esc` closes.
+
+| Command | What it does |
+| --- | --- |
+| Open Cloud computer | Switch to the Computer tab |
+| Run a command in the cloud computer | Prompt, then run one-shot and show output |
+| Start a Linux VM | Create a persistent bash VM |
+| Start a macOS VM | Create a persistent zsh VM |
+| Start a Windows Server VM | Create a Windows VM (refused if PowerShell is missing) |
+| Summarize current page | ClickGPT summarize the active page |
+| Run Veyra | Run the agent on the task box |
+| Stop Veyra | Abort the running agent |
+| Open settings | Appearance, tiers, data |
+| Change tier | Model access and limits |
+| Open bookmarks | Saved pages |
+| Open history | Recently visited pages |
+| Change painted backdrop | Cycle the new-tab hero art |
+| Open Terminal | Interactive shell tab |
+
+## Cloud-computer HTTP commands
+
+Base: the server that serves the browser (default `http://localhost:8787`).
+
+```bash
+# List machine types and whether each shell exists on the host
+curl -s localhost:8787/api/cloud/types
+
+# Run one command now (returns output + exit code)
+curl -s -X POST localhost:8787/api/cloud/run \
+  -H 'Content-Type: application/json' \
+  -d '{"command":"echo hello; uname -s"}'
+
+# List running VMs
+curl -s localhost:8787/api/cloud/vms
+
+# Create a persistent VM (type: linux | mac | windows)
+curl -s -X POST localhost:8787/api/cloud/vms \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"linux","name":"build-box"}'
+
+# Send input to a VM (use the id from the list/create response)
+curl -s -X POST localhost:8787/api/cloud/vms/<VM_ID>/input \
+  -H 'Content-Type: application/json' \
+  -d '{"data":"echo from-vm\n"}'
+
+# Stream a VM's output (SSE)
+curl -sN localhost:8787/api/cloud/vms/<VM_ID>/output
+
+# Kill a VM
+curl -s -X POST localhost:8787/api/cloud/vms/<VM_ID>/kill \
+  -H 'Content-Type: application/json' -d '{}'
+```
+
+`/api/cloud/run` accepts optional `shell` (`bash`, `zsh`, `sh`) and `timeoutMs`
+(1000–120000, default 15000). It returns `{output, exitCode, timedOut, truncated}`.
+
+### Windows note
+The `windows` type needs `powershell` on the host. If it is absent, creation
+returns HTTP 409 with a clear message instead of silently failing.

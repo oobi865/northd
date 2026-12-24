@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this workspace are documented here. Format follows
+Keep a Changelog and this project uses semantic versioning.
+
+## [Unreleased]
+
+### Added
+- Cloud computer: one-shot command execution (`/api/cloud/run`) and named
+  persistent virtual machines (`/api/cloud/vms`) with live input, output and
+  kill, plus machine-type availability (Linux/macOS/Windows, Windows refused
+  when PowerShell is absent).
+- A **Computer** tab in the NorthD sidebar for VMs and one-shot commands.
+- Cloud-computer access from ClickGPT (quick action) and Veyra (permission +
+  code-block/`run:` command execution folded into the answer).
+- A searchable **command palette** (`⌘K` / `Ctrl+K`) with 14 commands, arrow
+  navigation and live filtering.
+
+### Changed
+- README: cloud computer docs, Veyra behavior, positioning section, verification.
+- Settings: corrected the "computer control disabled" note to describe the
+  real cloud-computer integration.
+
+## [1.0.0] — 2026-12-23
+
+### Added
+- NorthD browser: tabs, new tab, private tabs, history/back-forward, bookmarks,
+  downloads, profiles, five tiers, ClickGPT, Veyra (fetch/analyze), split
+  screen, 13 themes, AI themes, painted hero backdrop, easter eggs (Konami,
+  address-bar banner).
+- AhmadGPT assistant app.
+- Local API server with `/api/chat`, `/api/fetch`, `/api/view`, `/api/title`,
+  `/api/search`, and interactive PTY terminal sessions.
+- macOS/iOS/visionOS build + packaging scripts and download manifest.

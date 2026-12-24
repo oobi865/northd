@@ -100,6 +100,18 @@ server user on the host. Treat the server as trusted: only expose it on a
 machine you control, and review anything destructive. `/api/cloud/run` has a
 default 15 s cap (max 120 s) and a 200 KB output cap.
 
+## Commands
+
+NorthD has a searchable **command palette** (`⌘K` / `Ctrl+K`) with 14 commands —
+open the Cloud computer, run a cloud command, start a Linux/macOS/Windows VM,
+summarize the page, run/stop Veyra, open settings/tiers/bookmarks/history,
+change the painted backdrop, or open the Terminal. Use `↑`/`↓` to navigate and
+`↵` to run; type to filter. Full reference in [`COMMANDS.md`](COMMANDS.md).
+
+Cloud-computer HTTP endpoints, `curl` examples, and the Windows availability
+rule are documented in [`docs/CLOUD-COMPUTER.md`](docs/CLOUD-COMPUTER.md) and
+[`docs/API.md`](docs/API.md).
+
 ## Positioning
 
 - **ClickGPT** is the fast page-answering panel: it is built to beat HeyClicky
