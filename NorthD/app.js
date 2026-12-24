@@ -1088,13 +1088,39 @@
     if (!sel) return;
     sel.innerHTML = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
   }
-  async function newVeyraAgent() {
-    const id = (window.prompt('New agent id (lowercase, e.g. researcher):') || '').trim();
-    const name = (window.prompt('Display name:') || '').trim();
-    if (!id || !name) return;
-    const res = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, name }) }).then((r) => r.json()).catch(() => ({ ok: false }));
-    if (!res.ok) { P.toast(res.error || 'Could not create agent.', 'error'); return; }
-    await loadAgents(); currentAgent = id; await loadVeyraAgent(id); await refreshAgentSelect(); openVeyraAgent(); P.toast('Agent created.', 'ok');
+  function suggestId(name) { return (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'agent'; }
+  async function createVeyraAgent() {
+    const body = `
+      <div class="stack gap-sm">
+        <label class="tiny faint">Name</label>
+        <input class="input" id="veNewName" placeholder="e.g. Tutor">
+        <label class="tiny faint">Id (auto; used for its files)</label>
+        <input class="input" id="veNewId" placeholder="auto">
+        <label class="tiny faint">Persona (optional — who it is / how it behaves)</label>
+        <textarea class="input" id="veNewPersona" rows="4" placeholder="e.g. Patient math tutor; asks one question at a time."></textarea>
+        <div class="row between"><span class="tiny faint">Creates a new agent with its own memory.</span>
+          <span class="row"><button class="btn btn-sm" data-ve-cancel>Cancel</button><button class="btn btn-sm btn-primary" data-ve-create>Create agent</button></span>
+        </div>
+      </div>`;
+    const backdrop = P.showModal({ title: 'New Veyra agent', body, foot: `<button class="btn" data-close>Close</button>` });
+    const nameEl = backdrop.querySelector('#veNewName'), idEl = backdrop.querySelector('#veNewId'), perEl = backdrop.querySelector('#veNewPersona');
+    let editedId = false;
+    nameEl.addEventListener('input', () => { if (!editedId) idEl.value = suggestId(nameEl.value); });
+    idEl.addEventListener('input', () => { editedId = true; });
+    const close = () => P.closeModal();
+    backdrop.querySelector('[data-close]').addEventListener('click', close);
+    backdrop.querySelector('[data-ve-cancel]').addEventListener('click', close);
+    backdrop.querySelector('[data-ve-create]').addEventListener('click', async () => {
+      const name = nameEl.value.trim();
+      if (!name) { P.toast('Give the agent a name.', 'warn'); return; }
+      const id = (idEl.value.trim() || suggestId(name));
+      const persona = perEl.value.trim();
+      const res = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, name }) }).then((r) => r.json()).catch(() => ({ ok: false, error: 'Network error' }));
+      if (!res.ok) { P.toast(res.error || 'Could not create agent.', 'error'); return; }
+      await loadAgents(); currentAgent = id; await loadVeyraAgent(id);
+      if (persona) { const merged = persona + '\n\n' + (veyraAgent.identity || ''); await saveVeyraAgent('identity', merged); veyraAgent.identity = merged; }
+      await refreshAgentSelect(); openVeyraAgent(); P.toast('Agent created — customize it below.', 'ok');
+    });
   }
   function openVeyraAgent() {
     const al = veyraAgent || {};
@@ -1119,7 +1145,7 @@
     const get = (k) => backdrop.querySelector(`[data-ve="${k}"]`).value;
     backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
     backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadVeyraAgent(currentAgent); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
-    backdrop.querySelector('[data-ve-new]').addEventListener('click', () => { P.closeModal(); newVeyraAgent(); });
+    backdrop.querySelector('[data-ve-new]').addEventListener('click', () => { P.closeModal(); createVeyraAgent(); });
     backdrop.querySelector('[data-ve-save]').addEventListener('click', async () => {
       const ok1 = await saveVeyraAgent('identity', get('identity'));
       const ok2 = await saveVeyraAgent('soul', get('soul'));
@@ -1135,6 +1161,7 @@
     if (e.target && e.target.id === 'veyraAgentSelect') { currentAgent = e.target.value; loadVeyraAgent(currentAgent); refreshAgentSelect(); P.toast('Agent: ' + (veyraAgent.name || currentAgent), 'ok'); }
   });
   loadAgents().then(async () => { await refreshAgentSelect(); const s = document.getElementById('veyraAgentSelect'); if (s) s.value = currentAgent; });
+  const nb = document.getElementById('veyraNewAgent'); if (nb) nb.addEventListener('click', () => createVeyraAgent());
 
   async function downloadPageText() {
     const tab = activeTab();
