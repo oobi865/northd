@@ -448,6 +448,7 @@
       renderAiApps();
       renderBackgrounds();
       renderLogo();
+      renderMascot();
       if (ui.wallpaper) {
         // a user-provided wallpaper image overrides the painted hero
         const cv = document.getElementById('ntHeroCanvas');
@@ -2007,6 +2008,94 @@
     P.toast('Logo reset.', '');
   }
 
+  // === TESTABLE: toad ===
+  const TOAD_QUIPS = [
+    'Ribbit! Welcome to NorthD.',
+    'Hop in — let\u2019s build something.',
+    'Just like a toad: warty, chill, and right here to help.',
+    'Croak? No, code.',
+    'I eat bugs, not your bugs.',
+    'Stay sticky, ship something.',
+    'Two eyes, zero patience for bad diffs.',
+    'Leap before you look (usually).',
+  ];
+
+  function buildToadSVG() {
+    return `<svg class="toad-svg" viewBox="0 0 220 180" role="img" aria-label="NorthD toad mascot">
+      <defs>
+        <linearGradient id="toadSkinGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#86cc55"/><stop offset="1" stop-color="#6cb143"/>
+        </linearGradient>
+      </defs>
+      <g class="toad-bob">
+        <!-- legs / feet -->
+        <ellipse cx="62" cy="150" rx="30" ry="16" fill="#5fa83a"/>
+        <ellipse cx="158" cy="150" rx="30" ry="16" fill="#5fa83a"/>
+        <ellipse cx="52" cy="154" rx="8" ry="5" fill="#4d8a30"/>
+        <ellipse cx="74" cy="156" rx="8" ry="5" fill="#4d8a30"/>
+        <ellipse cx="146" cy="156" rx="8" ry="5" fill="#4d8a30"/>
+        <ellipse cx="168" cy="154" rx="8" ry="5" fill="#4d8a30"/>
+        <!-- body -->
+        <ellipse cx="110" cy="112" rx="88" ry="64" fill="url(#toadSkinGrad)" stroke="#5fa83a" stroke-width="2"/>
+        <!-- belly -->
+        <ellipse cx="110" cy="126" rx="58" ry="40" fill="#d8efb0" opacity="0.92"/>
+        <!-- warts -->
+        <g fill="#5fa83a" opacity="0.75">
+          <circle cx="70" cy="92" r="5"/><circle cx="90" cy="78" r="4"/><circle cx="132" cy="80" r="4"/>
+          <circle cx="152" cy="108" r="5"/><circle cx="86" cy="132" r="4"/><circle cx="120" cy="92" r="3"/>
+          <circle cx="160" cy="96" r="3"/><circle cx="100" cy="150" r="3"/>
+        </g>
+        <!-- eye stalks -->
+        <circle cx="78" cy="34" r="15" fill="#6cb143"/>
+        <circle cx="142" cy="34" r="15" fill="#6cb143"/>
+        <!-- blinking eyes (whites, pupils, highlights) -->
+        <g class="toad-eyes">
+          <circle cx="78" cy="52" r="23" fill="#ffffff" stroke="#5fa83a" stroke-width="2"/>
+          <circle cx="142" cy="52" r="23" fill="#ffffff" stroke="#5fa83a" stroke-width="2"/>
+          <circle cx="81" cy="55" r="11" fill="#1b1b1b"/>
+          <circle cx="139" cy="55" r="11" fill="#1b1b1b"/>
+          <circle cx="76" cy="48" r="4.5" fill="#ffffff"/>
+          <circle cx="136" cy="48" r="4.5" fill="#ffffff"/>
+        </g>
+        <!-- blush -->
+        <ellipse cx="66" cy="118" rx="13" ry="8" fill="#f0a0a0" opacity="0.45"/>
+        <ellipse cx="154" cy="118" rx="13" ry="8" fill="#f0a0a0" opacity="0.45"/>
+        <!-- nostrils -->
+        <circle cx="102" cy="98" r="2.6" fill="#4d8a30"/>
+        <circle cx="118" cy="98" r="2.6" fill="#4d8a30"/>
+        <!-- wide toad smile -->
+        <path d="M78 128 Q110 154 142 128" fill="none" stroke="#3b6b22" stroke-width="5" stroke-linecap="round"/>
+        <!-- head highlight -->
+        <ellipse cx="92" cy="70" rx="26" ry="14" fill="#ffffff" opacity="0.14"/>
+      </g>
+    </svg>`;
+  }
+  // === END TESTABLE ===
+
+  function renderMascot() {
+    const host = $('#ntMascot');
+    if (host && !host.dataset.ready) {
+      host.innerHTML = `<div class="nt-mascot-art">${buildToadSVG()}</div>
+        <div class="nt-mascot-text">
+          <strong class="nt-mascot-name">Toad</strong>
+          <p class="nt-mascot-line">\u201c${esc(TOAD_QUIPS[0])}\u201d</p>
+        </div>`;
+      host.dataset.ready = '1';
+      host.dataset.i = '0';
+      host.addEventListener('click', () => {
+        let i = (Number(host.dataset.i || 0) + 1) % TOAD_QUIPS.length;
+        host.dataset.i = String(i);
+        const line = host.querySelector('.nt-mascot-line');
+        if (line) line.textContent = '\u201c' + TOAD_QUIPS[i] + '\u201d';
+        host.classList.remove('hopping');
+        void host.offsetWidth;
+        host.classList.add('hopping');
+      });
+    }
+    const st = $('#sideToad');
+    if (st && !st.dataset.ready) { st.innerHTML = buildToadSVG(); st.dataset.ready = '1'; }
+  }
+
   function startClock() {
     const tick = () => {
       const now = new Date();
@@ -2772,7 +2861,7 @@ async function cloudRunCommand(command) {
     $('#aiAppsBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleAiPopover($('#aiAppsBtn')); });
     $('#quickForm').addEventListener('submit', (e) => { e.preventDefault(); handleQuick($('#quickInput').value); });
     $('#quickSettings').addEventListener('click', () => openSettings());
-    if (activeTab().newtab) { renderAiApps(); renderBackgrounds(); renderLogo(); }
+    if (activeTab().newtab) { renderAiApps(); renderBackgrounds(); renderLogo(); renderMascot(); }
     $('#cloudVmTypes').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cloud-type]');
       if (chip) cloudCreateVm(chip.dataset.cloudType);

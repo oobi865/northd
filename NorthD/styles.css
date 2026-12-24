@@ -922,3 +922,25 @@ body[data-layout="essentials"] .nt-stage { width: min(720px, 92%); margin: 0 aut
 /* ---------- uploaded logo ---------- */
 .nt-logo-mark { object-fit: contain; background: transparent; }
 #logoPreview img { width: 54px; height: 54px; object-fit: contain; border-radius: 12px; border: 1px solid var(--border); background: var(--glass); padding: 4px; }
+
+/* ---------- toad mascot ---------- */
+.nt-mascot { display: flex; align-items: center; gap: 12px; margin-top: 6px; cursor: pointer; user-select: none; }
+.nt-mascot-art { flex: none; width: 96px; }
+.toad-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.toad-bob { animation: toadBob 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.toad-eyes { transform-box: fill-box; transform-origin: center; animation: toadBlink 5.4s infinite; }
+.nt-mascot-text { min-width: 0; }
+.nt-mascot-name { font-size: 13px; }
+.nt-mascot-line { font-size: 12px; color: var(--muted); margin: 3px 0 0; line-height: 1.35; }
+.nt-mascot:hover .nt-mascot-name { color: var(--accent); }
+.nt-mascot.hopping .toad-bob { animation: toadHop 0.5s ease-out; }
+@keyframes toadBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes toadBlink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(0.08); } }
+@keyframes toadHop { 0%,100% { transform: translateY(0); } 35% { transform: translateY(-10px) scale(1.04, 0.96); } 70% { transform: translateY(0) scale(0.98, 1.02); } }
+body.reduce-motion .toad-bob, body.reduce-motion .toad-eyes, body.reduce-motion .nt-mascot.hopping .toad-bob { animation: none; }
+@media (prefers-reduced-motion: reduce) { .toad-bob, .toad-eyes { animation: none; } }
+
+/* sidebar toad */
+.nd-side-toad { flex: none; width: 26px; height: 26px; display: grid; place-items: center; }
+.nd-side-toad .toad-svg { width: 26px; height: 26px; }
+.nd-side-toad .toad-bob, .nd-side-toad .toad-eyes { animation: none; }
