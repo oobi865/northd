@@ -63,5 +63,13 @@ ok(app.includes("name: 'Olive'") && app.includes("name: 'Coral'") && app.include
 ok(app.includes("'olive', 'coral', 'azure', 'plum', 'mint', 'sand'"), 'HERO_ORDER includes the newer wallpapers');
 ok(html.includes('id="ntOsBg"') && app.includes('function setOsWallpaper') && app.includes("'/api/os/wallpaper'"), 'OS wallpaper button + handler + endpoint present');
 
+ok(app.includes("sidebarTab: 'veyra'"), 'default sidebar tab is veyra');
+ok(app.includes('switchSidebarTab(ui.sidebarTab)'), 'startup applies ui.sidebarTab');
+ok(html.includes('data-side="veyra" class="active"') && !html.includes('data-side="clickgpt" class="active"'), 'Veyra tab active by default');
+ok(html.includes('<section class="nd-panel active" id="panel-veyra">') && !html.includes('<section class="nd-panel active" id="panel-clickgpt">'), 'Veyra panel active by default');
+const _ti = html.indexOf('id="toolClickgpt"'), _vi = html.indexOf('id="toolVeyra"');
+const _seg = (_ti !== -1 && _vi !== -1) ? html.slice(_ti + 'id="toolClickgpt"'.length, _vi) : '';
+ok(_ti !== -1 && _vi !== -1 && _ti < _vi && !_seg.includes('id="tool'), 'Veyra sits next to ClickGPT in the toolbar (no tool between)');
+
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

@@ -210,7 +210,7 @@
 
   const DEFAULT_UI = () => ({
     sidebarOpen: true,
-    sidebarTab: 'clickgpt',
+    sidebarTab: 'veyra',
     split: false,
     custom: null,
     theme: 'liquid',
@@ -2947,9 +2947,8 @@ async function cloudSendVm(data) {
       const open = e.target.closest('[data-vm-open]');
       if (open) cloudAttachVm(open.dataset.vmOpen);
     });
-    switchSidebarTab('computer');
-    cloudRefreshTypes();
-    cloudRefreshVms();
+    switchSidebarTab(ui.sidebarTab);
+    if (ui.sidebarTab === 'computer') { cloudRefreshTypes(); cloudRefreshVms(); }
 
     $('#clickSend').addEventListener('click', sendClick);
     $('#clickInput').addEventListener('keydown', (e) => {

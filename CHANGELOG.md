@@ -1,6 +1,11 @@
 # Changelog
 ## Unreleased
 
+- Default sidebar tab is now Veyra (DEFAULT_UI.sidebarTab='veyra'); startup
+  applies ui.sidebarTab instead of forcing Computer; Veyra tab+panel active in
+  the markup. Veyra sits next to ClickGPT in the toolbar. Quick slash-commands
+  still open ClickGPT by design.
+
 - Wallpapers: add Olive, Coral, Azure, Plum, Mint, Sand (30 total).
 - New: "Set as OS wallpaper" button + POST /api/os/wallpaper — writes the
   backdrop to ~/Pictures and sets the desktop (macOS osascript/System Events,
