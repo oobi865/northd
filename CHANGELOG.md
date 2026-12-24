@@ -1,6 +1,10 @@
 # Changelog
 ## Unreleased
 
+- Veyra logo: new 24x24 16-bit pixel-art "V with wings" SVG (purple V,
+  cyan wing tips, dark outline), used in the Veyra panel header (large) and
+  the toolbar Veyra button (icon).
+
 - Default sidebar tab is now Veyra (DEFAULT_UI.sidebarTab='veyra'); startup
   applies ui.sidebarTab instead of forcing Computer; Veyra tab+panel active in
   the markup. Veyra sits next to ClickGPT in the toolbar. Quick slash-commands

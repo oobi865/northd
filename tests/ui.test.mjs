@@ -71,5 +71,9 @@ const _ti = html.indexOf('id="toolClickgpt"'), _vi = html.indexOf('id="toolVeyra
 const _seg = (_ti !== -1 && _vi !== -1) ? html.slice(_ti + 'id="toolClickgpt"'.length, _vi) : '';
 ok(_ti !== -1 && _vi !== -1 && _ti < _vi && !_seg.includes('id="tool'), 'Veyra sits next to ClickGPT in the toolbar (no tool between)');
 
+ok((html.match(/veyra-logo\.svg/g) || []).length >= 2, 'Veyra logo referenced in panel + toolbar');
+const _svg = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra-logo.svg'), 'utf8');
+ok(_svg.startsWith('<svg') && _svg.includes('viewBox="0 0 24 24"') && (_svg.match(/<rect/g) || []).length > 200, 'veyra-logo.svg is a 24x24 pixel-art SVG');
+ok(_svg.includes('#7b5cff') && _svg.includes('#3fd6c0'), 'veyra-logo.svg has purple V + cyan wing pixels');
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);
