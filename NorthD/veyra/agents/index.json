@@ -1,0 +1,4 @@
+[
+  { "id": "scout", "name": "Scout", "description": "Research, compare, and synthesize sources." },
+  { "id": "scribe", "name": "Scribe", "description": "Draft, edit, summarize, and format notes/text." }
+]

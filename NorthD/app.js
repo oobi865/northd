@@ -1017,7 +1017,9 @@
 
       addActivity('Fetch', `${page.title || 'Page'} · ${page.text.length.toLocaleString()} characters`, 'done');
 
-      const agent = await loadVeyraAgent();
+      await loadAgents();
+      refreshAgentSelect();
+      const agent = await loadVeyraAgent(currentAgent);
       const veyraSystemPrompt = [
         'You are Veyra, NorthD’s browser agent.',
         (agent.identity || '').trim(),
@@ -1059,10 +1061,18 @@
     addActivity('Stop', 'Stop requested.', 'stopped');
   }
 
-  /* ---------- Veyra agent: identity / soul / memory (NorthD/veyra/*.md) ---------- */
-  let veyraAgent = { identity: '', soul: '', memory: '' };
-  async function loadVeyraAgent() {
-    try { const r = await fetch('/api/veyra/agent'); if (r.ok) veyraAgent = await r.json(); } catch (e) {}
+  /* ---------- Veyra multi-agent: roster, each with identity/soul/memory ---------- */
+  let agents = [{ id: 'veyra', name: 'Veyra', default: true }];
+  let currentAgent = 'veyra';
+  let veyraAgent = { id: 'veyra', name: 'Veyra', identity: '', soul: '', memory: '' };
+  async function loadAgents() {
+    try { const r = await fetch('/api/veyra/agents'); if (r.ok) { const list = await r.json(); if (Array.isArray(list) && list.length) agents = list; } } catch (e) {}
+    if (!agents.some((x) => x.id === 'veyra')) agents.unshift({ id: 'veyra', name: 'Veyra', default: true });
+    return agents;
+  }
+  async function loadVeyraAgent(id) {
+    if (id) currentAgent = id;
+    try { const r = await fetch('/api/veyra/agent?agent=' + encodeURIComponent(currentAgent)); if (r.ok) veyraAgent = Object.assign({ id: currentAgent }, await r.json()); } catch (e) {}
     return veyraAgent;
   }
   function trimMemory(s, n) {
@@ -1070,35 +1080,61 @@
     return t.length > n ? t.slice(0, n) + '\n…' : t;
   }
   async function saveVeyraAgent(name, content) {
-    try { const r = await fetch('/api/veyra/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, content }) }); return r.ok; }
+    try { const r = await fetch('/api/veyra/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: currentAgent, name, content }) }); return r.ok; }
     catch (e) { return false; }
+  }
+  async function refreshAgentSelect() {
+    const sel = document.getElementById('veyraAgentSelect');
+    if (!sel) return;
+    sel.innerHTML = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  }
+  async function newVeyraAgent() {
+    const id = (window.prompt('New agent id (lowercase, e.g. researcher):') || '').trim();
+    const name = (window.prompt('Display name:') || '').trim();
+    if (!id || !name) return;
+    const res = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, name }) }).then((r) => r.json()).catch(() => ({ ok: false }));
+    if (!res.ok) { P.toast(res.error || 'Could not create agent.', 'error'); return; }
+    await loadAgents(); currentAgent = id; await loadVeyraAgent(id); await refreshAgentSelect(); openVeyraAgent(); P.toast('Agent created.', 'ok');
   }
   function openVeyraAgent() {
     const al = veyraAgent || {};
+    const opts = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
     const body = `
       <div class="stack gap-sm">
-        <label class="tiny faint">Identity (who Veyra is)</label>
+        <div class="row between">
+          <label class="tiny faint" for="veAgentSel">Agent</label>
+          <select id="veAgentSel" class="input" style="min-width:190px">${opts}</select>
+        </div>
+        <label class="tiny faint">Identity (who this agent is)</label>
         <textarea class="input" data-ve="identity" rows="5">${esc(al.identity || '')}</textarea>
         <label class="tiny faint">Soul / voice</label>
         <textarea class="input" data-ve="soul" rows="6">${esc(al.soul || '')}</textarea>
         <label class="tiny faint">Persistent memory (memory.md)</label>
         <textarea class="input" data-ve="memory" rows="10">${esc(al.memory || '')}</textarea>
-        <div class="row between"><span class="tiny faint">Saved to NorthD/veyra/*.md on the server.</span>
-          <span class="row"><button class="btn btn-sm" data-ve-reload>Reload</button><button class="btn btn-sm btn-primary" data-ve-save>Save all</button></span>
+        <div class="row between"><span class="tiny faint">Each agent keeps its own memory in NorthD/veyra/…</span>
+          <span class="row"><button class="btn btn-sm" data-ve-new>New agent</button><button class="btn btn-sm" data-ve-reload>Reload</button><button class="btn btn-sm btn-primary" data-ve-save>Save all</button></span>
         </div>
       </div>`;
-    const backdrop = P.showModal({ title: 'Veyra agent — identity, soul & memory', body, foot: `<button class="btn" data-close>Close</button>` });
+    const backdrop = P.showModal({ title: `Veyra agents — ${al.name || currentAgent}`, body, foot: `<button class="btn" data-close>Close</button>` });
     const get = (k) => backdrop.querySelector(`[data-ve="${k}"]`).value;
     backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
-    backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadVeyraAgent(); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
+    backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadVeyraAgent(currentAgent); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
+    backdrop.querySelector('[data-ve-new]').addEventListener('click', () => { P.closeModal(); newVeyraAgent(); });
     backdrop.querySelector('[data-ve-save]').addEventListener('click', async () => {
       const ok1 = await saveVeyraAgent('identity', get('identity'));
       const ok2 = await saveVeyraAgent('soul', get('soul'));
       const ok3 = await saveVeyraAgent('memory', get('memory'));
-      if (ok1 && ok2 && ok3) { await loadVeyraAgent(); P.toast('Agent saved.', 'ok'); openVeyraAgent(); }
+      if (ok1 && ok2 && ok3) { await loadVeyraAgent(currentAgent); P.toast('Agent saved.', 'ok'); openVeyraAgent(); }
       else P.toast('Save failed.', 'error');
     });
+    const sel = backdrop.querySelector('#veAgentSel');
+    if (sel) sel.addEventListener('change', async () => { currentAgent = sel.value; await loadVeyraAgent(currentAgent); P.toast('Agent: ' + (veyraAgent.name || currentAgent), 'ok'); openVeyraAgent(); });
   }
+  // panel selector + init
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'veyraAgentSelect') { currentAgent = e.target.value; loadVeyraAgent(currentAgent); refreshAgentSelect(); P.toast('Agent: ' + (veyraAgent.name || currentAgent), 'ok'); }
+  });
+  loadAgents().then(async () => { await refreshAgentSelect(); const s = document.getElementById('veyraAgentSelect'); if (s) s.value = currentAgent; });
 
   async function downloadPageText() {
     const tab = activeTab();
@@ -2631,7 +2667,7 @@ async function cloudSendVm(data) {
     { id: 'vm-windows', title: 'Start a Windows Server VM', hint: 'Refused if PowerShell is missing on the host', run: () => cloudCreateVm('windows') },
     { id: 'summarize', title: 'Summarize current page', hint: 'ClickGPT summarize', run: () => summarizeCurrentPage() },
     { id: 'veyra', title: 'Run Veyra', hint: 'Run the agent on the task box', run: () => runVeyra() },
-    { id: 'veyra-agent', title: 'Veyra agent — identity, soul & memory', hint: 'Edit who Veyra is and what it remembers', run: () => openVeyraAgent() },
+    { id: 'veyra-agent', title: 'Veyra agents — identity, soul & memory', hint: 'Edit who Veyra is and what it remembers', run: () => openVeyraAgent() },
     { id: 'stop', title: 'Stop Veyra', hint: 'Abort the running agent', run: () => stopVeyra() },
     { id: 'settings', title: 'Open settings', hint: 'Appearance, tiers, data', run: () => openSettings() },
     { id: 'tiers', title: 'Change tier', hint: 'Model access and limits', run: () => openTiers() },

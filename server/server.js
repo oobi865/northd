@@ -1056,23 +1056,60 @@ const server = http.createServer(async (req, res) => {
   }
 
   const VEYRA_DIR = path.join(ROOT, 'NorthD', 'veyra');
+  const VEYRA_AGENTS_DIR = path.join(VEYRA_DIR, 'agents');
   const VEYRA_FILES = { identity: 'identity.md', soul: 'soul.md', memory: 'memory.md' };
-  function veRead(name) { try { return fs.readFileSync(path.join(VEYRA_DIR, VEYRA_FILES[name]), 'utf8'); } catch (e) { return ''; } }
+  const VEYRA_AGENT_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+  function veAgentsIndex() { try { const arr = JSON.parse(fs.readFileSync(path.join(VEYRA_AGENTS_DIR, 'index.json'), 'utf8')); return Array.isArray(arr) ? arr : []; } catch (e) { return []; } }
+  function veAgentDir(id) { return id === 'veyra' ? VEYRA_DIR : path.join(VEYRA_AGENTS_DIR, id); }
+  function veReadAgent(id, name) { try { return fs.readFileSync(path.join(veAgentDir(id), VEYRA_FILES[name]), 'utf8'); } catch (e) { return ''; } }
+  function veAgentMeta(id) { if (id === 'veyra') return { id: 'veyra', name: 'Veyra', default: true }; const e = veAgentsIndex().find((x) => x && x.id === id); return e || { id, name: id }; }
+  if (req.method === 'GET' && url.pathname === '/api/veyra/agents') {
+    const list = [{ id: 'veyra', name: 'Veyra', default: true }].concat(veAgentsIndex().filter((e) => e && e.id && e.id !== 'veyra'));
+    return sendJson(res, 200, list);
+  }
   if (req.method === 'GET' && url.pathname === '/api/veyra/agent') {
-    return sendJson(res, 200, { identity: veRead('identity'), soul: veRead('soul'), memory: veRead('memory') });
+    const id = new URLSearchParams(url.search).get('agent') || 'veyra';
+    if (!VEYRA_AGENT_ID.test(id)) return sendJson(res, 400, { error: 'bad agent id' });
+    return sendJson(res, 200, Object.assign({ id }, veAgentMeta(id), { identity: veReadAgent(id, 'identity'), soul: veReadAgent(id, 'soul'), memory: veReadAgent(id, 'memory') }));
   }
   if (req.method === 'POST' && url.pathname === '/api/veyra/agent') {
     let body = ''; for await (const chunk of req) body += chunk;
     let data = null; try { data = JSON.parse(body); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const name = data && data.name, content = data && data.content;
+    const agent = String((data && data.agent) || 'veyra'), name = data && data.name, content = data && data.content;
+    if (!VEYRA_AGENT_ID.test(agent)) return sendJson(res, 400, { error: 'bad agent id' });
     if (!VEYRA_FILES[name] || typeof content !== 'string') return sendJson(res, 400, { error: 'name/content required' });
+    if (agent !== 'veyra' && !veAgentsIndex().some((e) => e && e.id === agent)) return sendJson(res, 404, { error: 'unknown agent' });
+    try { fs.mkdirSync(veAgentDir(agent), { recursive: true }); fs.writeFileSync(path.join(veAgentDir(agent), VEYRA_FILES[name]), content); return sendJson(res, 200, { ok: true, agent, name }); }
+    catch (e) { return sendJson(res, 500, { error: 'Write failed' }); }
+  }
+  if (req.method === 'POST' && url.pathname === '/api/veyra/agents') {
+    let body = ''; for await (const chunk of req) body += chunk;
+    let data = null; try { data = JSON.parse(body); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const id = String((data && data.id) || '').trim(), name = String((data && data.name) || '').trim();
+    if (!VEYRA_AGENT_ID.test(id) || id === 'veyra') return sendJson(res, 400, { error: 'bad id' });
+    if (!name) return sendJson(res, 400, { error: 'name required' });
+    if (veAgentsIndex().some((e) => e && e.id === id)) return sendJson(res, 409, { error: 'exists' });
     try {
-      fs.mkdirSync(VEYRA_DIR, { recursive: true });
-      fs.writeFileSync(path.join(VEYRA_DIR, VEYRA_FILES[name]), content);
-      return sendJson(res, 200, { ok: true, name });
-    } catch (e) {
-      return sendJson(res, 500, { error: 'Write failed' });
-    }
+      const bd = path.join(VEYRA_AGENTS_DIR, id); fs.mkdirSync(bd, { recursive: true });
+      fs.writeFileSync(path.join(bd, 'identity.md'), `# ${name} — identity
+
+Name: ${name}.
+Role: a Veyra agent. Run jobs within the enabled permissions; be concise, cite sources, and say plainly when you can't answer.
+`);
+      fs.writeFileSync(path.join(bd, 'soul.md'), `# ${name} — soul / voice
+
+Plain, concise, honest-first. No filler or hype. Ask one sharp question if ambiguous, or state an assumption and proceed. Let the user edit or clear memory.
+`);
+      fs.writeFileSync(path.join(bd, 'memory.md'), `# ${name} — persistent memory
+
+Read before each job; append after each job. The user can edit or clear this.
+
+## Jobs
+<!-- Jobs are appended automatically: date, task, outcome. -->
+`);
+      const idx = veAgentsIndex(); idx.push({ id, name }); fs.writeFileSync(path.join(VEYRA_AGENTS_DIR, 'index.json'), JSON.stringify(idx, null, 2));
+      return sendJson(res, 200, { ok: true, id });
+    } catch (e) { return sendJson(res, 500, { error: 'Write failed' }); }
   }
 
   if (req.method === 'POST' && url.pathname === '/api/chat') return handleChat(req, res);
