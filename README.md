@@ -208,3 +208,27 @@ The app icon comes from artwork at `/tmp/NorthD-icon-1024.png` (or replace that 
 1024×1024 image and re-run `node scripts/build-and-publish.js`). The build script embeds it as
 `Contents/Resources/NorthD.icns`, sets `CFBundleIconFile`, re-signs each bundle, and re-packs the
 DMGs/ZIPs. `scripts/store-submit.js` reuses the same bundles for store packages.
+
+## Releases & Downloads
+
+NorthD 1.0 is a native windowed browser (tabs, split screen, private tabs, terminal, Veyra, downloads) for macOS, plus iOS and visionOS builds, and a web app.
+
+| Platform | Artifact | Notes |
+| --- | --- | --- |
+| macOS 14+ (universal) | `NorthD-macOS.dmg` | Intel + Apple Silicon |
+| macOS 14+ (Apple Silicon) | `NorthD-macOS-AppleSilicon.dmg` | arm64 only |
+| macOS 14+ (Intel) | `NorthD-macOS-Intel.dmg` | x86_64 only |
+| iOS / iPadOS 17+ | `NorthD-iOS-Device.zip` | sideload via Xcode |
+| iOS Simulator | — | build via Xcode (not packaged in this manifest) |
+| visionOS 2+ | `NorthD-visionOS-Simulator.zip` | simulator build |
+| Source | `NorthD-1.0.xcodeproj.zip` | Xcode project |
+| Icons / hashes | `icon.png`, `checksums.txt` | — |
+
+**Windows:** there is no native Windows build — NorthD is Apple-platform. Use the web app, or request an Electron/Tauri wrapper for a Windows installer.
+
+- Downloads are served by the local server at `/downloads/<file>` with the manifest at `/downloads.json`; the website download buttons read that manifest.
+- Verify a download: `shasum -a 256 <file>` and compare with `checksums.txt` or `downloads.json`.
+- The DMGs are ad-hoc signed and **not notarized**. If macOS blocks one, allow it in System Settings > Privacy & Security or right-click > Open.
+- Rebuilding from source requires **Xcode** (`xcodebuild`). This machine has only the Command Line Tools, so the published artifacts are the prebuilt 1.0.0 build. Run `node scripts/build-and-publish.js` on a Mac with Xcode to rebuild, refresh `downloads.json`/`publish.json`, and re-sign/package.
+- `node scripts/make-downloads-manifest.js` regenerates the manifest from `NorthD/Apple/dist` (no Xcode needed).
+- `scripts/publish-release.sh <tag>` creates a GitHub release with all artifacts and notes (uses `gh`).

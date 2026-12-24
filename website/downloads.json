@@ -1,18 +1,12 @@
 {
   "version": "1.0.0",
-  "generated": "2026-12-21T06:45:00Z",
+  "generated": "2026-12-24T07:44:19.015Z",
   "artifacts": [
     {
-      "platform": "All (Xcode project)",
-      "file": "NorthD-1.0.xcodeproj.zip",
-      "bytes": 18681,
-      "sha256": "4d39a031d07e0ad952fcd51ea77032c3171905cc0e5cf006220fbae10ee03ac5"
-    },
-    {
-      "platform": "iOS Device",
-      "file": "NorthD-iOS-Device.zip",
-      "bytes": 1342086,
-      "sha256": "9ec1a4ffafeff991ead0324cc4c5279161d2e3de6451f1fc1fd9cbc98e3a9f5f"
+      "platform": "macOS Universal",
+      "file": "NorthD-macOS.dmg",
+      "bytes": 1248413,
+      "sha256": "34090d219cf1e7e2a27908816b63ab908271bd96ed83b1405c7f25e5b46258ba"
     },
     {
       "platform": "macOS Apple Silicon",
@@ -27,16 +21,22 @@
       "sha256": "7a9611fddf4de8a263180e0ed1b4555de1cdbb5ea4725e84f621b01535e590d9"
     },
     {
-      "platform": "macOS Universal",
-      "file": "NorthD-macOS.dmg",
-      "bytes": 1248413,
-      "sha256": "34090d219cf1e7e2a27908816b63ab908271bd96ed83b1405c7f25e5b46258ba"
+      "platform": "iOS Device",
+      "file": "NorthD-iOS-Device.zip",
+      "bytes": 1342086,
+      "sha256": "9ec1a4ffafeff991ead0324cc4c5279161d2e3de6451f1fc1fd9cbc98e3a9f5f"
     },
     {
       "platform": "visionOS Simulator",
       "file": "NorthD-visionOS-Simulator.zip",
       "bytes": 1543359,
       "sha256": "8c37efe32a130df1ba0f12ca1e663d3236dc5f8d4c1e7c65591ca1b0ca2fa626"
+    },
+    {
+      "platform": "All (Xcode project)",
+      "file": "NorthD-1.0.xcodeproj.zip",
+      "bytes": 18681,
+      "sha256": "4d39a031d07e0ad952fcd51ea77032c3171905cc0e5cf006220fbae10ee03ac5"
     },
     {
       "platform": "All (checksums)",
