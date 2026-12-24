@@ -39,10 +39,5 @@ ok(app.includes('toggleAiPopover'), 'app has AI apps popover');
 ok(app.includes("logo: 'assets/user-logo.png'"), 'ui defaults to the logo asset');
 ok(fs.existsSync(path.join(__dirname, '..', 'NorthD', 'assets', 'user-logo.png')), 'default logo asset exists');
 
-// toad mascot wiring
-ok(html.includes('id="ntMascot"') && html.includes('id="sideToad"'), 'home mascot card + sidebar toad markup present');
-ok(app.includes('buildToadSVG') && app.includes('renderMascot') && app.includes('TOAD_QUIPS'), 'app has toad SVG + renderer + quips');
-ok(app.includes('=== TESTABLE: toad ==='), 'toad has a testable block');
-
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

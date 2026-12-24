@@ -1,11 +1,6 @@
 # Changelog
 ## Unreleased
 
-- Toad mascot: a hand-drawn SVG toad (warty, big top-set eyes, wide smile)
-  with a gentle bob/blink and a hop on click. Home page "Mascot" card cycles
-  quips on click; a small toad sits in the sidebar header. Respects
-  reduced-motion.
-
 - Logo upload: Settings > Logo accepts an image, removes its background
   (edge flood-fill) and applies it to the home logo; Reset restores the
   bundled logo. Default logo is the background-stripped uploaded mark.
