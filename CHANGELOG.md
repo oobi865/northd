@@ -1,6 +1,12 @@
 # Changelog
 ## Unreleased
 
+- Logo upload: Settings > Logo accepts an image, removes its background
+  (edge flood-fill) and applies it to the home logo; Reset restores the
+  bundled logo. Default logo is the background-stripped uploaded mark.
+- AI apps list expanded to 20 companies (added Cohere, Character.AI, Poe,
+  Replit, Cursor, Notion AI, Amazon Q, Apple Intelligence, OpenRouter, MiniMax).
+
 ### Added
 - Toolbar: Veyra and ClickGPT buttons plus an AI apps launcher (dropdown of
   famous-company AI apps: ChatGPT, Claude, Gemini, Grok, Perplexity, Copilot,

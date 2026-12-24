@@ -196,6 +196,7 @@
     font: 'system',
     animations: true,
     wallpaper: '',
+    logo: 'assets/user-logo.png',
     hero: 'mona',
     sideLeft: false,
     clickModel: '',
@@ -446,6 +447,7 @@
       ensureBuddy();
       renderAiApps();
       renderBackgrounds();
+      renderLogo();
       if (ui.wallpaper) {
         // a user-provided wallpaper image overrides the painted hero
         const cv = document.getElementById('ntHeroCanvas');
@@ -1265,6 +1267,12 @@
           <div class="field-row">
             <span class="tiny faint">Backdrops</span>
             <div class="nt-bgrow" id="settingsBackgrounds" style="justify-content:flex-start"></div>
+          <div class="field-row">
+            <span class="tiny faint">Logo</span>
+            <input type="file" id="logoInput" accept="image/*">
+            <button class="btn btn-sm" id="logoReset">Reset logo</button>
+          </div>
+          <div class="nt-bgrow" id="logoPreview" style="justify-content:flex-start"></div>
           </div>
           <div class="field-row">
             <input id="themePrompt" class="input" placeholder="Describe a theme, e.g. deep-sea neon" style="max-width:300px">
@@ -1329,6 +1337,13 @@
       <button class="theme-swatch ${ui.theme === id ? 'active' : ''}" data-theme="${id}" style="background:${t.swatch}" title="${esc(t.name)}">${esc(t.name.split(' ')[0])}</button>`).join('');
 
     renderBackgrounds();
+    renderLogo();
+    const logoInputEl = $('#logoInput');
+    if (logoInputEl) logoInputEl.addEventListener('change', (e) => handleLogoUpload(e.target.files && e.target.files[0]));
+    const logoResetEl = $('#logoReset');
+    if (logoResetEl) logoResetEl.addEventListener('click', resetLogo);
+    const logoPrevEl = $('#logoPreview');
+    if (logoPrevEl) logoPrevEl.innerHTML = ui.logo ? `<img src="${esc(ui.logo)}" alt="Logo preview">` : '';
     themesHost.querySelectorAll('[data-theme]').forEach((btn) => btn.addEventListener('click', () => {
       ui.theme = btn.dataset.theme;
       ui.custom = null;
@@ -1788,6 +1803,16 @@
     { id: 'metaai', name: 'Meta AI', company: 'Meta', url: 'https://ai.meta.ai', ico: '\u25C9', accent: '#0866ff' },
     { id: 'mistral', name: 'Le Chat', company: 'Mistral', url: 'https://chat.mistral.ai', ico: '\u2727', accent: '#ff7000' },
     { id: 'qwen', name: 'Qwen', company: 'Alibaba', url: 'https://chat.qwen.ai', ico: '\u2B26', accent: '#6a5dff' },
+    { id: 'cohere', name: 'Cohere', company: 'Cohere', url: 'https://cohere.com/chat', ico: '◇', accent: '#3f5efb' },
+    { id: 'characterai', name: 'Character.AI', company: 'Character.AI', url: 'https://character.ai', ico: '◈', accent: '#ff5a5f' },
+    { id: 'poe', name: 'Poe', company: 'Poe', url: 'https://poe.com', ico: '❖', accent: '#8b5cf6' },
+    { id: 'replit', name: 'Replit Agent', company: 'Replit', url: 'https://replit.com', ico: '●', accent: '#f26207' },
+    { id: 'cursor', name: 'Cursor', company: 'Cursor', url: 'https://cursor.com', ico: '▲', accent: '#00d4aa' },
+    { id: 'notion', name: 'Notion AI', company: 'Notion', url: 'https://www.notion.so/product/ai', ico: '■', accent: '#111111' },
+    { id: 'amazonq', name: 'Amazon Q', company: 'Amazon', url: 'https://aws.amazon.com/q/', ico: '◆', accent: '#ff9900' },
+    { id: 'apple', name: 'Apple Intelligence', company: 'Apple', url: 'https://www.apple.com/apple-intelligence/', ico: '●', accent: '#2b2b2b' },
+    { id: 'openrouter', name: 'OpenRouter', company: 'OpenRouter', url: 'https://openrouter.ai', ico: '⬢', accent: '#6552ff' },
+    { id: 'minimax', name: 'MiniMax', company: 'MiniMax', url: 'https://www.minimax.io', ico: '★', accent: '#ff4d6d' },
   ];
 
   function aiTile(a, pop) {
@@ -1875,6 +1900,111 @@
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
     const t = makeTab({ url, title: v.slice(0, 60) });
     tabs.push(t); activateTab(t.id); renderMain(); updateAddress();
+  }
+
+  function buildLogoSVG() {
+    return `<svg class="nt-logo-mark" viewBox="0 0 40 40" aria-hidden="true">
+      <defs><linearGradient id="ndLogoGrad2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs>
+      <rect x="1.5" y="1.5" width="37" height="37" rx="11" fill="url(#ndLogoGrad2)"/>
+      <text x="20" y="27" text-anchor="middle" font-size="21" font-weight="700" fill="#06121f" font-family="system-ui, sans-serif">N</text>
+    </svg>`;
+  }
+
+  function renderLogo() {
+    const host = document.querySelector('.nt-searchlogo');
+    if (!host) return;
+    const text = host.querySelector('.nt-logo-text');
+    const existing = host.querySelector('.nt-logo-mark');
+    if (existing) existing.remove();
+    if (ui.logo) {
+      const img = document.createElement('img');
+      img.className = 'nt-logo-mark';
+      img.src = ui.logo;
+      img.alt = 'AhmadGPT logo';
+      img.onerror = () => host.insertBefore(buildLogoSVG(), text);
+      host.insertBefore(img, text);
+    } else {
+      host.insertBefore(buildLogoSVG(), text);
+    }
+  }
+
+  function fileToImageSrc(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result));
+      r.onerror = () => rej(new Error('Could not read file'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  // Flood-fill from the edges through pixels close to the corner colours and
+  // make them transparent, so a logo with a solid backdrop shows with no background.
+  async function removeBackground(src, tolerance = 30) {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('Bad image')); img.src = src; });
+    const max = 900;
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const id = ctx.getImageData(0, 0, w, h);
+    const d = id.data;
+    const corners = [[0,0],[w-1,0],[0,h-1],[w-1,h-1]].map(([x,y]) => [d[(y*w+x)*4], d[(y*w+x)*4+1], d[(y*w+x)*4+2]]);
+    const tol2 = tolerance * tolerance;
+    const isBg = (x, y) => {
+      const i = (y * w + x) * 4;
+      const r = d[i], g = d[i+1], b = d[i+2];
+      for (const [cr, cg, cb] of corners) {
+        const dr = r-cr, dg = g-cg, db = b-cb;
+        if (dr*dr + dg*dg + db*db < tol2) return true;
+      }
+      return false;
+    };
+    const seen = new Uint8Array(w * h);
+    const stack = [];
+    for (const [x, y] of corners) { const p = y*w+x; if (!seen[p] && isBg(x,y)) { seen[p]=1; stack.push(p); } }
+    while (stack.length) {
+      const p = stack.pop();
+      const x = p % w, y = (p / w) | 0;
+      d[p*4+3] = 0;
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx=x+dx, ny=y+dy;
+        if (nx<0||ny<0||nx>=w||ny>=h) continue;
+        const np = ny*w+nx;
+        if (seen[np]) continue;
+        if (isBg(nx,ny)) { seen[np]=1; stack.push(np); }
+      }
+    }
+    ctx.putImageData(id, 0, 0);
+    return cv.toDataURL('image/png');
+  }
+
+  async function handleLogoUpload(file) {
+    if (!file) return;
+    try {
+      const src = await fileToImageSrc(file);
+      const processed = await removeBackground(src);
+      ui.logo = processed;
+      saveUi();
+      renderLogo();
+      const prev = $('#logoPreview');
+      if (prev) prev.innerHTML = `<img src="${processed}" alt="Logo preview">`;
+      P.toast('Logo uploaded (background removed).', 'ok');
+    } catch (err) {
+      P.toast('Could not use that logo: ' + err.message, 'warn');
+    }
+  }
+
+  function resetLogo() {
+    ui.logo = 'assets/user-logo.png';
+    saveUi();
+    renderLogo();
+    const prev = $('#logoPreview');
+    if (prev) prev.innerHTML = `<img src="${ui.logo}" alt="Logo preview">`;
+    P.toast('Logo reset.', '');
   }
 
   function startClock() {
@@ -2642,7 +2772,7 @@ async function cloudRunCommand(command) {
     $('#aiAppsBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleAiPopover($('#aiAppsBtn')); });
     $('#quickForm').addEventListener('submit', (e) => { e.preventDefault(); handleQuick($('#quickInput').value); });
     $('#quickSettings').addEventListener('click', () => openSettings());
-    if (activeTab().newtab) { renderAiApps(); renderBackgrounds(); }
+    if (activeTab().newtab) { renderAiApps(); renderBackgrounds(); renderLogo(); }
     $('#cloudVmTypes').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cloud-type]');
       if (chip) cloudCreateVm(chip.dataset.cloudType);

@@ -918,3 +918,7 @@ body[data-layout="essentials"] .nt-stage { width: min(720px, 92%); margin: 0 aut
 .ai-app:hover { background: var(--glass-strong); border-color: var(--border-strong); }
 .ai-app .ai-ico { width: 22px; height: 22px; }
 .ai-app small { display: block; color: var(--faint); font-weight: 400; }
+
+/* ---------- uploaded logo ---------- */
+.nt-logo-mark { object-fit: contain; background: transparent; }
+#logoPreview img { width: 54px; height: 54px; object-fit: contain; border-radius: 12px; border: 1px solid var(--border); background: var(--glass); padding: 4px; }
