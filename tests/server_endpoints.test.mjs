@@ -78,6 +78,29 @@ try {
   // diff on overwrite
   const w2 = await post('/api/cloud/file', { path: '__test__.txt', content: 'alpha\nBETA\n' });
   eq(w2.json.diff && w2.json.diff.added === 1 && w2.json.diff.removed === 1, 'overwrite produces a diff', w2.json.diff);
+  // run-in-fresh-computer (/api/cloud/run-vm)
+  const vm1 = await post('/api/cloud/run-vm', { type: 'linux', command: 'echo fresh-ok; exit 0' });
+  eq(vm1.status === 200 && /fresh-ok/.test(vm1.json.output || '') && vm1.json.exitCode === 0, 'run-vm linux output + exit 0', vm1.json);
+
+  const vm2 = await post('/api/cloud/run-vm', { type: 'linux', command: 'exit 7' });
+  eq(vm2.json.exitCode === 7, 'run-vm propagates exit code 7', vm2.json);
+
+  const vm3 = await post('/api/cloud/run-vm', { type: 'mac', command: 'echo mac-ok' });
+  if (vm3.status === 200) eq(/mac-ok/.test(vm3.json.output || '') && vm3.json.exitCode === 0, 'run-vm mac (zsh) runs', vm3.json);
+  else eq(vm3.status === 409, 'run-vm mac gracefully rejected if zsh missing', vm3.json);
+
+  const vm4 = await post('/api/cloud/run-vm', { type: 'linux', command: 'rm -rf /tmp/nd_guard_test2' });
+  eq(vm4.json.dangerous === true, 'run-vm destructive guarded without confirm', vm4.json);
+  fs.writeFileSync('/tmp/nd_guard_test2', 'x');
+  const vm5 = await post('/api/cloud/run-vm', { type: 'linux', command: 'rm -rf /tmp/nd_guard_test2', confirm: true });
+  eq(vm5.status === 200 && !fs.existsSync('/tmp/nd_guard_test2'), 'run-vm destructive runs with confirm', vm5.json);
+
+  const vmW = await post('/api/cloud/run-vm', { type: 'windows', command: 'dir' });
+  eq(vmW.status === 409, 'run-vm windows rejected (no powershell)', vmW.json);
+
+  const vmE = await post('/api/cloud/run-vm', { type: 'linux', command: '   ' });
+  eq(vmE.status === 400, 'run-vm empty command 400', vmE.json);
+
 } catch (e) {
   fail++; console.log('FAIL harness', e.message);
 } finally {

@@ -1,6 +1,11 @@
 # Changelog
 ## Unreleased
 
+- Cloud: new "Run in a fresh computer" box in the Computer tab — run a
+  command in a fresh shell (Linux bash / macOS zsh), get stdout/stderr and
+  the exit code, with the same destructive-command guard, and no leftover
+  processes. VM list now shows uptime.
+
 - Logo upload: Settings > Logo accepts an image, removes its background
   (edge flood-fill) and applies it to the home logo; Reset restores the
   bundled logo. Default logo is the background-stripped uploaded mark.

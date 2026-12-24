@@ -2155,7 +2155,7 @@
               <div class="cloud-vm-item ${vm.id === cloudState.activeVm ? 'active' : ''}" data-vm="${vm.id}">
                 <div>
                   <div>${esc(vm.name)}</div>
-                  <div class="vm-meta">${esc(vm.type || vm.shell)} · ${new Date(vm.createdAt).toLocaleTimeString()}</div>
+                  <div class="vm-meta">${esc(vm.type || vm.shell)} · ${new Date(vm.createdAt).toLocaleTimeString()}${vm.uptime != null ? ` · up ${vm.uptime}s` : ''}</div>
                 </div>
                 <button class="btn btn-sm" data-vm-open="${vm.id}">Open</button>
               </div>`).join('')
@@ -2323,7 +2323,38 @@ async function cloudRunCommand(command) {
   }
 
 
-  async function cloudSendVm(data) {
+  async function runVmCommand(command, type, confirm) {
+    const out = $('#vmRunOut');
+    if (!command) { if (out) out.textContent = 'Enter a command first.'; return; }
+    if (out) out.textContent = `running in a fresh ${type === 'mac' ? 'macOS' : 'Linux'} shell…\n`;
+    try {
+      const res = await fetch('/api/cloud/run-vm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: type || 'linux', command, confirm: !!confirm }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data && data.dangerous) {
+        if (!confirm) {
+          const ok = window.confirm('This command looks destructive:\n\n' + command + '\n\nRun it in a fresh computer anyway?');
+          if (!ok) { if (out) out.textContent = data.message || 'Cancelled.'; return; }
+          return runVmCommand(command, type, true);
+        }
+        if (out) out.textContent = data.message || 'Destructive command cancelled.';
+        return;
+      }
+      if (!res.ok) { if (out) out.textContent = `Error: ${data.error || res.status}`; return; }
+      let text = data.output || '';
+      if (data.timedOut) text += '\n\n[timed out]';
+      if (data.truncated) text += '\n\n[output truncated]';
+      text += data.exitCode === null ? '\n\n[exit code: unknown]' : `\n\n[exit code: ${data.exitCode}]`;
+      if (out) out.textContent = text || '(no output)';
+    } catch (err) {
+      if (out) out.textContent = `Could not run: ${err.message}`;
+    }
+  }
+
+async function cloudSendVm(data) {
     const id = cloudState.activeVm;
     if (!id) { P.toast('Create or open a VM first.', 'warn'); return; }
     try {
@@ -2772,6 +2803,8 @@ async function cloudRunCommand(command) {
     $('#aiAppsBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleAiPopover($('#aiAppsBtn')); });
     $('#quickForm').addEventListener('submit', (e) => { e.preventDefault(); handleQuick($('#quickInput').value); });
     $('#quickSettings').addEventListener('click', () => openSettings());
+    $('#vmRun').addEventListener('click', () => runVmCommand($('#vmRunCmd').value, $('#vmRunType').value));
+    $('#vmRunCmd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runVmCommand(e.target.value, $('#vmRunType').value); } });
     if (activeTab().newtab) { renderAiApps(); renderBackgrounds(); renderLogo(); }
     $('#cloudVmTypes').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cloud-type]');

@@ -799,9 +799,45 @@ function handleCloudRun(req, res) {
     .catch((err) => sendJson(res, 400, { error: err.message }));
 }
 
+function handleCloudRunVm(req, res) {
+  readBody(req)
+    .then((body) => {
+      const type = CLOUD_TYPES[body.type] ? body.type : 'linux';
+      const t = CLOUD_TYPES[type];
+      if (!t) return sendJson(res, 400, { error: 'Unknown computer type' });
+      if (type === 'windows') return sendJson(res, 409, { error: 'Windows Server needs PowerShell on the host, which is not available here. Pick Linux or macOS.' });
+      if (!shellExists(t.shell)) return sendJson(res, 409, { error: `No ${t.shell} on the host, so a ${t.label} computer cannot start here.` });
+      const command = typeof body.command === 'string' ? body.command : '';
+      if (!command.trim()) return sendJson(res, 400, { error: 'command must be a non-empty string' });
+      const timeoutMs = Math.max(1000, Math.min(120000, Number(body.timeoutMs) || 30000));
+      const confirmed = body.confirm === true;
+
+      // Same destructive-command guard as /api/cloud/run.
+      if (looksDestructive(command) && !confirmed) {
+        return sendJson(res, 200, {
+          dangerous: true,
+          command,
+          message: 'This command looks destructive. Re-send with { "confirm": true } to run it in a fresh computer.',
+        });
+      }
+
+      // Fresh shell process of the requested type (auto-cleaned on exit).
+      return runCloudCommand(command, { shell: t.shell, timeoutMs }).then((r) => sendJson(res, 200, {
+        output: r.output,
+        exitCode: r.exitCode,
+        timedOut: r.timedOut,
+        truncated: r.truncated,
+        type,
+        shell: t.shell,
+      }));
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+
 function handleCloudVmsList(req, res) {
   const list = [...cloudVms.values()].map((s) => ({
     id: s.id, name: s.name, type: s.type, shell: s.shell, createdAt: s.createdAt,
+    uptime: Math.max(0, Math.round((Date.now() - s.createdAt) / 1000)),
   }));
   return sendJson(res, 200, { vms: list });
 }
@@ -980,6 +1016,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/title') return handleTitle(req, res);
   if (req.method === 'POST' && url.pathname === '/api/terminal/sessions') return handleTerminalCreate(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/run') return handleCloudRun(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/cloud/run-vm') return handleCloudRunVm(req, res);
   if (req.method === 'GET' && url.pathname === '/api/cloud/vms') return handleCloudVmsList(req, res);
   if (req.method === 'GET' && url.pathname === '/api/cloud/files') return handleCloudFiles(req, res, url);
   if (req.method === 'GET' && url.pathname === '/api/cloud/file') return handleCloudFiles(req, res, url);

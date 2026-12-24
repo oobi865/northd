@@ -276,6 +276,20 @@
               <pre class="cloud-out" id="cloudOut">Output appears here.</pre>
             </div>
 
+            <div class="cloud-section">
+              <div class="label">Run in a fresh computer</div>
+              <div class="cloud-runrow">
+                <select id="vmRunType" class="select small-select">
+                  <option value="linux">Linux</option>
+                  <option value="mac">macOS</option>
+                </select>
+                <input id="vmRunCmd" class="textarea" rows="1" placeholder="e.g. uname -a && pwd" autocomplete="off" spellcheck="false">
+                <button class="btn btn-sm" id="vmRun">Run</button>
+              </div>
+              <pre class="cloud-out" id="vmRunOut">Runs in a fresh shell, then cleans it up.</pre>
+              <div class="tiny faint">A fresh shell on the server host (no container/hypervisor isolation here). Windows needs PowerShell and is unavailable.</div>
+            </div>
+
             <div class="cloud-section" id="cloudInteractiveSection">
               <div class="label">Interactive VM</div>
               <div class="cloud-runrow">
