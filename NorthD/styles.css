@@ -848,3 +848,16 @@ body[data-layout="essentials"] .nt-stage { width: min(720px, 92%); margin: 0 aut
   .nd-split-pane { display: none !important; }
   .nd-tab { min-width: 120px; max-width: 180px; }
 }
+/* ---------- Veyra plan + workspace files ---------- */
+.plan { border: 1px solid var(--border, #2a2a2a); border-radius: 12px; padding: 12px 14px; margin: 10px 0 14px; background: var(--card, #161616); }
+.plan-head { font-weight: 600; margin-bottom: 8px; }
+.plan-list { display: flex; flex-direction: column; gap: 6px; }
+.todo { display: flex; align-items: flex-start; gap: 8px; }
+.todo input { margin-top: 3px; }
+.todo:has(input:checked) span { opacity: .55; text-decoration: line-through; }
+.cloud-diff { max-height: 280px; overflow: auto; font-size: 12px; line-height: 1.4; }
+.d-add { color: #7ee787; }
+.d-del { color: #ff7b72; }
+.d-eq { color: var(--muted, #9a9a9a); }
+.linkish { background: none; border: none; color: var(--accent, #7cb8ff); cursor: pointer; padding: 0; font: inherit; text-align: left; }
+.linkish:hover { text-decoration: underline; }

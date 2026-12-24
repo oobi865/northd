@@ -643,24 +643,44 @@
     ).join('\n') || 'No types reported.';
   }
 
+  async function postCloudRun(command, confirm) {
+    const res = await fetch('/api/cloud/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command, confirm: !!confirm }),
+    });
+    return { res, data: await res.json().catch(() => ({})) };
+  }
+
+  async function runCloudExecuted(command) {
+    let { res, data } = await postCloudRun(command, false);
+    if (data && data.dangerous) {
+      const ok = window.confirm('This command looks destructive:\n\n' + command + '\n\nRun it anyway?');
+      if (!ok) return { blocked: true, data: { dangerous: true, message: 'Cancelled \u2014 destructive command not run.' } };
+      ({ res, data } = await postCloudRun(command, true));
+    }
+    return { res, data };
+  }
+
+  function renderCloudText(data) {
+    let text = data.output || '(no output)';
+    if (data.timedOut) text += '\n[timed out]';
+    if (data.truncated) text += '\n[output truncated]';
+    if (data.error) text += `\n[error: ${data.error}]`;
+    return text;
+  }
+
   async function runCloudAndGet(command) {
     try {
-      const res = await fetch('/api/cloud/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ command }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const { res, data } = await runCloudExecuted(command);
       if (!res.ok) return `Error: ${data.error || res.status}`;
-      let text = data.output || '(no output)';
-      if (data.timedOut) text += '\n[timed out]';
-      if (data.truncated) text += '\n[output truncated]';
-      if (data.error) text += `\n[error: ${data.error}]`;
-      return text;
+      if (data && data.dangerous) return data.message || 'Destructive command cancelled.';
+      return renderCloudText(data);
     } catch (err) {
       return `Could not run command: ${err.message}`;
     }
   }
+
 
   async function createVmByType(type) {
     try {
@@ -940,13 +960,11 @@
       if (cloudCmd) {
         addActivity('Computer', `Running a command in the cloud computer: ${cloudCmd.split('\n')[0].slice(0, 80)}`);
         try {
-          const res = await fetch('/api/cloud/run', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ command: cloudCmd }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok) {
+          const { res, data, blocked } = await runCloudExecuted(cloudCmd);
+          if (blocked) {
+            cloudOutput = data.message || 'Cancelled.';
+            addActivity('Computer', cloudOutput, 'error');
+          } else if (res.ok && !(data && data.dangerous)) {
             cloudOutput = data.output || '';
             addActivity('Computer', 'Command finished.', 'done');
           } else {
@@ -982,7 +1000,12 @@
         ],
       });
       addActivity('Analyze', 'Answer ready.', 'done');
-      $('#veyraOutput').innerHTML = `<div class="answer">${P.md(answer)}</div>`;
+      let html = `<div class="answer">${P.md(answer)}</div>`;
+      if ($('#veyraPlan').checked) {
+        const steps = parsePlan(answer);
+        if (steps.length) html = renderPlanChecklist(steps) + html;
+      }
+      $('#veyraOutput').innerHTML = html;
     } catch (err) {
       const stopped = err?.name === 'AbortError';
       addActivity(stopped ? 'Stopped' : 'Error', stopped ? 'Stopped by the user.' : errorText(err), stopped ? 'stopped' : 'error');
@@ -1971,27 +1994,96 @@
     await cloudRefreshVms();
   }
 
-  async function cloudRunCommand(command) {
+    // ---------- workspace files (Claude-Code-like explore/edit) ----------
+  // === TESTABLE: parsePlan/renderDiff ===
+  function renderDiff(diff) {
+    if (!diff) return '(no diff)';
+    if (diff.lines && diff.lines.length && diff.lines[0].type === 'eq-summary') return diff.lines[0].line;
+    const cls = { add: 'd-add', del: 'd-del', equal: 'd-eq' };
+    return (diff.lines || []).map((l) => `<span class="${cls[l.type] || 'd-eq'}">${l.type === 'add' ? '+' : l.type === 'del' ? '-' : ' '} ${esc(l.line)}</span>`).join('\n');
+  }
+
+  function parsePlan(text) {
+    const steps = [];
+    for (const raw of String(text || '').split('\n')) {
+      const m = raw.match(/^\s*\d+[.)]\s+(.+?)\s*$/);
+      if (m) steps.push(m[1]);
+      else if (steps.length) break;
+    }
+    return steps.slice(0, 20);
+  }
+  // === END TESTABLE ===
+
+  function renderPlanChecklist(steps) {
+    if (!steps.length) return '';
+    const items = steps.map((s, i) => `<label class="todo"><input type="checkbox" data-i="${i}"><span>${esc(s)}</span></label>`).join('');
+    return `<div class="plan"><div class="plan-head">Plan <span class="tiny faint">${steps.length} step${steps.length === 1 ? '' : 's'} \u2014 tick as you go</span></div><div class="plan-list">${items}</div></div>`;
+  }
+
+  async function cloudRefreshFiles(rel = '.') {
+    const list = $('#cloudFileList');
+    if (!list) return;
+    try {
+      const res = await fetch('/api/cloud/files?path=' + encodeURIComponent(rel));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { list.textContent = 'Could not list workspace: ' + (data.error || res.status); return; }
+      const entries = data.entries || [];
+      if (!entries.length) { list.innerHTML = '<span class="tiny faint">Workspace is empty.</span>'; return; }
+      list.innerHTML = entries.map((e) => `<button class="linkish" data-file="${esc(e.name)}" data-dir="${e.type === 'dir' ? '1' : ''}">${esc(e.name)}${e.type === 'dir' ? '/' : ''}</button>`).join(' ');
+      list.querySelectorAll('[data-file]').forEach((b) => b.addEventListener('click', () => {
+        if (b.dataset.dir) { $('#cloudFilePath').value = b.dataset.file + '/'; cloudRefreshFiles(b.dataset.file + '/'); }
+        else cloudLoadFile(b.dataset.file);
+      }));
+    } catch (err) { list.textContent = 'Could not list workspace: ' + err.message; }
+  }
+
+  async function cloudLoadFile(path) {
+    const diff = $('#cloudFileDiff'), content = $('#cloudFileContent');
+    if (!path) return;
+    try {
+      const res = await fetch('/api/cloud/file?path=' + encodeURIComponent(path));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { if (diff) diff.textContent = 'Error: ' + (data.error || res.status); return; }
+      if (content) content.value = data.content || '';
+      if (diff) diff.textContent = `${data.path} \u00b7 ${data.size} bytes (read)`;
+      addActivity('Files', `Loaded ${data.path}`, 'done');
+    } catch (err) { if (diff) diff.textContent = 'Error: ' + err.message; }
+  }
+
+  async function cloudSaveFile() {
+    const path = $('#cloudFilePath').value.trim();
+    const content = $('#cloudFileContent').value;
+    const diff = $('#cloudFileDiff');
+    if (!path) { if (diff) diff.textContent = 'Enter a file path first.'; return; }
+    try {
+      const res = await fetch('/api/cloud/file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, content, mode: 'write' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { if (diff) diff.textContent = 'Error: ' + (data.error || res.status); return; }
+      if (diff) diff.textContent = renderDiff(data.diff);
+      addActivity('Files', `Saved ${data.path} (+${data.diff.added} / -${data.diff.removed})`, 'done');
+      cloudRefreshFiles();
+    } catch (err) { if (diff) diff.textContent = 'Error: ' + err.message; }
+  }
+
+async function cloudRunCommand(command) {
     const out = $('#cloudOut');
     if (!command) { if (out) out.textContent = 'Enter a command first.'; return; }
     if (out) out.textContent = `running: ${command}\n`;
     try {
-      const res = await fetch('/api/cloud/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ command }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const { res, data, blocked } = await runCloudExecuted(command);
+      if (blocked) { if (out) out.textContent = data.message || 'Cancelled.'; return; }
       if (!res.ok) { if (out) out.textContent = `Error: ${data.error || res.status}`; return; }
-      let text = data.output || '';
-      if (data.timedOut) text += '\n\n[timed out]';
-      if (data.truncated) text += '\n\n[output truncated]';
-      if (data.error) text += `\n[error: ${data.error}]`;
-      if (out) out.textContent = text || '(no output)';
+      if (data && data.dangerous) { if (out) out.textContent = data.message || 'Destructive command cancelled.'; return; }
+      if (out) out.textContent = renderCloudText(data);
     } catch (err) {
       if (out) out.textContent = `Could not run command: ${err.message}`;
     }
   }
+
 
   async function cloudSendVm(data) {
     const id = cloudState.activeVm;
@@ -2275,7 +2367,7 @@
       if (termState.size === 0) termCreate('bash');
       ensureBuddy();
     }
-    if (tab === 'computer') {
+    if (tab === 'computer') { cloudRefreshFiles();
       cloudRefreshTypes();
       cloudRefreshVms();
     }
@@ -2419,6 +2511,16 @@
       }
     });
     $('#cloudRun').addEventListener('click', () => cloudRunCommand($('#cloudCmd').value));
+    $('#cloudFileLoad').addEventListener('click', () => cloudLoadFile($('#cloudFilePath').value.trim()));
+    $('#cloudFileSave').addEventListener('click', cloudSaveFile);
+    $('#cloudFilePath').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); cloudLoadFile(e.target.value.trim()); } });
+    $('#cloudFileList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-file]');
+      if (!b) return;
+      if (b.dataset.dir) { $('#cloudFilePath').value = b.dataset.file + '/'; cloudRefreshFiles(b.dataset.file + '/'); }
+      else cloudLoadFile(b.dataset.file);
+    });
+    cloudRefreshFiles();
     $('#cloudCmd').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();

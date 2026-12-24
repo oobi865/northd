@@ -167,6 +167,7 @@
               <label class="switch perm"><input type="checkbox" id="veyraAI" checked><span class="track"></span><span>Use AI model</span></label>
               <label class="switch perm"><input type="checkbox" id="veyraForms" disabled><span class="track"></span><span>Fill forms <em>native shell</em></label>
                             <label class="switch perm"><input type="checkbox" id="veyraComputer" checked><span class="track"></span><span>Cloud computer <em>shell in browser</em></label>
+              <label class="switch perm"><input type="checkbox" id="veyraPlan"><span class="track"></span><span>Plan first <em>checklist</em></span></label>
                           </div>
 
                           <div class="row gap-sm">
@@ -264,7 +265,19 @@
               <pre class="cloud-out" id="cloudVmOut">Attach to a VM to type here.</pre>
             </div>
 
-            <div class="tiny faint cloud-note">VMs live on the server host, not in your browser. The Windows Server type needs PowerShell on that host; if it is missing it is marked unavailable instead of pretending to work.</div>
+            <div class="cloud-section">
+              <div class="label">Workspace files</div>
+              <div class="cloud-runrow">
+                <input id="cloudFilePath" class="textarea" rows="1" placeholder="path (e.g. notes.txt)" autocomplete="off" spellcheck="false">
+                <button class="btn btn-sm" id="cloudFileLoad">Load</button>
+                <button class="btn btn-sm" id="cloudFileSave">Save</button>
+              </div>
+              <textarea id="cloudFileContent" class="textarea" rows="6" placeholder="Content — Load to read, Save to write (you'll see a diff)." spellcheck="false"></textarea>
+              <pre class="cloud-out cloud-diff" id="cloudFileDiff">Load a file to see its contents, or Save a new one to get a diff.</pre>
+              <div class="tiny faint" id="cloudFileList" style="margin-top:8px">Workspace: loading…</div>
+            </div>
+
+            <div class="tiny faint cloud-note">VMs and files live on the server host, not in your browser. Paths stay inside the workspace. The Windows Server type needs PowerShell on that host; if it is missing it is marked unavailable instead of pretending to work. Destructive commands ask for confirmation first.</div>
           </section>
         </div>
       </aside>

@@ -1,0 +1,90 @@
+// End-to-end tests for the cloud workspace + destructive-command guard.
+// Spawns a temporary server on an isolated port/workspace, runs HTTP assertions,
+// then cleans up. Run: node tests/server_endpoints.test.mjs
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+
+const __dirname = new URL('.', import.meta.url).pathname;
+const server = path.join(__dirname, '..', 'server', 'server.js');
+const WORKSPACE = fs.mkdtempSync(path.join(os.tmpdir(), 'northd-ws-'));
+const PORT = 8799;
+const BASE = `http://127.0.0.1:${PORT}`;
+
+const proc = spawn(process.execPath, [server], {
+  env: { ...process.env, PORT: String(PORT), NORTHD_WORKSPACE: WORKSPACE },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let serverErr = '';
+proc.stderr.on('data', (d) => { serverErr += d; });
+
+function waitForServer(timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    (function attempt() {
+      const req = http.get(`${BASE}/api/cloud/types`, (res) => { res.resume(); resolve(); });
+      req.on('error', () => {
+        if (Date.now() - t0 > timeoutMs) reject(new Error('server did not start: ' + serverErr));
+        else setTimeout(attempt, 100);
+      });
+    })();
+  });
+}
+
+function post(p, payload) {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify(payload);
+    const req = http.request(`${BASE}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, length: Buffer.byteLength(body) }, (res) => {
+      let data = ''; res.on('data', (c) => data += c); res.on('end', () => resolve({ status: res.statusCode, json: safeJson(data) }));
+    });
+    req.on('error', reject); req.write(body); req.end();
+  });
+}
+function get(p) {
+  return new Promise((resolve, reject) => {
+    http.get(`${BASE}${p}`, (res) => { let d = ''; res.on('data', (c) => d += c); res.on('end', () => resolve({ status: res.statusCode, json: safeJson(d) })); }).on('error', reject);
+  });
+}
+function safeJson(s) { try { return JSON.parse(s); } catch { return {}; } }
+
+let pass = 0, fail = 0;
+const eq = (cond, name, extra) => { if (cond) pass++; else { fail++; console.log('FAIL', name, extra ?? ''); } };
+
+try {
+  await waitForServer();
+
+  const r1 = await post('/api/cloud/run', { command: 'rm -rf /tmp/northd_guard_test' });
+  eq(r1.json.dangerous === true, 'destructive refused without confirm', r1.json);
+  eq(!fs.existsSync('/tmp/northd_guard_test'), 'destructive did not execute');
+
+  fs.writeFileSync('/tmp/northd_guard_test', 'x');
+  const r2 = await post('/api/cloud/run', { command: 'rm -rf /tmp/northd_guard_test', confirm: true });
+  eq(r2.status === 200 && !fs.existsSync('/tmp/northd_guard_test'), 'destructive runs with confirm', r2.json);
+
+  const r3 = await post('/api/cloud/run', { command: 'echo ok' });
+  eq(r3.status === 200 && r3.json.exitCode === 0, 'non-destructive runs one-shot', r3.json);
+
+  const w = await post('/api/cloud/file', { path: '__test__.txt', content: 'alpha\nbeta\n' });
+  eq(w.status === 200 && w.json.ok, 'workspace write ok', w.json);
+  const rd = await get('/api/cloud/file?path=__test__.txt');
+  eq(rd.json.content === 'alpha\nbeta\n', 'workspace read ok', rd.json);
+  const ls = await get('/api/cloud/files?path=.');
+  eq((ls.json.entries || []).some((e) => e.name === '__test__.txt'), 'workspace list ok', ls.json);
+  const tr = await post('/api/cloud/file', { path: '../../etc/passwd', content: 'pwn' });
+  eq(tr.status === 400 && /escapes/i.test(tr.json.error || ''), 'path traversal blocked', tr);
+
+  // diff on overwrite
+  const w2 = await post('/api/cloud/file', { path: '__test__.txt', content: 'alpha\nBETA\n' });
+  eq(w2.json.diff && w2.json.diff.added === 1 && w2.json.diff.removed === 1, 'overwrite produces a diff', w2.json.diff);
+} catch (e) {
+  fail++; console.log('FAIL harness', e.message);
+} finally {
+  try { proc.kill('SIGTERM'); } catch {}
+  fs.rmSync(WORKSPACE, { recursive: true, force: true });
+  try { fs.rmSync('/tmp/northd_guard_test', { force: true }); } catch {}
+}
+
+console.log(`server endpoints: ${pass}/${pass + fail} passed`);
+if (fail) process.exit(1);

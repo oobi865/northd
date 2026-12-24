@@ -16,6 +16,7 @@
  */
 const http = require('node:http');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn, execSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
@@ -670,6 +671,112 @@ function runCloudCommand(command, { shell = 'bash', timeoutMs = 15000 } = {}) {
   });
 }
 
+// ---------- workspace files + destructive-command guard (Claude-Code-style) ----------
+
+const WORKSPACE = process.env.NORTHD_WORKSPACE || path.join(os.homedir(), '.northd-workspace');
+try { fs.mkdirSync(WORKSPACE, { recursive: true }); } catch { /* ignore */ }
+
+// Resolve a client-supplied relative path inside WORKSPACE, or null if it escapes.
+function workspacePath(p) {
+  const rel = String(p || '').replace(/^\/+/, '');
+  const full = path.resolve(WORKSPACE, rel);
+  if (full === WORKSPACE || full.startsWith(WORKSPACE + path.sep)) return full;
+  return null;
+}
+
+// Commands that can destroy data or take over the machine. These require an
+// explicit confirmation from the client before /api/cloud/run will execute them.
+const DESTRUCTIVE_PATTERNS = [
+  /\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)+/ ,        // rm -rf / rm -r
+  /\brmdir\b/, /\bunlink\b/,
+  /\bsudo\b/, /\bdoas\b/,
+  /\bmkfs\b/, /\bdd\s+.*\bof=/, /\bshred\b/, /\btruncate\b/,
+  /\bformat\b/, /\bdiskpart\b/,
+  /:\(\)\s*\{/, /fork\s*bomb/i,
+  /\bshutdown\b/, /\breboot\b/, /\bhalt\b/, /\bpoweroff\b/,
+  /\bkill\s+-9\s+1\b/, /\bkillall9?\b/,
+  /curl[^|]*\|\s*(ba)?sh/, /wget[^|]*\|\s*(ba)?sh/, /curl\s+[^\n]*\|\s*zsh/,
+  />\s*\/dev\/(sd|disk|nvme)/, />\s*\/etc\//,
+  /\bchmod\s+777\b/, /\bchown\s+root\b/,
+  /\bgit\s+reset\s+--hard\b/, /\bgit\s+push\s+(--force|-f)\b/,
+];
+
+function looksDestructive(command) {
+  return DESTRUCTIVE_PATTERNS.some((re) => re.test(command));
+}
+
+// Minimal LCS diff over lines. Capped so huge files can't blow the response.
+function diffLines(before, after, maxLines = 400) {
+  const a = String(before || '').split('\n');
+  const b = String(after || '').split('\n');
+  const n = a.length, m = b.length;
+  if (n * m > 400000) { // very large: fall back to a summary
+    return [{ type: 'eq-summary', line: `(${n} -> ${m} lines; diff skipped for size)` }];
+  }
+  const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { out.push({ type: 'equal', line: a[i] }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ type: 'del', line: a[i] }); i++; }
+    else { out.push({ type: 'add', line: b[j] }); j++; }
+  }
+  while (i < n) { out.push({ type: 'del', line: a[i] }); i++; }
+  while (j < m) { out.push({ type: 'add', line: b[j] }); j++; }
+  const added = out.filter((x) => x.type === 'add').length;
+  const removed = out.filter((x) => x.type === 'del').length;
+  return { lines: out.slice(0, maxLines), added, removed, truncated: out.length > maxLines };
+}
+
+function handleCloudFiles(req, res, url) {
+  const p = new URLSearchParams(url.search);
+  const target = workspacePath(p.get('path') || '.');
+  if (!target) return sendJson(res, 400, { error: 'Invalid path' });
+  try {
+    const st = fs.statSync(target);
+    if (st.isDirectory()) {
+      const entries = fs.readdirSync(target, { withFileTypes: true }).slice(0, 500).map((e) => ({
+        name: e.name, type: e.isDirectory() ? 'dir' : 'file',
+      }));
+      return sendJson(res, 200, { path: '.', entries });
+    }
+    if (!st.isFile()) return sendJson(res, 400, { error: 'Not a file or directory' });
+    if (st.size > 2 * 1024 * 1024) return sendJson(res, 413, { error: 'File too large to preview (>2 MB)' });
+    const content = fs.readFileSync(target, 'utf8');
+    return sendJson(res, 200, { path: path.relative(WORKSPACE, target) || '.', content, size: st.size });
+  } catch (err) {
+    return sendJson(res, 404, { error: err.message });
+  }
+}
+
+function handleCloudFileWrite(req, res) {
+  readBody(req)
+    .then((body) => {
+      const full = workspacePath(body.path);
+      if (!full) return sendJson(res, 400, { error: 'Invalid path (escapes workspace)' });
+      const content = typeof body.content === 'string' ? body.content : '';
+      if (Buffer.byteLength(content) > 2 * 1024 * 1024) return sendJson(res, 413, { error: 'Content too large (>2 MB)' });
+      let before = '';
+      try { before = fs.readFileSync(full, 'utf8'); } catch { before = ''; }
+      const mode = body.mode === 'append' ? 'append' : 'write';
+      if (mode === 'append' && fs.existsSync(full) && !before.endsWith('\n') && before !== '') {
+        // ensure newline separation on append
+      }
+      fs.writeFileSync(full, mode === 'append' ? before + content : content, 'utf8');
+      const after = fs.readFileSync(full, 'utf8');
+      return sendJson(res, 200, {
+        ok: true, path: path.relative(WORKSPACE, full) || '.', size: after.length,
+        mode, diff: diffLines(before, after),
+      });
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+
 function handleCloudRun(req, res) {
   readBody(req)
     .then((body) => {
@@ -677,6 +784,16 @@ function handleCloudRun(req, res) {
       if (!command) return sendJson(res, 400, { error: 'command must be a non-empty string' });
       const timeoutMs = Math.max(1000, Math.min(120000, Number(body.timeoutMs) || 15000));
       const shell = ['bash', 'zsh', 'sh'].includes(body.shell) ? body.shell : 'bash';
+      const confirmed = body.confirm === true;
+
+      // Destructive commands require explicit confirmation (two-step).
+      if (looksDestructive(command) && !confirmed) {
+        return sendJson(res, 200, {
+          dangerous: true,
+          command,
+          message: 'This command looks destructive. Re-send with { "confirm": true } to run it.',
+        });
+      }
       return runCloudCommand(command, { shell, timeoutMs }).then((r) => sendJson(res, 200, r));
     })
     .catch((err) => sendJson(res, 400, { error: err.message }));
@@ -864,6 +981,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/terminal/sessions') return handleTerminalCreate(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/run') return handleCloudRun(req, res);
   if (req.method === 'GET' && url.pathname === '/api/cloud/vms') return handleCloudVmsList(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/cloud/files') return handleCloudFiles(req, res, url);
+  if (req.method === 'GET' && url.pathname === '/api/cloud/file') return handleCloudFiles(req, res, url);
+  if (req.method === 'POST' && url.pathname === '/api/cloud/file') return handleCloudFileWrite(req, res);
   if (req.method === 'GET' && url.pathname === '/api/cloud/types') return handleCloudTypes(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/vms') return handleCloudVmCreate(req, res);
   if (req.method === 'POST' && /^\/api\/cloud\/vms\/([^/]+)\/input$/.test(url.pathname)) return handleCloudVmInput(req, res, url);
