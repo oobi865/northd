@@ -6,3 +6,5 @@
 
 # Scratch
 *.hermes/cache/pruned/*
+.env.*
+!.env.example

@@ -28,6 +28,21 @@ const MAX_BODY = 1024 * 1024;
 const FETCH_BYTES = 400 * 1024;
 const FETCH_TIMEOUT = 12000;
 
+  // Load local .env (gitignored) so provider keys stay out of the repo/command line.
+  try {
+    const envPath = path.join(ROOT, '.env');
+    if (fs.existsSync(envPath)) {
+      for (const raw of fs.readFileSync(envPath, 'utf8').split('\n')) {
+        const line = raw.replace(/\r$/, '');
+        const m = line.match(/^\s*([A-Za-z0-9_]+)\s*=\s*(.*)$/);
+        if (!m) continue;
+        let val = m[2].trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) val = val.slice(1, -1);
+        if (process.env[m[1]] === undefined) process.env[m[1]] = val;
+      }
+    }
+  } catch (e) {}
+
 const PROVIDERS = {
   openai: {
     key: process.env.OPENAI_API_KEY || '',
