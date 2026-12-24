@@ -55,5 +55,9 @@ ok(app.includes('function toggleAutoCycle') && app.includes('function startAutoC
 ok(app.includes('autocycle: false'), 'DEFAULT_UI has autocycle default');
 ok(app.includes("name: 'Solar Dusk'") && app.includes("name: 'Mint Aero'") && app.includes("name: 'Indigo Night'"), 'three new themes defined');
 
+ok(app.includes("name: 'Teal'") && app.includes("name: 'Navy'") && app.includes("name: 'Maroon'") && app.includes("name: 'Slate'"), 'four more wallpapers defined');
+ok(app.includes("'teal', 'navy', 'maroon', 'slate'"), 'HERO_ORDER includes the newer wallpapers');
+ok(html.includes('id="ntSaveBg"') && app.includes('function saveWallpaper'), 'save-wallpaper button + handler present');
+
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

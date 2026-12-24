@@ -1548,7 +1548,7 @@
     }
   });
 
-  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night', 'meadow', 'storm', 'copper', 'glacier', 'sky', 'violet', 'lime', 'crimson', 'amber', 'rose'];
+  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night', 'meadow', 'storm', 'copper', 'glacier', 'sky', 'violet', 'lime', 'crimson', 'amber', 'rose', 'teal', 'navy', 'maroon', 'slate'];
 
   function cycleHero() {
     const i = HERO_ORDER.indexOf(ui.hero || 'mona');
@@ -1651,6 +1651,10 @@
   crimson: { name: 'Crimson', hues: ['#1a0a0e', '#d23b52', '#12060a'], bias: 0.6 },
   amber: { name: 'Amber', hues: ['#1a1206', '#e0a13a', '#120c06'], bias: 0.5 },
   rose: { name: 'Rose', hues: ['#1a0a14', '#e06a9a', '#140710'], bias: 0.6 },
+  teal: { name: 'Teal', hues: ['#08202a', '#2fb3c4', '#06121a'], bias: 0.55 },
+  navy: { name: 'Navy', hues: ['#08102a', '#3a5fc9', '#060a18'], bias: 0.6 },
+  maroon: { name: 'Maroon', hues: ['#1a0a10', '#8a2b3a', '#12060a'], bias: 0.5 },
+  slate: { name: 'Slate', hues: ['#0e1418', '#5a7a8a', '#0a1014'], bias: 0.55 },
   };
 
   let heroCanvas = null;
@@ -2731,6 +2735,18 @@ async function cloudSendVm(data) {
     P.toast('Surprise: ' + (WALLPAPERS[h] && WALLPAPERS[h].name) + ' + ' + THEMES[t].name, 'ok');
   }
 
+  function saveWallpaper() {
+    const cv = document.getElementById('ntHeroCanvas');
+    if (!cv) return P.toast('No backdrop to save yet.', 'warn');
+    try {
+      const al = document.createElement('a');
+      al.download = 'northd-wallpaper-' + (ui.hero || 'backdrop') + '.png';
+      al.href = cv.toDataURL('image/png');
+      document.body.appendChild(al); al.click(); al.remove();
+      P.toast('Wallpaper saved.', 'ok');
+    } catch (err) { P.toast('Could not save: ' + err.message, 'error'); }
+  }
+
   function bind() {
     $('#newTabBtn').addEventListener('click', makeNewTab);
     $('#sidebarBtn').addEventListener('click', () => {
@@ -2898,6 +2914,7 @@ async function cloudSendVm(data) {
     const rb = $('#ntRandomBg'); if (rb) rb.addEventListener('click', pickRandomBg);
     const ac = $('#ntAutoCycle'); if (ac) ac.addEventListener('click', () => toggleAutoCycle(!ui.autocycle));
     const sm = $('#ntSurprise'); if (sm) sm.addEventListener('click', surpriseMe);
+    const sb = $('#ntSaveBg'); if (sb) sb.addEventListener('click', saveWallpaper);
     updateAutoCycleButton();
     if (ui.autocycle) startAutoCycle();
     $('#cloudVmTypes').addEventListener('click', (e) => {

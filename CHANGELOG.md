@@ -1,6 +1,9 @@
 # Changelog
 ## Unreleased
 
+- Wallpapers: add Teal, Navy, Maroon, Slate (24 total).
+- Home: add "Save wallpaper (PNG)" button (exports the hero canvas and downloads it).
+
 - Wallpapers: add Sky, Violet, Lime, Crimson, Amber, Rose (20 total).
 - Themes: add Solar Dusk, Mint Aero, Indigo Night (16 total).
 - Home: add "Auto-cycle backdrop" (persists; cycles every 6s) and "Surprise me"
