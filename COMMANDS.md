@@ -38,6 +38,7 @@ Slash `/` — actions:
 - `/tier` — show tier and request limit
 - `/terminal` — open the Terminal tab
 - `/settings` — open settings
+- `/bunny` — hatch or view this week's bunny
 - `/help` — list commands
 
 Question `?` — quick page Q&A (no need to say "this page"):
@@ -54,6 +55,7 @@ Bang `!` — execute on the cloud computer:
 - `!windows` — start a Windows Server VM (refused if PowerShell is missing)
 - `!kill <id|name>` — kill a VM
 - `!status` — VM count plus machine types
+- `!bunny` — hatch or view this week's bunny
 - `!help` — list commands
 
 ## Cloud-computer HTTP commands

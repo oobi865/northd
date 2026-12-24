@@ -25,4 +25,4 @@ jobs:
           grep -q "handleChatCommand" NorthD/app.js
           grep -q "BANG_HELP" NorthD/app.js
       - name: Smoke-test the ClickGPT command dispatcher
-        run: node tests/commands.test.mjs
+        run: node tests/commands.test.mjs && node tests/bunny.test.mjs

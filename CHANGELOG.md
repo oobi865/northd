@@ -6,6 +6,9 @@ Keep a Changelog and this project uses semantic versioning.
 ## [Unreleased]
 
 ### Added
+- Weekly easter egg: a deterministic "hatch the bunny" card on the new tab,
+  one per ISO week (stable name/line/hue per week, rolls over Monday), with
+  `/bunny` and `!bunny` and a command-palette entry.
 - ClickGPT `/`, `?`, `!` command system: `/ ? !` run locally without a model
   request. Slash actions (open Cloud computer, summarize, clear, model, tier,
   terminal, settings, help); question form (`? <question>`, `?summary`) answers

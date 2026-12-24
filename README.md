@@ -112,7 +112,13 @@ ClickGPT also understands inline commands: `/` for actions (`/help`, `/cloud`,
 `/summary`, `/clear`, `/model`, `/tier`, `/terminal`, `/settings`), `?` for
 quick page Q&A (`? why is the sky blue`, `?summary`), and `!` for cloud
 execution (`!run df -h`, `!vms`, `!vm mac`, `!kill <id>`). These run locally
-and do not spend a model request. Type `/help` in ClickGPT to list them.
+and do not spend a model request. Type `/help` in ClickGPT to list them. There is also a weekly easter egg: a
+deterministic "hatch the bunny" card on the new tab, one per ISO week
+(`/bunny` or `!bunny` to check/hatch, and a command-palette entry). The bunny's
+name, line and color are fixed per week so it is stable and rolls over Monday.
+
+Copy in NorthD and AhmadGPT is written to avoid generic AI phrasing
+(no "elevate/seamless/unlock/next-level/delve" boilerplate).
 
 Cloud-computer HTTP endpoints, `curl` examples, and the Windows availability
 rule are documented in [`docs/CLOUD-COMPUTER.md`](docs/CLOUD-COMPUTER.md) and
