@@ -598,6 +598,7 @@ const cloudVms = new Map(); // id -> { id, name, type, shell, createdAt, child, 
 const CLOUD_TYPES = {
   linux: { label: 'Linux server', shell: 'bash' },
   mac: { label: 'macOS', shell: 'zsh' },
+  posix: { label: 'POSIX (sh)', shell: 'sh' },
   windows: { label: 'Windows Server', shell: 'powershell' },
 };
 

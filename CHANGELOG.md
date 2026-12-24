@@ -1,6 +1,12 @@
 # Changelog
 ## Unreleased
 
+- Computers: add POSIX (sh) as a computer/shell option (Linux=bash, macOS=zsh,
+  POSIX=sh); Windows still needs PowerShell (not installed). Note: these are
+  host shells, not full-distro VMs.
+- Wallpapers: add four painted backdrops — Forest, Sunset, Dune, Night — to the
+  home backdrop row and Settings.
+
 - Cloud: new "Run in a fresh computer" box in the Computer tab — run a
   command in a fresh shell (Linux bash / macOS zsh), get stdout/stderr and
   the exit code, with the same destructive-command guard, and no leftover

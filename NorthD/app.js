@@ -1525,7 +1525,7 @@
     }
   });
 
-  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora'];
+  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night'];
 
   function cycleHero() {
     const i = HERO_ORDER.indexOf(ui.hero || 'mona');
@@ -1614,6 +1614,10 @@
     abyss: { name: 'Abyss', hues: ['#04121f', '#1f6f8b', '#05080d'], bias: 0.7 },
     bloom: { name: 'Bloom', hues: ['#241029', '#d46a9a', '#120a16'], bias: 0.55 },
     aurora: { name: 'Aurora', hues: ['#061322', '#4de3c1', '#0a0d16'], bias: 0.68 },
+  forest: { name: 'Forest', hues: ['#0d1a12', '#2f6b3a', '#0a120d'], bias: 0.55 },
+  sunset: { name: 'Sunset', hues: ['#2a0f2a', '#e2557a', '#160a1a'], bias: 0.6 },
+  dune: { name: 'Dune', hues: ['#2a1a10', '#c98a4b', '#1a100a'], bias: 0.5 },
+  night: { name: 'Night', hues: ['#0b0620', '#4b3a8b', '#08060f'], bias: 0.66 },
   };
 
   let heroCanvas = null;

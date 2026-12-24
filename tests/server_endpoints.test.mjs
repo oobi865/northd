@@ -101,6 +101,11 @@ try {
   const vmE = await post('/api/cloud/run-vm', { type: 'linux', command: '   ' });
   eq(vmE.status === 400, 'run-vm empty command 400', vmE.json);
 
+  const types = await get('/api/cloud/types');
+  eq((types.json.types || []).some((t) => t.id === 'posix' && t.shell === 'sh'), 'types includes posix/sh', types.json);
+  const vmP = await post('/api/cloud/run-vm', { type: 'posix', command: 'echo sh-ok' });
+  eq(vmP.status === 200 && /sh-ok/.test(vmP.json.output || '') && vmP.json.exitCode === 0, 'run-vm posix (sh) runs', vmP.json);
+
 } catch (e) {
   fail++; console.log('FAIL harness', e.message);
 } finally {

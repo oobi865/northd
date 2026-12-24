@@ -39,5 +39,9 @@ ok(app.includes('toggleAiPopover'), 'app has AI apps popover');
 ok(app.includes("logo: 'assets/user-logo.png'"), 'ui defaults to the logo asset');
 ok(fs.existsSync(path.join(__dirname, '..', 'NorthD', 'assets', 'user-logo.png')), 'default logo asset exists');
 
+ok(html.includes('value="posix"'), 'fresh-computer select has POSIX (sh) option');
+ok(app.includes("name: 'Forest'") && app.includes("name: 'Sunset'") && app.includes("name: 'Dune'") && app.includes("name: 'Night'"), 'four new wallpapers defined');
+ok(app.includes("'forest', 'sunset', 'dune', 'night'"), 'HERO_ORDER includes the new wallpapers');
+
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);
