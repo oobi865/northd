@@ -243,7 +243,7 @@
       downloads: [],
       usage: { count: 0, start: 0 },
       clickChat: [],
-      bunnyWeek: null,
+      buddyWeek: null,
     };
   }
 
@@ -443,7 +443,7 @@
       $('#newtab').hidden = false;
       $('#overlayNote').hidden = true;
       startHero();
-      ensureBunny();
+      ensureBuddy();
       if (ui.wallpaper) {
         // a user-provided wallpaper image overrides the painted hero
         const cv = document.getElementById('ntHeroCanvas');
@@ -688,7 +688,7 @@
     '!kill <id|name>  kill a VM\n' +
     '!status          VM count plus machine types\n' +
     '!help            this list\n' +
-    '!bunny           hatch or view this week\'s bunny';
+    '!buddy           hatch or view this week\'s buddy';
 
   const SLASH_HELP =
     '/cloud or /computer   open the Cloud computer tab\n' +
@@ -698,9 +698,9 @@
     '/tier                 show tier and request limit\n' +
     '/terminal             open the Terminal tab\n' +
     '/settings             open settings\n' +
-    '/bunny                hatch or view this week\'s bunny\n' +
+    '/buddy                hatch or view this week\'s buddy\n' +
     '/help                 this list\n' +
-    '/bunny                hatch or view this week\'s bunny';
+    '/buddy                hatch or view this week\'s buddy';
 
   /**
    * Handle a ClickGPT command prefixed with ! (execute), / (action), or ?
@@ -762,11 +762,11 @@
           await cloudRefreshTypes();
           reply(`Cloud computer: ${cloudState.vms.length} VM(s).\n\nMachine types:\n${formatTypeList()}`);
           return true;
-        case 'bunny':
-          renderBunny();
-          reply(data.bunnyWeek === weekKey()
-            ? `This week's bunny (${bunnyForWeek(weekKey()).name}) has hatched. Next egg: ${weekKey(new Date(Date.now() + 7 * 86400000))}.`
-            : 'There is an egg on the new tab this week. Hatch it, or run !bunny.');
+        case 'buddy':
+          renderBuddy();
+          reply(data.buddyWeek === weekKey()
+            ? `This week's buddy (${buddyForWeek(weekKey()).name}) has hatched. Next egg: ${weekKey(new Date(Date.now() + 7 * 86400000))}.`
+            : 'There is an egg on the new tab this week. Hatch it, or run !buddy.');
           return true;
         default:
           reply(`Unknown ! command: !${name} — try !help`);
@@ -805,11 +805,11 @@
         case 'settings':
           openSettings();
           return true;
-        case 'bunny':
-          renderBunny();
-          reply(data.bunnyWeek === weekKey()
-            ? 'This week\'s bunny has hatched. Next egg: ' + weekKey(new Date(Date.now() + 7 * 86400000)) + '.'
-            : "There's an egg on the new tab this week. Hatch it, or run /bunny again.");
+        case 'buddy':
+          renderBuddy();
+          reply(data.buddyWeek === weekKey()
+            ? 'This week\'s buddy has hatched. Next egg: ' + weekKey(new Date(Date.now() + 7 * 86400000)) + '.'
+            : "There's an egg on the new tab this week. Hatch it, or run /buddy again.");
           return true;
         default:
           reply(`Unknown / command: /${name} — try /help`);
@@ -2019,7 +2019,7 @@
     return null;
   }
 
-  /* ---------- weekly easter egg: hatch the bunny (one per ISO week) ---------- */
+  /* ---------- weekly easter egg: hatch the buddy (one per ISO week) ---------- */
 
   // ISO-8601 week number + year, so "this week" is stable and rolls over Monday.
   function isoWeekParts(d) {
@@ -2038,7 +2038,7 @@
     return `${year}-W${String(week).padStart(2, '0')}`;
   }
 
-  // Deterministic PRNG so the same week always yields the same bunny.
+  // Deterministic PRNG so the same week always yields the same buddy.
   function mulberry32(a) {
     return function () {
       a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -2048,8 +2048,8 @@
     };
   }
 
-  const BUNNY_NAMES = ['Pip', 'Moss', 'Clover', 'Barnaby', 'Thistle', 'Pep', 'Wren', 'Doodle'];
-  const BUNNY_LINES = [
+  const BUDDY_NAMES = ['Pip', 'Moss', 'Clover', 'Barnaby', 'Thistle', 'Pep', 'Wren', 'Doodle'];
+  const BUDDY_LINES = [
     'hatched out of a very committed egg.',
     'appears every Monday and pretends it was there all along.',
     'was here before the search engine was Chromium.',
@@ -2060,70 +2060,70 @@
     'ate a bookmark and grew a smaller bookmark.',
   ];
 
-  function bunnyForWeek(key) {
+  function buddyForWeek(key) {
     const rand = mulberry32([...key].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7));
     return {
-      name: BUNNY_NAMES[Math.floor(rand() * BUNNY_NAMES.length)],
-      line: BUNNY_LINES[Math.floor(rand() * BUNNY_LINES.length)],
+      name: BUDDY_NAMES[Math.floor(rand() * BUDDY_NAMES.length)],
+      line: BUDDY_LINES[Math.floor(rand() * BUDDY_LINES.length)],
       hue: Math.floor(rand() * 360),
     };
   }
 
-  const bunnyBurst = { el: null, timer: null };
+  const buddyBurst = { el: null, timer: null };
 
-  function renderBunny() {
-    const host = $('#ntBunny');
+  function renderBuddy() {
+    const host = $('#ntBuddy');
     if (!host) return;
     const key = weekKey();
-    const hatched = data.bunnyWeek === key;
-    const bunny = bunnyForWeek(key);
+    const hatched = data.buddyWeek === key;
+    const buddy = buddyForWeek(key);
     if (hatched) {
       host.innerHTML = `
-        <div class="bunny-card hatched" style="--hue:${bunny.hue}">
-          <div class="bunny-art" aria-hidden="true"><span></span><span></span><i></i></div>
-          <div class="bunny-body">
-            <strong>${esc(bunny.name)}</strong>
-            <p>hatched the week of ${esc(key)}. ${esc(bunny.line)}</p>
+        <div class="buddy-card hatched" style="--hue:${buddy.hue}">
+          <div class="buddy-art" aria-hidden="true"><span></span><span></span><i></i></div>
+          <div class="buddy-body">
+            <strong>${esc(buddy.name)}</strong>
+            <p>hatched the week of ${esc(key)}. ${esc(buddy.line)}</p>
             <span class="tiny faint">Next egg: ${esc(weekKey(new Date(Date.now() + 7 * 86400000)))}</span>
           </div>
         </div>`;
       return;
     }
     host.innerHTML = `
-      <button class="bunny-card egg" id="ntBunnyEgg" style="--hue:${bunny.hue}">
-        <span class="bunny-egg" aria-hidden="true"></span>
-        <span class="bunny-body">
+      <button class="buddy-card egg" id="ntBuddyEgg" style="--hue:${buddy.hue}">
+        <span class="buddy-egg" aria-hidden="true"></span>
+        <span class="buddy-body">
           <strong>This week's egg</strong>
-          <p>${esc(bunny.name)} is inside. Hatch it?</p>
+          <p>${esc(buddy.name)} is inside. Hatch it?</p>
           <span class="tiny faint">${esc(key)} · one per week</span>
         </span>
-        <span class="bunny-cta">Hatch ↗</span>
+        <span class="buddy-cta">Hatch ↗</span>
       </button>`;
-    const egg = $('#ntBunnyEgg');
-    if (egg) egg.addEventListener('click', hatchBunny);
+    const egg = $('#ntBuddyEgg');
+    if (egg) egg.addEventListener('click', hatchBuddy);
   }
 
-  function hatchBunny() {
+  function hatchBuddy() {
     const key = weekKey();
-    data.bunnyWeek = key;
+    data.buddyWeek = key;
     saveData();
-    renderBunny();
-    const card = $('#ntBunny .bunny-card');
+    renderBuddy();
+    const card = $('#ntBuddy .buddy-card');
     if (card) {
       card.animate(
         [{ transform: 'scale(.92)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
         { duration: 420, easing: 'ease-out' }
       );
     }
-    P.toast(`${bunnyForWeek(key).name} hatched. See you next week.`, 'ok');
+    P.toast(`${buddyForWeek(key).name} hatched. See you next week.`, 'ok');
   }
 
   // Re-check when the new tab is shown (and on a weekly timer as a backstop).
-  function ensureBunny() {
-    renderBunny();
-    if (bunnyBurst.timer) clearInterval(bunnyBurst.timer);
-    bunnyBurst.timer = setInterval(() => {
-      if (activeTab()?.newtab) renderBunny();
+  function ensureBuddy() {
+    renderBuddy();
+    if (buddyBurst.timer) clearInterval(buddyBurst.timer);
+    buddyBurst.timer = setInterval(() => {
+      if (activeTab()?.newtab) renderBuddy();
     }, 60000);
   }
 
@@ -2147,7 +2147,7 @@
     { id: 'history', title: 'Open history', hint: 'Recently visited pages', run: () => openHistory() },
     { id: 'backdrop', title: 'Change painted backdrop', hint: 'Cycle the new-tab hero art', run: () => cycleHero() },
     { id: 'terminal', title: 'Open Terminal', hint: 'Interactive shell tab', run: () => switchSidebarTab('terminal') },
-    { id: 'bunny', title: 'Hatch this week\'s bunny', hint: 'Weekly easter egg on the new tab', run: () => { renderBunny(); const t = makeNewTab(); activateTab(t.id); } },
+    { id: 'buddy', title: 'Hatch this week\'s buddy', hint: 'Weekly easter egg on the new tab', run: () => { renderBuddy(); const t = makeNewTab(); activateTab(t.id); } },
   ];
 
   let paletteEl = null;
