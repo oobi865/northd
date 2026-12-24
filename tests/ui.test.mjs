@@ -48,5 +48,12 @@ ok(app.includes("'meadow', 'storm', 'copper', 'glacier'"), 'HERO_ORDER includes 
 ok(html.includes('id="ntRandomBg"'), 'random backdrop button present');
 ok(app.includes('function pickRandomBg'), 'pickRandomBg handler present');
 
+ok(app.includes("name: 'Sky'") && app.includes("name: 'Violet'") && app.includes("name: 'Lime'") && app.includes("name: 'Crimson'") && app.includes("name: 'Amber'") && app.includes("name: 'Rose'"), 'six more wallpapers defined');
+ok(app.includes("'sky', 'violet', 'lime', 'crimson', 'amber', 'rose'"), 'HERO_ORDER includes the newer wallpapers');
+ok(html.includes('id="ntAutoCycle"') && html.includes('id="ntSurprise"'), 'auto-cycle + surprise buttons present');
+ok(app.includes('function toggleAutoCycle') && app.includes('function startAutoCycle') && app.includes('function surpriseMe'), 'auto-cycle + surprise handlers present');
+ok(app.includes('autocycle: false'), 'DEFAULT_UI has autocycle default');
+ok(app.includes("name: 'Solar Dusk'") && app.includes("name: 'Mint Aero'") && app.includes("name: 'Indigo Night'"), 'three new themes defined');
+
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

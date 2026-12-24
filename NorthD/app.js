@@ -184,7 +184,29 @@
       scrim: 'linear-gradient(rgba(6,6,8,.64), rgba(6,6,8,.26))',
       swatch: 'linear-gradient(135deg,#d8d8e0,#8e8ea0)',
     },
-  };
+  
+    solar: { name: 'Solar Dusk', bg: '#160d08', panel: '#241510', panel2: '#33201a',
+      text: '#fff1e6', muted: '#d8b79f', faint: '#a5896f', accent: '#ffb45e', accent2: '#ff6b6b',
+      accentSoft: 'rgba(255,180,94,.16)', border: 'rgba(255,180,94,.18)', borderStrong: 'rgba(255,180,94,.34)',
+      glass: 'rgba(255,240,225,.06)', glassStrong: 'rgba(255,240,225,.12)',
+      nt: 'radial-gradient(900px 620px at 50% 0%, rgba(255,107,107,.20), transparent 62%), #160d08',
+      scrim: 'linear-gradient(rgba(12,6,4,.6), rgba(12,6,4,.25))',
+      swatch: 'linear-gradient(135deg,#ffb45e,#ff6b6b)' },
+    mint: { name: 'Mint Aero', bg: '#061410', panel: '#0d2119', panel2: '#133026',
+      text: '#eafff4', muted: '#a9d8bf', faint: '#78a391', accent: '#3ddc97', accent2: '#22d3ee',
+      accentSoft: 'rgba(61,220,151,.16)', border: 'rgba(61,220,151,.18)', borderStrong: 'rgba(61,220,151,.34)',
+      glass: 'rgba(230,255,245,.06)', glassStrong: 'rgba(230,255,245,.12)',
+      nt: 'radial-gradient(900px 620px at 18% 18%, rgba(61,220,151,.20), transparent 60%), radial-gradient(700px 500px at 82% 88%, rgba(34,211,238,.16), transparent 60%), #061410',
+      scrim: 'linear-gradient(rgba(4,12,9,.6), rgba(4,12,9,.25))',
+      swatch: 'linear-gradient(135deg,#3ddc97,#22d3ee)' },
+    indigo: { name: 'Indigo Night', bg: '#0a0a1f', panel: '#12123a', panel2: '#1a1a4d',
+      text: '#eef0ff', muted: '#b3b8e6', faint: '#8b90c4', accent: '#7c8cff', accent2: '#c06bff',
+      accentSoft: 'rgba(124,140,255,.16)', border: 'rgba(124,140,255,.18)', borderStrong: 'rgba(124,140,255,.34)',
+      glass: 'rgba(235,238,255,.06)', glassStrong: 'rgba(235,238,255,.12)',
+      nt: 'radial-gradient(900px 620px at 50% 0%, rgba(192,107,255,.20), transparent 62%), #0a0a1f',
+      scrim: 'linear-gradient(rgba(6,6,16,.62), rgba(6,6,16,.25))',
+      swatch: 'linear-gradient(135deg,#7c8cff,#c06bff)' },
+};
 
   const DEFAULT_UI = () => ({
     sidebarOpen: true,
@@ -195,6 +217,7 @@
     accent: '',
     font: 'system',
     animations: true,
+    autocycle: false,
     wallpaper: '',
     logo: 'assets/user-logo.png',
     hero: 'mona',
@@ -1525,7 +1548,7 @@
     }
   });
 
-  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night', 'meadow', 'storm', 'copper', 'glacier'];
+  const HERO_ORDER = ['mona', 'dawn', 'ember', 'abyss', 'bloom', 'aurora', 'forest', 'sunset', 'dune', 'night', 'meadow', 'storm', 'copper', 'glacier', 'sky', 'violet', 'lime', 'crimson', 'amber', 'rose'];
 
   function cycleHero() {
     const i = HERO_ORDER.indexOf(ui.hero || 'mona');
@@ -1622,6 +1645,12 @@
   storm: { name: 'Storm', hues: ['#1a1a22', '#4a5a7a', '#0e0e14'], bias: 0.6 },
   copper: { name: 'Copper', hues: ['#1f120a', '#b5651d', '#120a06'], bias: 0.5 },
   glacier: { name: 'Glacier', hues: ['#0a1a22', '#5fb7c9', '#0a141a'], bias: 0.6 },
+  sky: { name: 'Sky', hues: ['#0a1a2a', '#3fa9d6', '#0a1018'], bias: 0.55 },
+  violet: { name: 'Violet', hues: ['#140a24', '#7b5cff', '#0d0718'], bias: 0.6 },
+  lime: { name: 'Lime', hues: ['#0e1a0a', '#7bc950', '#0a1208'], bias: 0.55 },
+  crimson: { name: 'Crimson', hues: ['#1a0a0e', '#d23b52', '#12060a'], bias: 0.6 },
+  amber: { name: 'Amber', hues: ['#1a1206', '#e0a13a', '#120c06'], bias: 0.5 },
+  rose: { name: 'Rose', hues: ['#1a0a14', '#e06a9a', '#140710'], bias: 0.6 },
   };
 
   let heroCanvas = null;
@@ -2666,6 +2695,42 @@ async function cloudSendVm(data) {
     }
   }
 
+  let autoTimer = null;
+
+  function updateAutoCycleButton() {
+    const b = $('#ntAutoCycle');
+    if (b) { b.textContent = ui.autocycle ? '⏱ Auto-cycle: on' : '⏱ Auto-cycle: off'; b.style.fontWeight = ui.autocycle ? '700' : '400'; }
+  }
+
+  function startAutoCycle() {
+    if (autoTimer) return;
+    autoTimer = setInterval(() => cycleHero(), 6000);
+    ui.autocycle = true;
+    updateAutoCycleButton();
+    P.toast('Auto-cycle on: backdrop changes every 6s.', 'ok');
+  }
+
+  function stopAutoCycle() {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+    ui.autocycle = false;
+    updateAutoCycleButton();
+  }
+
+  function toggleAutoCycle(on) { if (on) startAutoCycle(); else stopAutoCycle(); saveUi(); }
+
+  function surpriseMe() {
+    if (!HERO_ORDER.length || !Object.keys(THEMES).length) return;
+    const h = HERO_ORDER[Math.floor(Math.random() * HERO_ORDER.length)];
+    const t = Object.keys(THEMES)[Math.floor(Math.random() * Object.keys(THEMES).length)];
+    ui.hero = h; ui.wallpaper = ''; ui.theme = t; ui.custom = null;
+    setHeroWallpaper(h);
+    applyTheme();
+    renderBackgrounds();
+    if (typeof renderThemeChips === 'function') renderThemeChips();
+    saveUi();
+    P.toast('Surprise: ' + (WALLPAPERS[h] && WALLPAPERS[h].name) + ' + ' + THEMES[t].name, 'ok');
+  }
+
   function bind() {
     $('#newTabBtn').addEventListener('click', makeNewTab);
     $('#sidebarBtn').addEventListener('click', () => {
@@ -2831,6 +2896,10 @@ async function cloudSendVm(data) {
     $('#vmRunCmd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runVmCommand(e.target.value, $('#vmRunType').value); } });
     if (activeTab().newtab) { renderAiApps(); renderBackgrounds(); renderLogo(); }
     const rb = $('#ntRandomBg'); if (rb) rb.addEventListener('click', pickRandomBg);
+    const ac = $('#ntAutoCycle'); if (ac) ac.addEventListener('click', () => toggleAutoCycle(!ui.autocycle));
+    const sm = $('#ntSurprise'); if (sm) sm.addEventListener('click', surpriseMe);
+    updateAutoCycleButton();
+    if (ui.autocycle) startAutoCycle();
     $('#cloudVmTypes').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-cloud-type]');
       if (chip) cloudCreateVm(chip.dataset.cloudType);

@@ -1,6 +1,11 @@
 # Changelog
 ## Unreleased
 
+- Wallpapers: add Sky, Violet, Lime, Crimson, Amber, Rose (20 total).
+- Themes: add Solar Dusk, Mint Aero, Indigo Night (16 total).
+- Home: add "Auto-cycle backdrop" (persists; cycles every 6s) and "Surprise me"
+  (random backdrop + random theme) buttons.
+
 - Wallpapers: add Meadow, Storm, Copper, Glacier (full backdrop list now 14).
 - Home: add a "Random backdrop" button that picks from the full list, applies
   it, saves, and toasts the name.
