@@ -58,12 +58,59 @@ Implemented:
 - Profiles with separate data (`northd.data.<profileId>`).
 - Five tiers with model access, feature gates and per-hour request counters. Switching is a local prototype control; pricing/purchase is not implemented.
 - ClickGPT sidebar with model picker, conversation history, page context, summarize-page, selection ask.
-- Veyra: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController. Form filling and computer control are disabled and labeled as native-shell features.
+- Veyra: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController, and cloud-computer command execution (see below). When the Cloud computer permission is on and the task contains a code block or a `run:`/`execute:`/`cmd:` command, Veyra runs it on the server host and folds the output into its answer.
 - Split screen with its own address bar.
 - Theme presets (Liquid Blue, Midnight, Galaxy, Aqua, Gold, Cyber), custom accent, font, wallpaper upload (Pro/Ultra), animations, sidebar position, AI-generated themes (provider required).
 - Settings, profile switching, extension registry (UI only), export/clear data, limitations list.
 
-Not implemented in this build: a real browser engine/tab groups/sync, extension runtime, password manager, translation, AI Theme Store backend, native desktop packaging, form filling/computer control, full multi-agent workflows.
+Not implemented in this build: a real browser engine/tab groups/sync, extension runtime, password manager, translation, AI Theme Store backend, native desktop packaging, form filling, full multi-agent workflows. Cloud-computer command execution is real (one-shot plus named PTY virtual machines) but runs on the machine hosting the NorthD server, not in the browser sandbox.
+
+## Cloud computer
+
+NorthD can run commands on the machine hosting the server and keep persistent
+"virtual machines" (PTY sessions) open between runs. The UI lives behind a new
+**Computer** tab in the sidebar, and is reachable from both ClickGPT
+("Cloud computer" quick action) and Veyra ("Use cloud computer" / the cloud
+permission).
+
+- **Run a command now** — one-shot, returns stdout/stderr, exit code, and a
+  timeout/truncation flag.
+- **Virtual machines** — create a named, persistent VM of a chosen type, attach
+  to it for interactive typing (streamed over SSE), and kill it. Types are
+  `linux` (bash), `mac` (zsh) and `windows` (powershell). A type is marked
+  unavailable when its shell is not installed on the host, and creation fails
+  loudly rather than pretending a Windows machine exists on a Linux host.
+- **Veyra integration** — with the Cloud computer permission enabled, a task
+  containing a fenced code block or a `run:`/`execute:`/`cmd:` line has that
+  command executed in the cloud computer before the page analysis, and the
+  output is appended to the model's context.
+
+API (same server that serves the browser):
+
+- `GET  /api/cloud/types` — machine types, shells, and whether each shell exists on the host.
+- `POST /api/cloud/run` — `{command, shell?, timeoutMs?}` → `{output, exitCode, timedOut, truncated}`.
+- `GET  /api/cloud/vms` — list running VMs.
+- `POST /api/cloud/vms` — `{type?, name?}` → creates a persistent VM (`201`).
+- `POST /api/cloud/vms/:id/input` — `{data}` writes to the VM.
+- `GET  /api/cloud/vms/:id/output` — SSE stream of the VM output (replays the buffer).
+- `POST /api/cloud/vms/:id/kill` — terminates the VM.
+
+Security notes: `/api/cloud/run` and `/api/cloud/vms` execute commands as the
+server user on the host. Treat the server as trusted: only expose it on a
+machine you control, and review anything destructive. `/api/cloud/run` has a
+default 15 s cap (max 120 s) and a 200 KB output cap.
+
+## Positioning
+
+- **ClickGPT** is the fast page-answering panel: it is built to beat HeyClicky
+  on the everyday job — ask about the page you are already on and get a direct
+  answer with the page in context.
+- **Veyra** is the agent layer. It is positioned above Hermes Agent as the
+  browser agent that can both research a page and act on the machine through
+  the cloud computer, with a visible activity log and a stop control.
+
+These are product positioning claims from the NorthD build, not measured
+benchmarks; no latency, accuracy or cost numbers are implied.
 
 ## Server endpoints
 
@@ -81,6 +128,7 @@ Security notes: the server blocks localhost/link-local targets for fetch/view, c
 - AhmadGPT: no-provider error path; successful chat through a local mock OpenAI-compatible endpoint; model picker/status; persistence.
 - NorthD: navigation and search, sandboxed frame, split pane, bookmark/history modals, page-text download, private tab guard, Veyra fetch→analyze with a mock provider, Veyra STOP, Pro tier gating, AI theme generation with a mock provider.
 - Both apps were exercised in a real browser; no console errors in the final paths tested.
+- Cloud computer: `/api/cloud/types` (Linux/macOS available, Windows flagged unavailable when PowerShell is absent), `/api/cloud/run` returning output + exit code, VM create/list/input/SSE/kill round-trip, and buffer replay when attaching after input. `node --check` passes on `server/server.js` and `NorthD/app.js`.
 
 The mock endpoint used for testing lives outside the app (`/Users/ahmad/.hermes/cache/scratch/mock_openai.py`) and is not part of the runtime.
 ## Build & publish (scripts/build-and-publish.js)

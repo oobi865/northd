@@ -17,7 +17,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -585,6 +585,178 @@ function handleTerminalOutput(req, res, url) {
   req.on('close', () => session.subscribers.delete(res));
 }
 
+// ---------- Cloud computer: one-shot commands + named virtual machines ----------
+// A VM is a persistent PTY session on the host (same PTY machinery as the
+// Terminal panel). /api/cloud/run executes one command and returns its output.
+
+const cloudVms = new Map(); // id -> { id, name, type, shell, createdAt, child, subscribers, buffer }
+
+// VM types. Each maps to a shell that must exist on the host running the server.
+// Linux and macOS run locally; Windows Server needs PowerShell on that host, so
+// creation fails loudly instead of pretending a Windows machine exists.
+const CLOUD_TYPES = {
+  linux: { label: 'Linux server', shell: 'bash' },
+  mac: { label: 'macOS', shell: 'zsh' },
+  windows: { label: 'Windows Server', shell: 'powershell' },
+};
+
+function shellExists(shell) {
+  try {
+    execSync(`command -v ${shell}`, { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function broadcastCloud(session, payload) {
+  const frame = `data: ${JSON.stringify(payload)}\n\n`;
+  for (const res of [...session.subscribers]) {
+    try { res.write(frame); } catch { session.subscribers.delete(res); }
+  }
+}
+
+function spawnCloudVm(name, type, shell) {
+  const id = randomUUID();
+  const child = spawn('python3', [path.join(__dirname, 'pty-relay.py'), shell], {
+    cwd: process.env.HOME || '/',
+    env: process.env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const session = { id, name, type, shell, createdAt: Date.now(), child, subscribers: new Set(), buffer: '' };
+  const push = (chunk) => {
+    const text = chunk.toString();
+    if (!text) return;
+    session.buffer += text;
+    if (session.buffer.length > 300000) session.buffer = session.buffer.slice(-300000);
+    broadcastCloud(session, { chunk: text });
+  };
+  child.stdout.on('data', push);
+  child.stderr.on('data', push);
+  child.on('error', (err) => {
+    broadcastCloud(session, { chunk: `\r\nCould not start ${shell}: ${err.message}\r\n` });
+    cloudVms.delete(id); terminalSessions.delete(id);
+  });
+  child.on('exit', (code, signal) => {
+    broadcastCloud(session, { type: 'exit', code, signal });
+    session.subscribers.clear();
+    cloudVms.delete(id); terminalSessions.delete(id);
+  });
+  cloudVms.set(id, session);
+  terminalSessions.set(id, session);
+  return session;
+}
+
+function runCloudCommand(command, { shell = 'bash', timeoutMs = 15000 } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(shell, ['-lc', command], { cwd: process.env.HOME || '/', env: process.env });
+    let out = '';
+    let err = '';
+    let settled = false;
+    const finish = (payload) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(payload);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch { /* ignore */ }
+      finish({ output: (out + err).slice(-200000), exitCode: null, timedOut: true, truncated: (out + err).length > 200000 });
+    }, timeoutMs);
+    child.stdout.on('data', (d) => { out += d.toString(); });
+    child.stderr.on('data', (d) => { err += d.toString(); });
+    child.on('error', (e) => finish({ output: '', exitCode: null, error: e.message }));
+    child.on('close', (code) => finish({ output: (out + err).slice(-200000), exitCode: code, timedOut: false, truncated: (out + err).length > 200000 }));
+  });
+}
+
+function handleCloudRun(req, res) {
+  readBody(req)
+    .then((body) => {
+      const command = typeof body.command === 'string' ? body.command.trim() : '';
+      if (!command) return sendJson(res, 400, { error: 'command must be a non-empty string' });
+      const timeoutMs = Math.max(1000, Math.min(120000, Number(body.timeoutMs) || 15000));
+      const shell = ['bash', 'zsh', 'sh'].includes(body.shell) ? body.shell : 'bash';
+      return runCloudCommand(command, { shell, timeoutMs }).then((r) => sendJson(res, 200, r));
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+
+function handleCloudVmsList(req, res) {
+  const list = [...cloudVms.values()].map((s) => ({
+    id: s.id, name: s.name, type: s.type, shell: s.shell, createdAt: s.createdAt,
+  }));
+  return sendJson(res, 200, { vms: list });
+}
+
+function handleCloudTypes(req, res) {
+  return sendJson(res, 200, {
+    types: Object.entries(CLOUD_TYPES).map(([id, t]) => ({
+      id, label: t.label, shell: t.shell, available: shellExists(t.shell),
+    })),
+  });
+}
+
+function handleCloudVmCreate(req, res) {
+  readBody(req)
+    .then((body) => {
+      const type = CLOUD_TYPES[body.type] ? body.type : 'linux';
+      const shell = CLOUD_TYPES[type].shell;
+      if (!shellExists(shell)) {
+        return sendJson(res, 409, {
+          error: `No ${shell} on this host, so a ${CLOUD_TYPES[type].label} VM cannot start here. Pick Linux or macOS, or run the server on a machine with that shell.`,
+        });
+      }
+      const name = (typeof body.name === 'string' && body.name.trim()) ? body.name.trim().slice(0, 60) : `${CLOUD_TYPES[type].label} ${cloudVms.size + 1}`;
+      const session = spawnCloudVm(name, type, shell);
+      return sendJson(res, 201, { id: session.id, name: session.name, type: session.type, shell: session.shell, createdAt: session.createdAt });
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+
+function handleCloudVmInput(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/vms\/([^/]+)\/input$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  readBody(req)
+    .then((body) => {
+      const session = cloudVms.get(match[1]);
+      if (!session) return sendJson(res, 404, { error: 'Unknown VM' });
+      if (typeof body.data !== 'string') return sendJson(res, 400, { error: 'data must be a string' });
+      session.child.stdin.write(body.data);
+      return sendJson(res, 202, { ok: true });
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+
+function handleCloudVmKill(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/vms\/([^/]+)\/kill$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  const session = cloudVms.get(match[1]);
+  if (!session) return sendJson(res, 404, { error: 'Unknown VM' });
+  broadcastCloud(session, { type: 'exit', code: null, signal: 'kill' });
+  session.subscribers.clear();
+  try { session.child.kill('SIGHUP'); } catch { /* ignore */ }
+  cloudVms.delete(match[1]); terminalSessions.delete(match[1]);
+  return sendJson(res, 202, { ok: true });
+}
+
+function handleCloudVmOutput(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/vms\/([^/]+)\/output$/);
+  if (!match) { res.writeHead(404); res.end('Not found'); return; }
+  const session = cloudVms.get(match[1]);
+  if (!session) { res.writeHead(404); res.end('Unknown VM'); return; }
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write(': connected\n\n');
+  session.subscribers.add(res);
+  if (session.buffer) res.write(`data: ${JSON.stringify({ chunk: session.buffer })}\n\n`);
+  req.on('close', () => session.subscribers.delete(res));
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -690,6 +862,13 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/view') return handleView(req, res);
   if (req.method === 'GET' && url.pathname === '/api/title') return handleTitle(req, res);
   if (req.method === 'POST' && url.pathname === '/api/terminal/sessions') return handleTerminalCreate(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/cloud/run') return handleCloudRun(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/cloud/vms') return handleCloudVmsList(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/cloud/types') return handleCloudTypes(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/cloud/vms') return handleCloudVmCreate(req, res);
+  if (req.method === 'POST' && /^\/api\/cloud\/vms\/([^/]+)\/input$/.test(url.pathname)) return handleCloudVmInput(req, res, url);
+  if (req.method === 'POST' && /^\/api\/cloud\/vms\/([^/]+)\/kill$/.test(url.pathname)) return handleCloudVmKill(req, res, url);
+  if (req.method === 'GET' && /^\/api\/cloud\/vms\/([^/]+)\/output$/.test(url.pathname)) return handleCloudVmOutput(req, res, url);
   if (req.method === 'POST' && /^\/api\/terminal\/sessions\/[^/]+\/input$/.test(url.pathname)) return handleTerminalInput(req, res, url);
   if (req.method === 'POST' && /^\/api\/terminal\/sessions\/[^/]+\/kill$/.test(url.pathname)) return handleTerminalKill(req, res, url);
   if (req.method === 'GET' && /^\/api\/terminal\/sessions\/[^/]+\/output$/.test(url.pathname)) return handleTerminalOutput(req, res, url);

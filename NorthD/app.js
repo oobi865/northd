@@ -713,6 +713,30 @@
       if (!$('#veyraBrowse').checked) throw new Error('Enable the Browse web permission first.');
       if (!$('#veyraAI').checked) throw new Error('Enable the Use AI model permission first.');
 
+      const cloudCmd = $('#veyraComputer').checked ? extractCloudCommand(task) : null;
+      let cloudOutput = '';
+      if (cloudCmd) {
+        addActivity('Computer', `Running a command in the cloud computer: ${cloudCmd.split('\n')[0].slice(0, 80)}`);
+        try {
+          const res = await fetch('/api/cloud/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ command: cloudCmd }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            cloudOutput = data.output || '';
+            addActivity('Computer', 'Command finished.', 'done');
+          } else {
+            cloudOutput = `Command failed: ${data.error || res.status}`;
+            addActivity('Computer', cloudOutput, 'error');
+          }
+        } catch (err) {
+          cloudOutput = `Could not run the command: ${err.message}`;
+          addActivity('Computer', cloudOutput, 'error');
+        }
+      }
+
       const explicitUrl = task.match(/https?:\/\/[^\s]+/)?.[0];
       let page;
       if (explicitUrl) {
@@ -732,7 +756,7 @@
         signal: veyraController.signal,
         messages: [
           { role: 'system', content: 'You are Veyra, NorthD’s browser agent. Answer the task using only the page text. Be concise, cite the URL when useful, and say plainly when the page does not contain the answer.' },
-          { role: 'user', content: `Task: ${task}\n\nPage: ${page.title || page.url}\nURL: ${page.url}\n\n${page.text.slice(0, 40000)}` },
+          { role: 'user', content: `Task: ${task}\n\nPage: ${page.title || page.url}\nURL: ${page.url}\n\n${page.text.slice(0, 40000)}${cloudOutput ? `\n\nCloud computer output:\n${cloudOutput.slice(0, 20000)}` : ''}` },
         ],
       });
       addActivity('Analyze', 'Answer ready.', 'done');
@@ -1036,7 +1060,7 @@
             <li>Tabs, history, bookmarks, downloads, profiles and tiers persist in this browser.</li>
             <li>Pages are fetched by the server and rendered in a sandboxed iframe, so X-Frame-Options no longer block them. The sandbox has no NorthD cookies or storage, so logins and payments are unavailable.</li>
             <li>ClickGPT calls the local API with server-side keys. AGPT is internal and not deployed, so it refuses rather than substituting a model.</li>
-            <li>Veyra fetches and analyzes with the selected model. Form filling and computer control are disabled here; they require the native browser shell.</li>
+            <li>Veyra fetches and analyzes with the selected model. When the Cloud computer permission is on and the task contains a code block or a <code>run:</code>/<code>execute:</code>/<code>cmd:</code> command, Veyra runs that command on the server host and includes the output in its answer.</li>
             <li>Extensions are a prototype registry only. There are no real extension hosts in this build.</li>
             <li class="slogan">chatgpt atlas will be eliminated by northd — our slogan: the search engine is chromium</li>
           </ul>
@@ -1608,7 +1632,184 @@
     renderTermTabs();
   }
 
+  /* ---------- cloud computer ---------- */
+
+  const cloudState = { types: [], vms: [], activeVm: null, source: null };
+
+  function cloudSetState(text) {
+    const el = $('#cloudState');
+    if (el) el.textContent = text;
+  }
+
+  function cloudOut(el, text) {
+    if (!el) return;
+    el.textContent = text;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  async function cloudRefreshTypes() {
+    try {
+      const res = await fetch('/api/cloud/types');
+      const data = await res.json();
+      cloudState.types = data.types || [];
+      const box = $('#cloudVmTypes');
+      if (box) {
+        box.innerHTML = cloudState.types.map((t) => `
+          <span class="cloud-type-chip ${t.available ? 'ok' : 'off'}" data-cloud-type="${t.id}" title="${esc(t.label)} — ${esc(t.shell)}${t.available ? '' : ' (not on host)'}">${esc(t.label)}</span>`).join('');
+      }
+    } catch { /* server unreachable */ }
+  }
+
+  async function cloudRefreshVms() {
+    try {
+      const res = await fetch('/api/cloud/vms');
+      const data = await res.json();
+      cloudState.vms = data.vms || [];
+      const list = $('#cloudVmList');
+      if (list) {
+        list.innerHTML = cloudState.vms.length
+          ? cloudState.vms.map((vm) => `
+              <div class="cloud-vm-item ${vm.id === cloudState.activeVm ? 'active' : ''}" data-vm="${vm.id}">
+                <div>
+                  <div>${esc(vm.name)}</div>
+                  <div class="vm-meta">${esc(vm.type || vm.shell)} · ${new Date(vm.createdAt).toLocaleTimeString()}</div>
+                </div>
+                <button class="btn btn-sm" data-vm-open="${vm.id}">Open</button>
+              </div>`).join('')
+          : '<span class="tiny faint">No VMs yet.</span>';
+      }
+      const select = $('#cloudVmSelect');
+      if (select) {
+        const prev = select.value;
+        select.innerHTML = '<option value="">No VM</option>' +
+          cloudState.vms.map((vm) => `<option value="${vm.id}" ${vm.id === prev ? 'selected' : ''}>${esc(vm.name)}</option>`).join('');
+      }
+      const kill = $('#cloudVmKill');
+      if (kill) kill.disabled = !cloudState.activeVm;
+    } catch { /* ignore */ }
+  }
+
+  function cloudCloseSource() {
+    if (cloudState.source) { cloudState.source.close(); cloudState.source = null; }
+  }
+
+  function cloudAttachVm(id) {
+    cloudCloseSource();
+    cloudState.activeVm = id;
+    const out = $('#cloudVmOut');
+    if (out) out.textContent = 'Attaching…';
+    const kill = $('#cloudVmKill');
+    if (kill) kill.disabled = false;
+    cloudRefreshVms();
+    cloudState.source = new EventSource(`/api/cloud/vms/${id}/output`);
+    cloudState.source.onmessage = (event) => {
+      let data;
+      try { data = JSON.parse(event.data); } catch { return; }
+      if (data.type === 'exit') {
+        cloudCloseSource();
+        if (out) out.textContent += '\r\n[shell exited]';
+        cloudState.activeVm = null;
+        cloudRefreshVms();
+        return;
+      }
+      if (out) out.textContent += (data.chunk || '').replace(/\r\n/g, '\n');
+      if (out) out.scrollTop = out.scrollHeight;
+    };
+    cloudState.source.onerror = () => {
+      if (out && out.textContent === 'Attaching…') out.textContent = 'Could not attach to that VM.';
+    };
+  }
+
+  async function cloudCreateVm(type) {
+    try {
+      const res = await fetch('/api/cloud/vms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: type || 'linux' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Could not create VM (${res.status})`);
+      P.toast(`VM "${data.name}" started.`, 'ok');
+      await cloudRefreshVms();
+      cloudAttachVm(data.id);
+    } catch (err) {
+      P.toast(err.message, 'error');
+    }
+  }
+
+  async function cloudKillVm(id) {
+    if (!id) return;
+    try {
+      await fetch(`/api/cloud/vms/${id}/kill`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    } catch { /* ignore */ }
+    if (cloudState.activeVm === id) cloudCloseSource();
+    cloudState.activeVm = null;
+    const out = $('#cloudVmOut');
+    if (out) out.textContent = 'VM killed.';
+    await cloudRefreshVms();
+  }
+
+  async function cloudRunCommand(command) {
+    const out = $('#cloudOut');
+    if (!command) { if (out) out.textContent = 'Enter a command first.'; return; }
+    if (out) out.textContent = `running: ${command}\n`;
+    try {
+      const res = await fetch('/api/cloud/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { if (out) out.textContent = `Error: ${data.error || res.status}`; return; }
+      let text = data.output || '';
+      if (data.timedOut) text += '\n\n[timed out]';
+      if (data.truncated) text += '\n\n[output truncated]';
+      if (data.error) text += `\n[error: ${data.error}]`;
+      if (out) out.textContent = text || '(no output)';
+    } catch (err) {
+      if (out) out.textContent = `Could not run command: ${err.message}`;
+    }
+  }
+
+  async function cloudSendVm(data) {
+    const id = cloudState.activeVm;
+    if (!id) { P.toast('Create or open a VM first.', 'warn'); return; }
+    try {
+      const res = await fetch(`/api/cloud/vms/${id}/input`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: data + '\r' }),
+      });
+      if (!res.ok) { const e = await res.json().catch(() => ({})); P.toast(e.error || 'Could not send to VM.', 'error'); }
+    } catch (err) {
+      P.toast(`Could not send to VM: ${err.message}`, 'error');
+    }
+  }
+
+  /* ---------- Veyra: run a shell command in the cloud computer ---------- */
+
+  function extractCloudCommand(task) {
+    if (!task) return null;
+    const fenced = task.match(/```(?:bash|sh|zsh|console)?\s*\n([\s\S]*?)```/);
+    if (fenced) return fenced[1].trim();
+    const prefixed = task.match(/\b(?:run|execute|cmd)\s*[:>]\s*(.+)/i);
+    if (prefixed) return prefixed[1].trim();
+    return null;
+  }
+
   /* ---------- events ---------- */
+
+  function switchSidebarTab(tab) {
+    ui.sidebarTab = tab;
+    $$('.nd-side-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.side === tab));
+    $$('.nd-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `panel-${tab}`));
+    saveUi();
+    if (tab === 'terminal' && termState.size === 0) termCreate('bash');
+    if (tab === 'computer') {
+      cloudRefreshTypes();
+      cloudRefreshVms();
+    }
+  }
 
   function bind() {
     $('#newTabBtn').addEventListener('click', makeNewTab);
@@ -1703,13 +1904,7 @@
     $('#profileBtn').addEventListener('click', openProfiles);
     $('#settingsBtn').addEventListener('click', openSettings);
 
-    $$('.nd-side-tabs button').forEach((btn) => btn.addEventListener('click', () => {
-      ui.sidebarTab = btn.dataset.side;
-      $$('.nd-side-tabs button').forEach((b) => b.classList.toggle('active', b === btn));
-      $$('.nd-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `panel-${ui.sidebarTab}`));
-      saveUi();
-      if (ui.sidebarTab === 'terminal' && termState.size === 0) termCreate('bash');
-    }));
+    $$('.nd-side-tabs button').forEach((btn) => btn.addEventListener('click', () => switchSidebarTab(btn.dataset.side)));
 
     $('#termNew').addEventListener('click', () => termCreate($('#termShell').value));
     $('#termForm').addEventListener('submit', async (e) => {
@@ -1736,6 +1931,42 @@
       const session = e.target.closest('.term-session');
       if (session) termActivate(session.dataset.id);
     });
+
+    // cloud computer
+    $('#openCloudClick').addEventListener('click', () => switchSidebarTab('computer'));
+    $('#openCloudVeyra').addEventListener('click', () => switchSidebarTab('computer'));
+    $('#cloudVmNew').addEventListener('click', () => cloudCreateVm('linux'));
+    $('#cloudVmKill').addEventListener('click', () => cloudKillVm(cloudState.activeVm));
+    $('#cloudVmSelect').addEventListener('change', (e) => {
+      if (e.target.value) cloudAttachVm(e.target.value);
+    });
+    $('#cloudVmSend').addEventListener('click', () => cloudSendVm($('#cloudVmInput').value));
+    $('#cloudVmInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        cloudSendVm(e.target.value);
+        e.target.value = '';
+      }
+    });
+    $('#cloudRun').addEventListener('click', () => cloudRunCommand($('#cloudCmd').value));
+    $('#cloudCmd').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        cloudRunCommand(e.target.value);
+        e.target.value = '';
+      }
+    });
+    $('#cloudVmTypes').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-cloud-type]');
+      if (chip) cloudCreateVm(chip.dataset.cloudType);
+    });
+    $('#cloudVmList').addEventListener('click', (e) => {
+      const open = e.target.closest('[data-vm-open]');
+      if (open) cloudAttachVm(open.dataset.vmOpen);
+    });
+    switchSidebarTab('computer');
+    cloudRefreshTypes();
+    cloudRefreshVms();
 
     $('#clickSend').addEventListener('click', sendClick);
     $('#clickInput').addEventListener('keydown', (e) => {

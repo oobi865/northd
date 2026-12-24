@@ -129,6 +129,7 @@
             <button data-side="veyra">Veyra</button>
             <button data-side="page">Page</button>
             <button data-side="terminal">Terminal</button>
+            <button data-side="computer">Computer</button>
           </div>
           <button class="icon-btn" id="sidebarClose" title="Hide sidebar" data-icon="close"</button>
         </div>
@@ -147,6 +148,7 @@
             <div class="nd-quick-actions">
               <button class="btn btn-sm" id="summarizePage">Summarize page</button>
               <button class="btn btn-sm" id="askSelection">Ask about selection</button>
+              <button class="btn btn-sm" id="openCloudClick">Cloud computer</button>
             </div>
           </section>
 
@@ -162,17 +164,21 @@
               <div class="label">Permissions</div>
               <label class="switch perm"><input type="checkbox" id="veyraBrowse" checked><span class="track"></span><span>Browse web</span></label>
               <label class="switch perm"><input type="checkbox" id="veyraAI" checked><span class="track"></span><span>Use AI model</span></label>
-              <label class="switch perm"><input type="checkbox" id="veyraForms" disabled><span class="track"></span><span>Fill forms <em>native shell</em></span></label>
-              <label class="switch perm"><input type="checkbox" id="veyraComputer" disabled><span class="track"></span><span>Computer control <em>native shell</em></span></label>
-            </div>
+              <label class="switch perm"><input type="checkbox" id="veyraForms" disabled><span class="track"></span><span>Fill forms <em>native shell</em></label>
+                            <label class="switch perm"><input type="checkbox" id="veyraComputer" checked><span class="track"></span><span>Cloud computer <em>shell in browser</em></label>
+                          </div>
 
-            <div class="row gap-sm">
-              <button class="btn btn-primary grow" id="veyraRun">Run Veyra</button>
-              <button class="btn btn-danger" id="veyraStop" hidden>■ Stop</button>
-            </div>
+                          <div class="row gap-sm">
+                            <button class="btn btn-primary grow" id="veyraRun">Run Veyra</button>
+                            <button class="btn btn-danger" id="veyraStop" hidden>■ Stop</button>
+                          </div>
 
-            <div class="activity" id="veyraActivity"></div>
-            <div class="veyra-output" id="veyraOutput"></div>
+                          <div class="activity" id="veyraActivity"></div>
+                          <div class="veyra-output" id="veyraOutput"></div>
+
+                          <div class="nd-quick-actions">
+                            <button class="btn btn-sm" id="openCloudVeyra">Use cloud computer</button>
+                          </div>
           </section>
 
           <section class="nd-panel" id="panel-page">
@@ -218,6 +224,45 @@
               </form>
             </div>
             <div class="tiny faint term-note">Runs on the machine hosting the NorthD server. Commands execute locally — review anything destructive.</div>
+          </section>
+
+          <section class="nd-panel" id="panel-computer">
+            <div class="nd-panel-head">
+              <h4>Cloud computer</h4>
+              <span class="badge" id="cloudState">connecting…</span>
+            </div>
+            <p class="tiny faint cloud-intro">One-shot commands run now. Virtual machines stay open between runs — pick a VM to type into it directly.</p>
+
+            <div class="cloud-section">
+              <div class="label">Virtual machines</div>
+              <div class="cloud-vmbar">
+                <select id="cloudVmSelect" class="select small-select"><option value="">No VM</option></select>
+                <button class="btn btn-sm" id="cloudVmNew">New VM</button>
+                <button class="btn btn-sm" id="cloudVmKill" disabled>Kill</button>
+              </div>
+              <div class="cloud-vmtype" id="cloudVmTypes"></div>
+              <div class="cloud-vmlist" id="cloudVmList"><span class="tiny faint">No VMs yet.</span></div>
+            </div>
+
+            <div class="cloud-section">
+              <div class="label">Run a command</div>
+              <div class="cloud-runrow">
+                <input id="cloudCmd" class="textarea" rows="2" placeholder="e.g. ls -la / && df -h" autocomplete="off" spellcheck="false">
+                <button class="btn btn-primary" id="cloudRun">Run</button>
+              </div>
+              <pre class="cloud-out" id="cloudOut">Output appears here.</pre>
+            </div>
+
+            <div class="cloud-section" id="cloudInteractiveSection">
+              <div class="label">Interactive VM</div>
+              <div class="cloud-runrow">
+                <input id="cloudVmInput" class="textarea" rows="2" placeholder="Type in the selected VM and press Enter…" autocomplete="off" spellcheck="false">
+                <button class="btn btn-primary" id="cloudVmSend">Send</button>
+              </div>
+              <pre class="cloud-out" id="cloudVmOut">Attach to a VM to type here.</pre>
+            </div>
+
+            <div class="tiny faint cloud-note">VMs live on the server host, not in your browser. The Windows Server type needs PowerShell on that host; if it is missing it is marked unavailable instead of pretending to work.</div>
           </section>
         </div>
       </aside>
