@@ -224,7 +224,7 @@ NorthD 1.0 is a native windowed browser (tabs, split screen, private tabs, termi
 | Source | `NorthD-1.0.xcodeproj.zip` | Xcode project |
 | Icons / hashes | `icon.png`, `checksums.txt` | — |
 
-**Windows:** there is no native Windows build — NorthD is Apple-platform. Use the web app, or request an Electron/Tauri wrapper for a Windows installer.
+**Windows:** there is no built Windows installer yet — NorthD is Apple-platform. An **Electron desktop wrapper** is scaffolded in `desktop/` (see below); the installer itself needs Wine/a Windows runner to finish.
 
 - Downloads are served by the local server at `/downloads/<file>` with the manifest at `/downloads.json`; the website download buttons read that manifest.
 - Verify a download: `shasum -a 256 <file>` and compare with `checksums.txt` or `downloads.json`.
@@ -232,3 +232,13 @@ NorthD 1.0 is a native windowed browser (tabs, split screen, private tabs, termi
 - Rebuilding from source requires **Xcode** (`xcodebuild`). This machine has only the Command Line Tools, so the published artifacts are the prebuilt 1.0.0 build. Run `node scripts/build-and-publish.js` on a Mac with Xcode to rebuild, refresh `downloads.json`/`publish.json`, and re-sign/package.
 - `node scripts/make-downloads-manifest.js` regenerates the manifest from `NorthD/Apple/dist` (no Xcode needed).
 - `scripts/publish-release.sh <tag>` creates a GitHub release with all artifacts and notes (uses `gh`).
+
+### Windows desktop (Electron) — build status
+
+A Windows wrapper lives in `desktop/` (Electron + electron-builder, NSIS installer + portable target). Current status:
+
+- electron-builder can package the app for Windows (`win-arm64-unpacked`, `.7z` were produced), but the **final NSIS installer is not built in this environment**: its `makensis` step requires Wine (not installed here) or a Windows runner, and the portable build did not finish within the time limit. **No Windows `.exe`/installer is shipped yet.**
+- Build on Windows (or install Wine and rebuild here):
+  `cd desktop && npm install && npm run build:win`
+- The bundled app runs the local server and needs provider keys (server-side env); cloud terminals expect `python3`. Unsigned build → SmartScreen/"unknown publisher".
+- I could not run or verify a Windows build here (macOS host, no Windows runtime), so no Windows binary is published.

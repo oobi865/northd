@@ -1,0 +1,33 @@
+{
+  "name": "northd-desktop",
+  "productName": "NorthD",
+  "version": "1.0.0",
+  "description": "NorthD desktop shell (Windows/macOS) — bundles the local server and the NorthD web app.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.oobi865.northd",
+    "productName": "NorthD",
+    "asar": false,
+    "files": [
+      "main.js",
+      "package.json",
+      "server/**/*",
+      "NorthD/**/*",
+      "!NorthD/Apple/dist/**",
+      "shared/**/*",
+      "website/**/*",
+      "AhmadGPT/**/*"
+    ],
+    "win": {
+      "target": ["nsis", "portable"]
+    }
+  }
+}
