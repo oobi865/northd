@@ -628,9 +628,216 @@
     $('#clickModel').value = current;
   }
 
+  /* ---------- ClickGPT commands: / ? ! ---------- */
+
+  function formatVmList() {
+    if (!cloudState.vms.length) return 'No VMs yet. Try !vm mac or !vm linux.';
+    return cloudState.vms.map((v) => `• ${v.name} — ${v.type || v.shell} \`${v.id}\``).join('\n');
+  }
+
+  function formatTypeList() {
+    return (cloudState.types || []).map((t) =>
+      `• ${t.label} (${t.shell}) — ${t.available ? 'available' : 'unavailable on host'}`
+    ).join('\n') || 'No types reported.';
+  }
+
+  async function runCloudAndGet(command) {
+    try {
+      const res = await fetch('/api/cloud/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return `Error: ${data.error || res.status}`;
+      let text = data.output || '(no output)';
+      if (data.timedOut) text += '\n[timed out]';
+      if (data.truncated) text += '\n[output truncated]';
+      if (data.error) text += `\n[error: ${data.error}]`;
+      return text;
+    } catch (err) {
+      return `Could not run command: ${err.message}`;
+    }
+  }
+
+  async function createVmByType(type) {
+    try {
+      const res = await fetch('/api/cloud/vms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      await cloudRefreshVms();
+      cloudAttachVm(data.id);
+      return `Started ${data.name} (${type}). Attached to the interactive VM pane.`;
+    } catch (err) {
+      return `Could not start VM: ${err.message}`;
+    }
+  }
+
+  const BANG_HELP =
+    '!run <command>   run a command on the cloud computer\n' +
+    '!vms             list virtual machines\n' +
+    '!types           list machine types and availability\n' +
+    '!vm <type>       start a VM (linux | mac | windows)\n' +
+    '!mac             start a macOS VM (zsh)\n' +
+    '!kill <id|name>  kill a VM\n' +
+    '!status          VM count plus machine types\n' +
+    '!help            this list';
+
+  const SLASH_HELP =
+    '/cloud or /computer   open the Cloud computer tab\n' +
+    '/summary              summarize the current page\n' +
+    '/clear                clear this chat\n' +
+    '/model                show the current model\n' +
+    '/tier                 show tier and request limit\n' +
+    '/terminal             open the Terminal tab\n' +
+    '/settings             open settings\n' +
+    '/help                 this list';
+
+  /**
+   * Handle a ClickGPT command prefixed with ! (execute), / (action), or ?
+   * (quick question). Returns true if the input was a command (and fully
+   * handled locally, without spending a model request).
+   */
+  async function handleChatCommand(text) {
+    const m = text.match(/^(!|\?|\/)\s*([\s\S]*)$/);
+    if (!m) return false;
+    const prefix = m[1];
+    const rest = m[2].trim();
+    const args = rest.split(/\s+/).filter(Boolean);
+    const name = (args[0] || '').toLowerCase();
+    const arg = args.slice(1).join(' ');
+    const reply = (c) => appendClick({ role: 'assistant', content: c });
+
+    if (prefix === '!') {
+      switch (name) {
+        case 'help': case 'commands': case 'all':
+          reply('Commands:\n' + BANG_HELP + '\n\n/' + SLASH_HELP.replace(/^\//, ''));
+          return true;
+        case 'run': case 'exec': case 'cmd':
+          if (!arg) { reply('Usage: !run <command>'); return true; }
+          reply('$' + arg + '\n\n' + (await runCloudAndGet(arg)));
+          return true;
+        case 'vms': case 'list':
+          await cloudRefreshVms();
+          reply('VMs:\n' + formatVmList());
+          return true;
+        case 'types': case 'machines':
+          await cloudRefreshTypes();
+          reply('Machine types:\n' + formatTypeList());
+          return true;
+        case 'vm': case 'new': {
+          const map = { linux: 'linux', mac: 'mac', macos: 'mac', macosx: 'mac', windows: 'windows', win: 'windows' };
+          const type = map[arg.toLowerCase()] || 'linux';
+          reply(await createVmByType(type));
+          return true;
+        }
+        case 'mac':
+          reply(await createVmByType('mac'));
+          return true;
+        case 'linux':
+          reply(await createVmByType('linux'));
+          return true;
+        case 'windows': case 'win':
+          reply(await createVmByType('windows'));
+          return true;
+        case 'kill': case 'stop':
+          if (!arg) { reply('Usage: !kill <vmId|name>'); return true; }
+          await cloudRefreshVms();
+          const target = cloudState.vms.find((v) => v.id === arg || v.name === arg);
+          if (!target) { reply(`No VM matches "${arg}".`); return true; }
+          await cloudKillVm(target.id);
+          reply(`Killed ${target.name}.`);
+          return true;
+        case 'status':
+          await cloudRefreshVms();
+          await cloudRefreshTypes();
+          reply(`Cloud computer: ${cloudState.vms.length} VM(s).\n\nMachine types:\n${formatTypeList()}`);
+          return true;
+        default:
+          reply(`Unknown ! command: !${name} — try !help`);
+          return true;
+      }
+    }
+
+    if (prefix === '/') {
+      switch (name) {
+        case 'help': case 'commands':
+          reply('/ commands:\n' + SLASH_HELP + '\n\n! commands:\n' + BANG_HELP);
+          return true;
+        case 'cloud': case 'computer':
+          switchSidebarTab('computer');
+          reply('Opened the Cloud computer tab.');
+          return true;
+        case 'summary': case 'summarize': case 'summarise':
+          summarizeCurrentPage();
+          return true;
+        case 'clear':
+          data.clickChat = [];
+          saveData();
+          renderClickChat();
+          reply('Chat cleared.');
+          return true;
+        case 'model':
+          reply('Model: ' + (P.modelById(clickModel())?.name || clickModel()));
+          return true;
+        case 'tier':
+          reply('Tier: ' + tier().name + ' — ' + tier().requests + ' requests/hour');
+          return true;
+        case 'terminal': case 'term':
+          switchSidebarTab('terminal');
+          reply('Opened the Terminal tab.');
+          return true;
+        case 'settings':
+          openSettings();
+          return true;
+        default:
+          reply(`Unknown / command: /${name} — try /help`);
+          return true;
+      }
+    }
+
+    if (prefix === '?') {
+      if (!arg || /^(summary|summarize|summarise)$/i.test(arg)) {
+        summarizeCurrentPage();
+        return true;
+      }
+      const tab = activeTab();
+      if (!tab?.url || tab.newtab) {
+        reply('Open a page first, then ask with ? <question>.');
+        return true;
+      }
+      try {
+        const page = await P.fetchPage(tab.url);
+        const answer = await P.chat({
+          model: clickModel(),
+          messages: [
+            { role: 'system', content: 'Answer the user\'s question using only the page text. Be concise and say plainly if the page does not contain the answer.' },
+            { role: 'user', content: `Question: ${arg}\n\nPage: ${page.title || page.url}\nURL: ${page.url}\n\n${page.text.slice(0, 40000)}` },
+          ],
+        });
+        reply(`**${esc(tab.title || tab.url)}**\n\n${answer}`);
+      } catch (err) {
+        reply('Could not answer: ' + errorText(err));
+      }
+      return true;
+    }
+
+    return false;
+  }
+
   async function sendClick() {
     const text = $('#clickInput').value.trim();
     if (!text) return;
+    $('#clickInput').value = '';
+    appendClick({ role: 'user', content: text });
+
+    // / ? ! commands are handled locally and do not spend a model request.
+    if (await handleChatCommand(text)) return;
+
     if (!useRequest()) return;
 
     let message = text;
@@ -642,8 +849,6 @@
       } catch { /* fall back to the question alone */ }
     }
 
-    $('#clickInput').value = '';
-    appendClick({ role: 'user', content: text });
     const model = clickModel();
     try {
       const answer = await P.chat({

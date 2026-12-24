@@ -17,8 +17,12 @@ jobs:
         run: |
           node --check server/server.js
           node --check NorthD/app.js
-      - name: Verify cloud endpoints are wired
+      - name: Verify cloud endpoints and commands are wired
         run: |
           grep -q "/api/cloud/run" server/server.js
           grep -q "/api/cloud/vms" server/server.js
           grep -q "extractCloudCommand" NorthD/app.js
+          grep -q "handleChatCommand" NorthD/app.js
+          grep -q "BANG_HELP" NorthD/app.js
+      - name: Smoke-test the ClickGPT command dispatcher
+        run: node tests/commands.test.mjs

@@ -6,6 +6,11 @@ Keep a Changelog and this project uses semantic versioning.
 ## [Unreleased]
 
 ### Added
+- ClickGPT `/`, `?`, `!` command system: `/ ? !` run locally without a model
+  request. Slash actions (open Cloud computer, summarize, clear, model, tier,
+  terminal, settings, help); question form (`? <question>`, `?summary`) answers
+  from the current page; bang executes cloud commands (`!run`, `!vms`, `!types`,
+  `!vm linux|mac|windows`, `!mac`, `!kill`, `!status`, `!help`).
 - Cloud computer: one-shot command execution (`/api/cloud/run`) and named
   persistent virtual machines (`/api/cloud/vms`) with live input, output and
   kill, plus machine-type availability (Linux/macOS/Windows, Windows refused

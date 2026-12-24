@@ -108,6 +108,12 @@ summarize the page, run/stop Veyra, open settings/tiers/bookmarks/history,
 change the painted backdrop, or open the Terminal. Use `↑`/`↓` to navigate and
 `↵` to run; type to filter. Full reference in [`COMMANDS.md`](COMMANDS.md).
 
+ClickGPT also understands inline commands: `/` for actions (`/help`, `/cloud`,
+`/summary`, `/clear`, `/model`, `/tier`, `/terminal`, `/settings`), `?` for
+quick page Q&A (`? why is the sky blue`, `?summary`), and `!` for cloud
+execution (`!run df -h`, `!vms`, `!vm mac`, `!kill <id>`). These run locally
+and do not spend a model request. Type `/help` in ClickGPT to list them.
+
 Cloud-computer HTTP endpoints, `curl` examples, and the Windows availability
 rule are documented in [`docs/CLOUD-COMPUTER.md`](docs/CLOUD-COMPUTER.md) and
 [`docs/API.md`](docs/API.md).

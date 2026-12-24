@@ -25,6 +25,37 @@ Open the palette and type to filter. Use `↑`/`↓` to navigate and `↵` to ru
 | Change painted backdrop | Cycle the new-tab hero art |
 | Open Terminal | Interactive shell tab |
 
+## ClickGPT commands (`/`, `?`, `!`)
+
+Type these in the ClickGPT input. They run locally and do **not** spend a model
+request.
+
+Slash `/` — actions:
+- `/cloud` or `/computer` — open the Cloud computer tab
+- `/summary` — summarize the current page
+- `/clear` — clear the chat
+- `/model` — show the current model
+- `/tier` — show tier and request limit
+- `/terminal` — open the Terminal tab
+- `/settings` — open settings
+- `/help` — list commands
+
+Question `?` — quick page Q&A (no need to say "this page"):
+- `? <question>` — fetch the current page and answer the question from it
+- `?summary` — summarize the current page
+
+Bang `!` — execute on the cloud computer:
+- `!run <command>` — run a one-shot command and show output
+- `!vms` — list virtual machines
+- `!types` — list machine types and availability
+- `!vm <type>` — start a VM (`linux`, `mac`, `windows`)
+- `!mac` — start a macOS VM (zsh)
+- `!linux` — start a Linux VM (bash)
+- `!windows` — start a Windows Server VM (refused if PowerShell is missing)
+- `!kill <id|name>` — kill a VM
+- `!status` — VM count plus machine types
+- `!help` — list commands
+
 ## Cloud-computer HTTP commands
 
 Base: the server that serves the browser (default `http://localhost:8787`).
