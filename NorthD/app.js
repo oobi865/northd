@@ -22,12 +22,12 @@
     plus: {
       name: 'Plus', desc: 'More capable models, voice and better organization.', requests: 60,
       models: ['openai-gpt-4-1-mini', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
-      features: { veyra: false, split: false, wallpaper: false, voice: true, favorites: false },
+      features: { veyra: true, split: true, wallpaper: false, voice: true, favorites: false },
     },
     elite: {
       name: 'Elite', desc: 'Advanced models, research, coding help and automation.', requests: 150,
       models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
-      features: { veyra: false, split: false, wallpaper: true, voice: true, favorites: true },
+      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: false },
     },
     pro: {
       name: 'Pro', desc: 'Professional workspace with approval-based Veyra actions.', requests: 400,
@@ -52,6 +52,9 @@
   function layoutForTier(tierId) {
     return LAYOUTS[tierId] || LAYOUTS.free;
   }
+
+  const FEATURE_LABELS = { veyra: 'Veyra agent', split: 'Split screen', wallpaper: 'Custom wallpapers', voice: 'Voice', favorites: 'Favorites', everything: 'Everything' };
+  function featureList(t) { return Object.keys(FEATURE_LABELS).filter((k) => t.features[k]); }
 
   const THEMES = {
     liquid: {
@@ -1281,9 +1284,10 @@
     const cards = Object.entries(TIERS).map(([id, t]) => {
       const current = activeProfile().tier === id;
       return `<button class="tier-card ${current ? 'current' : ''}" data-tier="${id}">
-        <h4>${esc(t.name)} ${current ? '●' : ''}</h4>
+        <h4>${esc(t.name)} ${current ? '●' : ''} <span class="tier-layout">${esc(layoutForTier(id).name)} layout</span></h4>
         <div class="tier-desc">${esc(t.desc)}</div>
         <div class="tier-meta">${t.models.length} models · ${t.requests} requests/hour<br>${t.features.veyra ? 'Veyra agent' : 'No Veyra'}${t.features.split ? ' · split screen' : ''}</div>
+        <div class="tier-feats">${featureList(t).map((f) => `<span>${esc(FEATURE_LABELS[f])}</span>`).join('')}</div>
         <div class="btn ${current ? 'btn-ghost' : 'btn-primary'}">${current ? 'Current tier' : 'Use tier'}</div>
       </button>`;
     }).join('');
@@ -2910,6 +2914,7 @@ async function cloudSendVm(data) {
       if (btn) btn.click();
     });
     $('#splitBtn').addEventListener('click', () => {
+      if (!ui.split && !can('split')) { P.toast('Split screen is a Plus feature.', 'warn'); return; }
       if (ui.split) {
         ui.split = false;
         splitTab = null;

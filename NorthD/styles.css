@@ -774,6 +774,9 @@ button.buddy-card:hover { transform: translateY(-2px); border-color: var(--accen
 .tier-card .tier-desc { font-size: 11px; color: var(--muted); line-height: 1.5; margin: 6px 0 8px; }
 .tier-card .tier-meta { font-size: 10px; color: var(--faint); line-height: 1.5; }
 .tier-card .btn { margin-top: 10px; width: 100%; }
+.tier-card .tier-layout { font-size: 9.5px; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; margin-left: 6px; vertical-align: middle; }
+.tier-feats { display: flex; flex-wrap: wrap; gap: 4px; margin: 7px 0 2px; }
+.tier-feats span { font-size: 9.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 
 .settings-grid { display: flex; flex-direction: column; gap: 18px; }
 .settings-section .label { display: block; margin-bottom: 8px; }
