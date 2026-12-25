@@ -156,6 +156,8 @@
             <button data-side="page">Page</button>
             <button data-side="terminal">Terminal</button>
             <button data-side="computer">Computer</button>
+            <button data-side="schedules">Schedules</button>
+            <button data-side="integrations">Integrations</button>
           </div>
           <button class="icon-btn" id="sidebarClose" title="Hide sidebar" data-icon="close"</button>
         </div>
@@ -321,6 +323,18 @@
             </div>
 
             <div class="tiny faint cloud-note">VMs and files live on the server host, not in your browser. Paths stay inside the workspace. The Windows Server type needs PowerShell on that host; if it is missing it is marked unavailable instead of pretending to work. Destructive commands ask for confirmation first.</div>
+          </section>
+
+          <section class="nd-panel" id="panel-schedules">
+            <div class="nd-panel-head"><h4>Schedules</h4><button class="btn btn-sm" id="scheduleNew">+ New schedule</button></div>
+            <p class="tiny faint" style="margin:6px 0 10px">Run a prompt on a timer while NorthD is open. “Run now” fires immediately. (Runs while the app is closed need a server scheduler.)</p>
+            <div id="scheduleList"></div>
+          </section>
+
+          <section class="nd-panel" id="panel-integrations">
+            <div class="nd-panel-head"><h4>Integrations</h4><button class="btn btn-sm" id="integrationAdd">+ Add integration</button></div>
+            <p class="tiny faint" style="margin:6px 0 10px">Connect a service and test it. Credentials are stored in this browser (localStorage) — not encrypted. OAuth not implemented; tests use the built-in server proxy.</p>
+            <div id="integrationList"></div>
           </section>
         </div>
       </aside>

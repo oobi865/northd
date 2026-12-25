@@ -312,6 +312,8 @@
       usage: { count: 0, start: 0 },
       clickChat: [],
       buddyWeek: null,
+      schedules: [],
+      integrations: [],
     };
   }
 
@@ -2864,6 +2866,8 @@ async function cloudSendVm(data) {
       cloudRefreshTypes();
       cloudRefreshVms();
     }
+    if (tab === 'schedules') renderSchedules();
+    if (tab === 'integrations') renderIntegrations();
   }
 
   let autoTimer = null;
@@ -2929,7 +2933,324 @@ async function cloudSendVm(data) {
       .catch((err) => P.toast('Could not reach the OS wallpaper service: ' + err.message, 'error'));
   }
 
-  function bind() {
+  const SCHEDULE_FREQS = { manual: 'Manual', daily: 'Daily', weekly: 'Weekly', once: 'Once' };
+
+function nextRunFor(s) {
+  if (!s.enabled || s.freq === 'manual') return null;
+  const now = Date.now();
+  const parts = String(s.time || '09:00').split(':');
+  const h = Number(parts[0]) || 0, m = Number(parts[1]) || 0;
+  if (s.freq === 'once') return now + 2000;
+  if (s.freq === 'daily') {
+    const d = new Date(); d.setHours(h, m, 0, 0);
+    if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+  if (s.freq === 'weekly') {
+    const target = Number(s.weekday);
+    if (isNaN(target)) return null;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const d = new Date(today);
+    d.setDate(today.getDate() + ((target - today.getDay() + 7) % 7));
+    d.setHours(h, m, 0, 0);
+    if (d.getTime() <= now) d.setDate(d.getDate() + 7);
+    return d.getTime();
+  }
+  return null;
+}
+
+async function chatCompletion(messages) {
+  const sel = ($('#clickModel') && $('#clickModel').value) || 'pollinations-free';
+  const meta = (window.P && P.modelById ? P.modelById(sel) : null) || { providerId: 'openai', upstream: 'openai' };
+  const r = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: meta.providerId, upstreamModel: meta.upstream, messages }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data.content;
+}
+
+async function runSchedule(s, silent) {
+  if (s._running) return;
+  s._running = true;
+  renderSchedules();
+  try {
+    const content = await chatCompletion([
+      { role: 'system', content: 'You are Veyra, NorthD\u2019s browser agent. Complete the scheduled task concisely and factually. Say plainly if something cannot be done.' },
+      { role: 'user', content: s.prompt },
+    ]);
+    s.lastRun = Date.now();
+    s.lastOutput = String(content || '').slice(0, 4000);
+    if (s.freq === 'once') s.enabled = false;
+    saveData();
+    if (!silent) P.toast('Ran \u201C' + s.name + '\u201D.', 'ok');
+  } catch (err) {
+    s.lastRun = Date.now();
+    s.lastOutput = 'Error: ' + err.message;
+    saveData();
+    if (!silent) P.toast('Schedule failed: ' + err.message, 'error');
+  } finally {
+    s._running = false;
+    renderSchedules();
+  }
+}
+
+function renderSchedules() {
+  const host = $('#scheduleList');
+  if (!host) return;
+  if (!can('schedules')) {
+    host.innerHTML = '<div class="sched-card"><div class="tiny">Schedules are a Pro/Ultra feature.</div><button class="btn btn-sm" data-open-tiers>Upgrade</button></div>';
+    const b = host.querySelector('[data-open-tiers]'); if (b) b.addEventListener('click', () => openTiers());
+    return;
+  }
+  const list = data.schedules || [];
+  if (!list.length) { host.innerHTML = '<p class="tiny faint">No schedules yet. Create one to run a prompt on a timer.</p>'; return; }
+  host.innerHTML = list.map((s) => {
+    const nr = nextRunFor(s);
+    const when = s.freq === 'manual' ? 'manual' : (s.freq === 'once' ? 'one-time' : (SCHEDULE_FREQS[s.freq] || s.freq) + (s.freq === 'weekly' ? ' on weekday ' + (Number(s.weekday) + 1) : '') + (s.time ? ' at ' + s.time : ''));
+    return '<div class="sched-card">' +
+      '<div class="row between"><strong>' + esc(s.name) + '</strong>' +
+      '<label class="switch"><input type="checkbox" data-sched-toggle="' + s.id + '"' + (s.enabled ? ' checked' : '') + '><span class="track"></span></label></div>' +
+      '<div class="tiny faint">' + esc(when) + (nr ? ' \u00B7 next ' + new Date(nr).toLocaleString() : '') + '</div>' +
+      '<div class="sched-prompt">' + esc(s.prompt) + '</div>' +
+      (s.lastRun ? '<div class="tiny faint">Last run: ' + new Date(s.lastRun).toLocaleString() + '</div>' : '') +
+      (s.lastOutput ? '<div class="sched-out">' + esc(String(s.lastOutput).slice(0, 600)) + (String(s.lastOutput).length > 600 ? '\u2026' : '') + '</div>' : '') +
+      '<div class="row gap-sm">' +
+      '<button class="btn btn-sm" data-run-sched="' + s.id + '">Run now</button>' +
+      '<button class="btn btn-sm" data-edit-sched="' + s.id + '">Edit</button>' +
+      '<button class="btn btn-sm btn-danger" data-del-sched="' + s.id + '">Delete</button>' +
+      '</div></div>';
+  }).join('');
+}
+
+function openScheduleModal(s) {
+  const isNew = !s;
+  const sch = s || { id: P.uid(), name: '', prompt: '', freq: 'manual', time: '09:00', weekday: 1, enabled: true, lastRun: null, lastOutput: '' };
+  const backdrop = P.showModal({
+    title: isNew ? 'New schedule' : 'Edit schedule',
+    body:
+      '<label class="label">Name</label><input class="input" id="schName" value="' + esc(sch.name) + '">' +
+      '<label class="label" style="margin-top:10px">Prompt</label><textarea class="textarea" id="schPrompt" rows="4">' + esc(sch.prompt) + '</textarea>' +
+      '<div class="row gap-sm" style="margin-top:10px">' +
+      '<div class="grow"><label class="label">Repeat</label><select class="input" id="schFreq">' +
+      ['manual', 'daily', 'weekly', 'once'].map((f) => '<option value="' + f + '"' + (sch.freq === f ? ' selected' : '') + '>' + SCHEDULE_FREQS[f] + '</option>').join('') +
+      '</select></div>' +
+      '<div><label class="label">Time</label><input type="time" class="input" id="schTime" value="' + esc(sch.time || '09:00') + '"></div>' +
+      '<div class="grow" id="schWeekdayWrap" style="display:none"><label class="label">Weekday</label><select class="input" id="schWeekday">' +
+      Array.from({ length: 7 }, (_, i) => '<option value="' + i + '"' + (Number(sch.weekday) === i ? ' selected' : '') + '>' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i] + '</option>').join('') +
+      '</select></div>' +
+      '</div>' +
+      '<label class="switch" style="margin-top:10px"><input type="checkbox" id="schEnabled"' + (sch.enabled ? ' checked' : '') + '><span class="track"></span><span>Enabled</span></label>',
+    foot: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="schSave">Save</button>',
+  });
+  const freq = backdrop.querySelector('#schFreq');
+  const timeWrap = backdrop.querySelector('#schTimeWrap');
+  const wdWrap = backdrop.querySelector('#schWeekdayWrap');
+  const syncWraps = () => {
+    const f = freq.value;
+    timeWrap.style.display = (f === 'manual' || f === 'once') ? 'none' : 'inline-block';
+    wdWrap.style.display = f === 'weekly' ? 'block' : 'none';
+  };
+  freq.addEventListener('change', syncWraps); syncWraps();
+  backdrop.querySelector('#schSave').addEventListener('click', () => {
+    const name = backdrop.querySelector('#schName').value.trim();
+    const prompt = backdrop.querySelector('#schPrompt').value.trim();
+    if (!name || !prompt) { P.toast('Name and prompt are required.', 'warn'); return; }
+    const freqVal = freq.value;
+    const timeVal = backdrop.querySelector('#schTime').value;
+    const weekdayVal = Number(backdrop.querySelector('#schWeekday').value);
+    const enabledVal = backdrop.querySelector('#schEnabled').checked;
+    if (s) {
+      Object.assign(s, { name, prompt, freq: freqVal, time: timeVal, weekday: weekdayVal, enabled: enabledVal });
+    } else {
+      data.schedules.push({ id: P.uid(), name, prompt, freq: freqVal, time: timeVal, weekday: weekdayVal, enabled: enabledVal, createdAt: Date.now(), lastRun: null, lastOutput: '' });
+    }
+    saveData(); P.closeModal(); renderSchedules();
+    P.toast(isNew ? 'Schedule created.' : 'Schedule updated.', 'ok');
+  });
+}
+
+const INTEGRATION_TYPES = {
+  rss: { label: 'RSS / Atom feed', schema: [{ k: 'url', label: 'Feed URL', type: 'text' }] },
+  github: { label: 'GitHub (list repos)', schema: [{ k: 'token', label: 'Personal access token', type: 'text' }, { k: 'repo', label: 'Repo (optional owner/name)', type: 'text' }] },
+  http: { label: 'HTTP request', schema: [{ k: 'url', label: 'URL', type: 'text' }, { k: 'method', label: 'Method', type: 'select', options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }, { k: 'headers', label: 'Headers (key: value per line)', type: 'textarea' }, { k: 'body', label: 'Body (for POST)', type: 'textarea' }] },
+  webhook: { label: 'Webhook (POST)', schema: [{ k: 'url', label: 'Webhook URL', type: 'text' }, { k: 'headers', label: 'Headers (key: value per line)', type: 'textarea' }, { k: 'body', label: 'Body', type: 'textarea' }] },
+};
+
+function parseHeaders(str) {
+  const h = {};
+  String(str || '').split('\n').forEach((line) => {
+    const m = line.match(/^([^:]+):\s*(.*)$/);
+    if (m) h[m[1].trim()] = m[2].trim();
+  });
+  return h;
+}
+
+async function testIntegration(ig) {
+  ig.lastTest = Date.now(); ig.lastError = ''; ig.lastOutput = '';
+  const cfg = ig.config || {};
+  try {
+    let url = cfg.url || '';
+    let method = (ig.type === 'webhook') ? 'POST' : (ig.type === 'github' ? 'GET' : String(cfg.method || 'GET').toUpperCase());
+    const headers = parseHeaders(cfg.headers);
+    if (ig.type === 'github') {
+      if (cfg.token) headers['Authorization'] = 'Bearer ' + cfg.token;
+      url = 'https://api.github.com/user/repos' + (cfg.repo ? '/' + cfg.repo : '') + (cfg.repo ? '' : '?per_page=5');
+      method = 'GET';
+    }
+    if (ig.type === 'rss') { method = 'GET'; }
+    const r = await fetch('/api/proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, method, headers, body: cfg.body || undefined }),
+    });
+    const data = await r.json().catch(() => ({}));
+    ig.lastStatus = data.status != null ? data.status : 0;
+    if (data.status >= 400) ig.lastError = data.error || ('HTTP ' + data.status);
+    let info = '';
+    if (ig.type === 'rss' && data.body) {
+      const items = (data.body.match(/<item[\s>]/g) || data.body.match(/<entry[\s>]/g) || []).length;
+      info = items ? items + ' item(s) found.' : 'Feed fetched (no items parsed).';
+    } else if (ig.type === 'github' && data.body) {
+      try { const arr = JSON.parse(data.body); info = Array.isArray(arr) ? arr.length + ' repo(s).' : 'GitHub OK.'; }
+      catch { info = 'Response (not JSON).'; }
+    } else {
+      info = data.body ? String(data.body).slice(0, 300) : '(empty response)';
+      if (data.body && data.body.length > 300) info += '\u2026';
+    }
+    ig.lastOutput = info;
+    saveData(); renderIntegrations();
+    P.toast(data.ok ? 'Connected & tested.' : 'Test finished with errors.', data.ok ? 'ok' : 'warn');
+  } catch (err) {
+    ig.lastError = err.message; ig.lastStatus = 0; saveData(); renderIntegrations();
+    P.toast('Test failed: ' + err.message, 'error');
+  }
+}
+
+function renderIntegrations() {
+  const el = $('#integrationList');
+  if (!el) return;
+  if (!can('integrations')) {
+    el.innerHTML = '<div class="integ-card"><div class="tiny">Integrations are a Pro/Ultra feature.</div><button class="btn btn-sm" data-open-tiers>Upgrade</button></div>';
+    const b = el.querySelector('[data-open-tiers]'); if (b) b.addEventListener('click', () => openTiers());
+    return;
+  }
+  const list = data.integrations || [];
+  if (!list.length) { el.innerHTML = '<p class="tiny faint">No integrations yet. Add one to connect a service and test it.</p>'; return; }
+  el.innerHTML = list.map((ig) => {
+    const t = INTEGRATION_TYPES[ig.type] || { label: ig.type };
+    return '<div class="integ-card">' +
+      '<div class="row between"><strong>' + esc(ig.name) + '</strong>' +
+      '<label class="switch"><input type="checkbox" data-integ-toggle="' + ig.id + '"' + (ig.connected ? ' checked' : '') + '><span class="track"></span></label></div>' +
+      '<div class="tiny faint">' + esc(t.label) + ' \u00B7 ' + (ig.connected ? 'connected' : 'disconnected') + (ig.lastStatus ? ' \u00B7 last test ' + ig.lastStatus : '') + '</div>' +
+      (ig.lastError ? '<div class="tiny err">' + esc(ig.lastError) + '</div>' : '') +
+      (ig.lastOutput ? '<div class="sched-out">' + esc(String(ig.lastOutput).slice(0, 400)) + '</div>' : '') +
+      '<div class="row gap-sm">' +
+      '<button class="btn btn-sm" data-test-integ="' + ig.id + '">Test</button>' +
+      '<button class="btn btn-sm" data-edit-integ="' + ig.id + '">Edit</button>' +
+      '<button class="btn btn-sm btn-danger" data-del-integ="' + ig.id + '">Remove</button>' +
+      '</div></div>';
+  }).join('');
+}
+
+function openIntegrationModal(integ) {
+  const isNew = !integ;
+  const ig = integ ? JSON.parse(JSON.stringify(integ)) : { id: P.uid(), name: '', type: 'rss', config: {}, connected: false, lastTest: null, lastStatus: null, lastError: '' };
+  if (!ig.config) ig.config = {};
+  if (!INTEGRATION_TYPES[ig.type]) ig.type = 'rss';
+  const backdrop = P.showModal({
+    title: isNew ? 'Add integration' : 'Edit integration',
+    body:
+      '<label class="label">Name</label><input class="input" id="igName" value="' + esc(ig.name) + '" placeholder="e.g. Blog RSS">' +
+      '<label class="label" style="margin-top:10px">Type</label><select class="input" id="igType">' +
+      Object.entries(INTEGRATION_TYPES).map(([k, v]) => '<option value="' + k + '"' + (ig.type === k ? ' selected' : '') + '>' + esc(v.label) + '</option>').join('') +
+      '</select>' +
+      '<div id="igFields" style="margin-top:10px"></div>' +
+      '<label class="switch" style="margin-top:10px"><input type="checkbox" id="igConnected"' + (ig.connected ? ' checked' : '') + '><span class="track"></span><span>Connected</span></label>',
+    foot: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="igSave">Save</button>',
+  });
+  const typeSel = backdrop.querySelector('#igType');
+  const fieldsHost = backdrop.querySelector('#igFields');
+  function renderFields() {
+    const t = INTEGRATION_TYPES[typeSel.value];
+    fieldsHost.innerHTML = t.schema.map((f) => {
+      const val = ig.config[f.k] != null ? ig.config[f.k] : '';
+      if (f.type === 'select') return '<label class="label">' + esc(f.label) + '</label><select class="input" data-fk="' + f.k + '">' + f.options.map((o) => '<option' + (val === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
+      if (f.type === 'textarea') return '<label class="label">' + esc(f.label) + '</label><textarea class="input" rows="3" data-fk="' + f.k + '" placeholder="' + esc(f.label) + '">' + esc(val) + '</textarea>';
+      return '<label class="label">' + esc(f.label) + '</label><input class="input" data-fk="' + f.k + '" value="' + esc(val) + '">';
+    }).join('');
+  }
+  typeSel.addEventListener('change', renderFields); renderFields();
+  backdrop.querySelector('#igSave').addEventListener('click', () => {
+    const name = backdrop.querySelector('#igName').value.trim();
+    if (!name) { P.toast('Name is required.', 'warn'); return; }
+    const config = {};
+    fieldsHost.querySelectorAll('[data-fk]').forEach((el) => { config[el.dataset.fk] = el.value; });
+    const connectedVal = backdrop.querySelector('#igConnected').checked;
+    if (integ) { integ.name = name; integ.type = typeSel.value; integ.config = config; integ.connected = connectedVal; }
+    else data.integrations.push({ id: P.uid(), name, type: typeSel.value, config, connected: connectedVal, lastTest: null, lastStatus: null, lastError: '', lastOutput: '' });
+    saveData(); P.closeModal(); renderIntegrations();
+    P.toast(isNew ? 'Integration added.' : 'Integration updated.', 'ok');
+  });
+}
+
+function initSchedulesIntegrations() {
+  const newBtn = $('#scheduleNew');
+  if (newBtn) newBtn.addEventListener('click', () => openScheduleModal(null));
+  const addBtn = $('#integrationAdd');
+  if (addBtn) addBtn.addEventListener('click', () => openIntegrationModal(null));
+
+  const sl = $('#scheduleList');
+  if (sl) {
+    sl.addEventListener('click', (e) => {
+      const run = e.target.closest('[data-run-sched]');
+      if (run) { const s = (data.schedules || []).find((x) => x.id === run.dataset.runSched); if (s) runSchedule(s, false); return; }
+      const edit = e.target.closest('[data-edit-sched]');
+      if (edit) { const s = (data.schedules || []).find((x) => x.id === edit.dataset.editSched); if (s) openScheduleModal(s); return; }
+      const del = e.target.closest('[data-del-sched]');
+      if (del) { const s = (data.schedules || []).find((x) => x.id === del.dataset.delSched); if (s && confirm('Delete \u201C' + s.name + '\u201D?')) { data.schedules = (data.schedules || []).filter((x) => x.id !== s.id); saveData(); renderSchedules(); P.toast('Schedule deleted.', 'ok'); } return; }
+      const ot = e.target.closest('[data-open-tiers]');
+      if (ot) openTiers();
+    });
+    sl.addEventListener('change', (e) => {
+      const t = e.target.closest('[data-sched-toggle]');
+      if (t) { const s = (data.schedules || []).find((x) => x.id === t.dataset.schedToggle); if (s) { s.enabled = t.checked; saveData(); renderSchedules(); } }
+    });
+  }
+  const il = $('#integrationList');
+  if (il) {
+    il.addEventListener('click', (e) => {
+      const test = e.target.closest('[data-test-integ]');
+      if (test) { const ig = (data.integrations || []).find((x) => x.id === test.dataset.testInteg); if (ig) testIntegration(ig); return; }
+      const edit = e.target.closest('[data-edit-integ]');
+      if (edit) { const ig = (data.integrations || []).find((x) => x.id === edit.dataset.editInteg); if (ig) openIntegrationModal(ig); return; }
+      const del = e.target.closest('[data-del-integ]');
+      if (del) { const ig = (data.integrations || []).find((x) => x.id === del.dataset.delInteg); if (ig && confirm('Remove \u201C' + ig.name + '\u201D?')) { data.integrations = (data.integrations || []).filter((x) => x.id !== ig.id); saveData(); renderIntegrations(); P.toast('Integration removed.', 'ok'); } return; }
+      const ot = e.target.closest('[data-open-tiers]');
+      if (ot) openTiers();
+    });
+    il.addEventListener('change', (e) => {
+      const t = e.target.closest('[data-integ-toggle]');
+      if (t) { const ig = (data.integrations || []).find((x) => x.id === t.dataset.integToggle); if (ig) { ig.connected = t.checked; saveData(); renderIntegrations(); } }
+    });
+  }
+
+  setInterval(() => {
+    if (!can('schedules')) return;
+    (data.schedules || []).forEach((s) => {
+      if (!s.enabled || s._running) return;
+      const nr = nextRunFor(s);
+      if (nr && nr <= Date.now()) runSchedule(s, true);
+    });
+  }, 20000);
+
+  renderSchedules();
+  renderIntegrations();
+}
+
+function bind() {
     $('#newTabBtn').addEventListener('click', makeNewTab);
     $('#sidebarBtn').addEventListener('click', () => {
       ui.sidebarOpen = !ui.sidebarOpen;
@@ -3111,6 +3432,7 @@ async function cloudSendVm(data) {
     });
     switchSidebarTab(ui.sidebarTab);
     if (ui.sidebarTab === 'computer') { cloudRefreshTypes(); cloudRefreshVms(); }
+    initSchedulesIntegrations();
 
     $('#clickSend').addEventListener('click', sendClick);
     $('#clickInput').addEventListener('keydown', (e) => {

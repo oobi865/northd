@@ -777,6 +777,11 @@ button.buddy-card:hover { transform: translateY(-2px); border-color: var(--accen
 .tier-card .tier-layout { font-size: 9.5px; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; margin-left: 6px; vertical-align: middle; }
 .tier-feats { display: flex; flex-wrap: wrap; gap: 4px; margin: 7px 0 2px; }
 .tier-feats span { font-size: 9.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.nd-side-tabs { overflow-x: auto; flex: none; }
+.sched-card, .integ-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 8px 0; background: var(--glass); }
+.sched-prompt { white-space: pre-wrap; font-size: 12px; color: var(--text); margin: 6px 0; }
+.sched-out { white-space: pre-wrap; font-size: 11.5px; color: var(--muted); background: rgba(0,0,0,.18); border-radius: 8px; padding: 8px; margin: 6px 0; max-height: 160px; overflow: auto; }
+.tiny.err { color: #ff8a8a; }
 
 .settings-grid { display: flex; flex-direction: column; gap: 18px; }
 .settings-section .label { display: block; margin-bottom: 8px; }
