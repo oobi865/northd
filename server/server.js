@@ -21,6 +21,7 @@ const path = require('node:path');
 const { spawn, execSync, execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const PollCore = require('./poll-core');
+const AuthCore = require('./auth-core');
 
 const ROOT = path.resolve(__dirname, '..');
 const ARTIFACTS = path.join(ROOT, 'NorthD', 'Apple', 'dist');
@@ -1073,6 +1074,29 @@ function serveStatic(req, res, url) {
   });
 }
 
+const AUTH_FILE = path.join(__dirname, 'data', 'auth.json');
+function loadAuth() { try { const a = JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8')); return { users: a.users || {}, sessions: a.sessions || {} }; } catch { return { users: {}, sessions: {} }; } }
+function saveAuth(a) { try { fs.mkdirSync(path.dirname(AUTH_FILE), { recursive: true }); fs.writeFileSync(AUTH_FILE, JSON.stringify(a, null, 2)); } catch (e) { /* ignore */ } }
+function findUser(auth, username) { return auth.users[String(username || '').toLowerCase()] || null; }
+function authenticate(auth, username, password) { const u = findUser(auth, username); if (!u) return null; return AuthCore.verifyPassword(password, u.salt, u.hash) ? u : null; }
+function createSession(auth, username) { const token = AuthCore.newToken(); auth.sessions[token] = { username, exp: Date.now() + 1000 * 60 * 60 * 24 * 7 }; return token; }
+function getSessionUser(auth, token) {
+  if (!token) return null;
+  const s = auth.sessions[token];
+  if (!s) return null;
+  if (s.exp && Date.now() > s.exp) { delete auth.sessions[token]; return null; }
+  if (!auth.users[s.username]) return null;
+  return { username: s.username };
+}
+const loginFails = new Map(); // username|ip -> {count, first}
+function loginLimited(key) {
+  const now = Date.now();
+  let e = loginFails.get(key);
+  if (!e || now - e.first > 10 * 60000) { e = { count: 0, first: now }; loginFails.set(key, e); }
+  e.count++;
+  return e.count > 10;
+}
+
 const POLL_FILE = path.join(__dirname, 'data', 'poll.json');
 function loadPollJobs() { try { const a = JSON.parse(fs.readFileSync(POLL_FILE, 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } }
 function savePollJobs(jobs) { try { fs.mkdirSync(path.dirname(POLL_FILE), { recursive: true }); fs.writeFileSync(POLL_FILE, JSON.stringify(jobs, null, 2)); } catch (e) { /* ignore */ } }
@@ -1241,12 +1265,50 @@ Read before each job; append after each job. The user can edit or clear this.
     } catch (e) { return sendJson(res, 500, { error: 'Write failed' }); }
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/auth/register') {
+    if (!rateLimit(req, 20)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+    let body = ''; for await (const c of req) body += c;
+    let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const username = String((data && data.username) || '').trim().toLowerCase();
+    const password = String((data && data.password) || '');
+    if (!/^[a-z0-9_.-]{3,32}$/.test(username)) return sendJson(res, 400, { error: 'username: 3-32 chars [a-z0-9_.-]' });
+    if (password.length < 6) return sendJson(res, 400, { error: 'password min 6 chars' });
+    if (loginLimited('reg|' + (req.socket.remoteAddress || ''))) return sendJson(res, 429, { error: 'Too many attempts' });
+    const auth = loadAuth();
+    if (findUser(auth, username)) return sendJson(res, 409, { error: 'username taken' });
+    const { salt, hash } = AuthCore.hashPassword(password);
+    auth.users[username] = { salt, hash };
+    const token = createSession(auth, username);
+    saveAuth(auth);
+    return sendJson(res, 200, { ok: true, token, username });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/auth/login') {
+    if (!rateLimit(req, 20)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+    let body = ''; for await (const c of req) body += c;
+    let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const username = String((data && data.username) || '').trim().toLowerCase();
+    const password = String((data && data.password) || '');
+    if (loginLimited('login|' + username + '|' + (req.socket.remoteAddress || ''))) return sendJson(res, 429, { error: 'Too many attempts' });
+    const auth = loadAuth();
+    const u = authenticate(auth, username, password);
+    if (!u) return sendJson(res, 401, { error: 'bad credentials' });
+    const token = createSession(auth, username);
+    saveAuth(auth);
+    return sendJson(res, 200, { ok: true, token, username });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/auth/me') {
+    const token = String(url.searchParams.get('token') || '');
+    const sess = getSessionUser(loadAuth(), token);
+    if (!sess) return sendJson(res, 401, { error: 'login required' });
+    return sendJson(res, 200, { ok: true, username: sess.username });
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/poll/add') {
     if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
     let body = ''; for await (const c of req) body += c;
     let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const token = String((data && data.token) || '').trim();
-    if (!token) return sendJson(res, 400, { error: 'token required' });
+    const sess = getSessionUser(loadAuth(), String((data && data.token) || ''));
+    if (!sess) return sendJson(res, 401, { error: 'login required' });
     const u = String((data && data.url) || '');
     let target; try { target = new URL(u); } catch { return sendJson(res, 400, { error: 'valid url required' }); }
     if (target.protocol !== 'http:' && target.protocol !== 'https:') return sendJson(res, 400, { error: 'http(s) only' });
@@ -1254,34 +1316,36 @@ Read before each job; append after each job. The user can edit or clear this.
     const intervalMinutes = Math.min(1440, Math.max(1, Number(data && data.intervalMinutes) || 0));
     if (!(intervalMinutes > 0)) return sendJson(res, 400, { error: 'intervalMinutes 1..1440 required' });
     const jobs = loadPollJobs();
-    const job = PollCore.normalizeJob(Object.assign({}, data, { token, url: u, intervalMinutes, id: randomUUID(), lastPolledAt: 0 }));
+    const job = PollCore.normalizeJob(Object.assign({}, data, { userId: sess.username, url: u, intervalMinutes, id: randomUUID(), lastPolledAt: 0 }));
     jobs.push(job); savePollJobs(jobs);
     return sendJson(res, 200, job);
   }
   if (req.method === 'GET' && url.pathname === '/api/poll/list') {
-    const token = String(url.searchParams.get('token') || '');
-    if (!token) return sendJson(res, 400, { error: 'token required' });
-    return sendJson(res, 200, loadPollJobs().filter((j) => j.token === token));
+    const sess = getSessionUser(loadAuth(), String(url.searchParams.get('token') || ''));
+    if (!sess) return sendJson(res, 401, { error: 'login required' });
+    return sendJson(res, 200, loadPollJobs().filter((j) => j.userId === sess.username));
   }
   if (req.method === 'POST' && url.pathname === '/api/poll/delete') {
     let body = ''; for await (const c of req) body += c;
     let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const token = String((data && data.token) || ''), id = String((data && data.id) || '');
-    if (!token || !id) return sendJson(res, 400, { error: 'token/id required' });
+    const sess = getSessionUser(loadAuth(), String((data && data.token) || ''));
+    const id = String((data && data.id) || '');
+    if (!sess || !id) return sendJson(res, 401, { error: 'login/id required' });
     const jobs = loadPollJobs(); const before = jobs.length;
-    savePollJobs(jobs.filter((j) => !(j.token === token && j.id === id)));
+    savePollJobs(jobs.filter((j) => !(j.userId === sess.username && j.id === id)));
     return sendJson(res, 200, { ok: jobs.length !== before });
   }
   if (req.method === 'POST' && url.pathname === '/api/poll/poll') {
     if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
     let body = ''; for await (const c of req) body += c;
     let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const token = String((data && data.token) || ''), id = String((data && data.id) || '');
-    if (!token || !id) return sendJson(res, 400, { error: 'token/id required' });
-    const jobs = loadPollJobs(); const job = jobs.find((j) => j.token === token && j.id === id);
+    const sess = getSessionUser(loadAuth(), String((data && data.token) || ''));
+    const id = String((data && data.id) || '');
+    if (!sess || !id) return sendJson(res, 401, { error: 'login/id required' });
+    const jobs = loadPollJobs(); const job = jobs.find((j) => j.userId === sess.username && j.id === id);
     if (!job) return sendJson(res, 404, { error: 'not found' });
     const result = await pollJob(job);
-    const idx = jobs.findIndex((j) => j.token === token && j.id === id);
+    const idx = jobs.findIndex((j) => j.userId === sess.username && j.id === id);
     if (idx >= 0) jobs[idx] = Object.assign({}, jobs[idx], result);
     savePollJobs(jobs);
     return sendJson(res, 200, Object.assign({ id, url: job.url }, result));

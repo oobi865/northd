@@ -16,6 +16,7 @@ function normalizeJob(raw) {
   const intervalMinutes = Math.min(1440, Math.max(1, Number(j.intervalMinutes) || 0));
   return {
     id: String(j.id || crypto.randomBytes(8).toString('hex')),
+    userId: String(j.userId || ''),
     token: String(j.token || ''),
     url: String(j.url || ''),
     format: j.format === 'csv' ? 'csv' : 'json',

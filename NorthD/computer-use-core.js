@@ -179,5 +179,11 @@
     return last + mins * 60000;
   }
 
-  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt, extractSourceUrl: extractSourceUrl, hashText: hashText, needsUpdate: needsUpdate, buildRefreshPrompt: buildRefreshPrompt, parseData: parseData, rowsToTableHtml: rowsToTableHtml, buildDataPrompt: buildDataPrompt, shouldPollNow: shouldPollNow, nextPollAt: nextPollAt };
+  function computerUsePlan(task) {
+    return 'Task: ' + String(task || '').trim() + '\n' +
+      'Commands run on the NorthD host (not an isolated VM). Each step runs one command and shows its output.\n' +
+      'Review and confirm to start; use Stop to cancel at any time.';
+  }
+
+  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt, extractSourceUrl: extractSourceUrl, hashText: hashText, needsUpdate: needsUpdate, buildRefreshPrompt: buildRefreshPrompt, parseData: parseData, rowsToTableHtml: rowsToTableHtml, buildDataPrompt: buildDataPrompt, shouldPollNow: shouldPollNow, nextPollAt: nextPollAt, computerUsePlan: computerUsePlan };
 })(typeof window !== 'undefined' ? window : globalThis);

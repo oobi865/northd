@@ -1369,6 +1369,9 @@
     $('#veyraOutput').innerHTML = '';
     $('#veyraStop').hidden = false;
     addActivity('Computer use', 'Task received. Planning an autonomous command loop.', 'run');
+    const plan = ComputerUseCore.computerUsePlan(task);
+    addActivity('Plan', plan, 'run');
+    if (!window.confirm(plan + '\n\nStart?')) { addActivity('Cancelled', 'Stopped before starting.', 'stopped'); veyraController = null; $('#veyraStop').hidden = true; return; }
     const chat = async (o) => P.chat({ model: clickModel(), signal: veyraController.signal, messages: [
       { role: 'system', content: o.system || '' },
       { role: 'user', content: o.user || '' },
