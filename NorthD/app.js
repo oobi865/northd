@@ -1333,81 +1333,74 @@ const PRICING = {
 const TIER_ORDER = ['free', 'plus', 'elite', 'pro', 'ultra'];
 function priceFor(id, cycle) { const p = PRICING[id] || { monthly: 0, yearly: 0 }; return p[cycle] || 0; }
 
+const WHOP_URLS = {
+  plus: 'https://whop.com/pixel-arts/plus-access-03',
+  elite: 'https://whop.com/pixel-arts/elite-access-1d',
+  pro: 'https://whop.com/pixel-arts/pro-access-62-5707',
+  ultra: 'https://whop.com/pixel-arts/ultra-access-dc',
+};
+const WHOP_PRICE = { plus: 22.99, elite: 44.99, pro: 74.99, ultra: 112.99 };
+
 function openCheckout(tierId, cycle) {
   const t = TIERS[tierId];
-  const p = PRICING[tierId] || { monthly: 0, yearly: 0 };
-  const amount = cycle === 'yearly' ? p.yearly : p.monthly;
-  const unit = cycle === 'yearly' ? '/year' : '/month';
-  const note = 'This build has no payment processor wired, so no card is charged. Applying applies the tier locally for testing. Connect a provider (e.g. Stripe) to take real payments.';
+  const whopUrl = WHOP_URLS[tierId];
+  const price = WHOP_PRICE[tierId];
+  const priceText = (price == null ? '0.00' : price.toFixed(2));
   const backdrop = P.showModal({
     title: 'Upgrade to ' + t.name,
     body: '<div class="stack gap-sm">' +
       '<div class="row between"><span class="small muted">Plan</span><strong>' + esc(t.name) + ' \u00B7 ' + esc(layoutForTier(tierId).name) + ' layout</strong></div>' +
-      '<div class="row between"><span class="small muted">Billing</span><strong>' + (cycle === 'yearly' ? 'Yearly' : 'Monthly') + '</strong></div>' +
-      '<div class="row between"><span class="small muted">Total due now</span><strong class="price-big">$' + amount + ' ' + unit + '</strong></div>' +
-      '<p class="tiny faint" style="line-height:1.6">' + esc(note) + '</p>' +
+      '<div class="row between"><span class="small muted">Price</span><strong>SAR ' + priceText + ' / month</strong></div>' +
+      '<p class="tiny faint" style="line-height:1.6">Purchase is handled by Whop (secure checkout) \u2014 choose monthly or yearly there. Or apply the tier locally for testing (no charge).</p>' +
       '</div>',
-    foot: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="confirmBuy">' + (amount === 0 ? 'Use tier' : 'Apply upgrade (demo)') + '</button>',
+    foot: '<button class="btn" data-close>Cancel</button>' +
+      (whopUrl ? '<a class="btn btn-primary" href="' + whopUrl + '" target="_blank" rel="noopener" id="buyWhop">Buy on Whop</a>' : '') +
+      '<button class="btn" id="applyLocal">Apply locally (test)</button>',
   });
-  backdrop.querySelector('#confirmBuy').addEventListener('click', () => {
-    activeProfile().tier = tierId;
-    saveProfiles();
-    P.closeModal();
-    applyTheme(); renderModelSelects(); renderVeyraLock();
-    P.toast(t.name + ' applied' + (amount === 0 ? '' : ' (local demo \u2014 no charge, no processor configured).'), 'ok');
+  const al = backdrop.querySelector('#applyLocal');
+  if (al) al.addEventListener('click', () => {
+    activeProfile().tier = tierId; saveProfiles();
+    P.closeModal(); applyTheme(); renderModelSelects(); renderVeyraLock();
+    P.toast(t.name + ' applied locally (test \u2014 no charge).', 'ok');
   });
 }
 
 function openTiers() {
-  let cycle = 'monthly';
-  function renderCards() {
-    const grid = backdrop.querySelector('#tierGrid'); if (!grid) return;
-    grid.innerHTML = TIER_ORDER.map((id) => {
-      const t = TIERS[id]; const current = activeProfile().tier === id;
-      const paid = id !== 'free';
-      const price = priceFor(id, cycle);
-      const priceLabel = paid ? '$' + price + '/' + (cycle === 'yearly' ? 'yr' : 'mo') : 'Free';
-      return '<button class="tier-card ' + (current ? 'current' : '') + (id === 'ultra' ? ' tier-ultra' : '') + '" data-tier="' + id + '">' +
-        '<h4>' + esc(t.name) + (current ? ' \u25CF' : '') + ' <span class="tier-layout">' + esc(layoutForTier(id).name) + ' layout</span></h4>' +
-        '<div class="tier-desc">' + esc(t.desc) + '</div>' +
-        '<div class="tier-price">' + priceLabel + (paid && id === 'ultra' ? ' <span class="tier-flag">complete</span>' : '') + '</div>' +
-        '<div class="tier-meta">' + t.models.length + ' models \u00B7 ' + t.requests + ' requests/hour</div>' +
-        '<div class="tier-feats">' + featureList(t).map((f) => '<span>' + esc(FEATURE_LABELS[f]) + '</span>').join('') + '</div>' +
-        '<div class="btn ' + (current ? 'btn-ghost' : 'btn-primary') + '">' + (current ? 'Current tier' : (paid ? 'Upgrade' : 'Use tier')) + '</div>' +
-        '</button>';
-    }).join('');
-    grid.querySelectorAll('[data-tier]').forEach((btn) => btn.addEventListener('click', () => {
-      const id = btn.dataset.tier;
-      if (activeProfile().tier === id) return;
-      if (id === 'free') {
-        activeProfile().tier = 'free'; saveProfiles();
-        P.closeModal(); applyTheme(); renderModelSelects(); renderVeyraLock();
-        P.toast('Free tier applied.', 'ok'); return;
-      }
-      P.closeModal();
-      openCheckout(id, cycle);
-    }));
-  }
   const backdrop = P.showModal({
     title: 'Experience tiers',
-    body: '<div class="billing"><span class="small muted">Billed</span>' +
-      '<div class="seg" id="billingSeg">' +
-      '<button data-cycle="monthly" class="' + (cycle === 'monthly' ? 'on' : '') + '">Monthly</button>' +
-      '<button data-cycle="yearly" class="' + (cycle === 'yearly' ? 'on' : '') + '">Yearly <span class="tiny faint">~2 months free</span></button>' +
-      '</div></div>' +
+    body: '<p class="small muted" style="margin:0 0 12px">Prices in SAR \u00B7 billing and checkout on Whop.</p>' +
       '<div class="tier-grid" id="tierGrid"></div>' +
-      '<p class="tiny faint" style="line-height:1.6;margin-top:10px">Tiers control model access, Veyra, split screen, wallpapers, schedules, integrations and hourly request limits. Free includes schedules and integrations. Paid tiers upgrade locally in this build (no payment processor wired \u2014 no charge); connect a provider to take real payments. Ultra is the complete experience.</p>',
+      '<p class="tiny faint" style="line-height:1.6;margin-top:10px">Tiers control model access, Veyra, split screen, wallpapers, schedules, integrations and hourly request limits. Free includes schedules and integrations. Ultra is the complete experience. This build has no automatic entitlement yet, so use \u201CApply locally (test)\u201D in checkout to try a tier without buying.</p>',
     foot: '<button class="btn" data-close>Close</button>',
   });
-  backdrop.querySelector('#billingSeg').querySelectorAll('[data-cycle]').forEach((b) => b.addEventListener('click', () => {
-    cycle = b.dataset.cycle;
-    backdrop.querySelectorAll('#billingSeg [data-cycle]').forEach((x) => x.classList.toggle('on', x === b));
-    renderCards();
+  backdrop.querySelector('#tierGrid').innerHTML = TIER_ORDER.map((id) => {
+    const t = TIERS[id]; const current = activeProfile().tier === id;
+    const paid = id !== 'free';
+    const price = WHOP_PRICE[id];
+    const priceLabel = paid ? 'SAR ' + price.toFixed(2) + '/mo' : 'Free';
+    return '<button class="tier-card ' + (current ? 'current' : '') + (id === 'ultra' ? ' tier-ultra' : '') + '" data-tier="' + id + '">' +
+      '<h4>' + esc(t.name) + (current ? ' \u25CF' : '') + ' <span class="tier-layout">' + esc(layoutForTier(id).name) + ' layout</span></h4>' +
+      '<div class="tier-desc">' + esc(t.desc) + '</div>' +
+      '<div class="tier-price">' + priceLabel + (paid && id === 'ultra' ? ' <span class="tier-flag">complete</span>' : '') + '</div>' +
+      '<div class="tier-meta">' + t.models.length + ' models \u00B7 ' + t.requests + ' requests/hour</div>' +
+      '<div class="tier-feats">' + featureList(t).map((f) => '<span>' + esc(FEATURE_LABELS[f]) + '</span>').join('') + '</div>' +
+      '<div class="btn ' + (current ? 'btn-ghost' : 'btn-primary') + '">' + (current ? 'Current tier' : (paid ? 'Buy on Whop' : 'Use free')) + '</div>' +
+      '</button>';
+  }).join('');
+  backdrop.querySelectorAll('[data-tier]').forEach((btn) => btn.addEventListener('click', () => {
+    const id = btn.dataset.tier;
+    if (activeProfile().tier === id) return;
+    if (id === 'free') {
+      activeProfile().tier = 'free'; saveProfiles();
+      P.closeModal(); applyTheme(); renderModelSelects(); renderVeyraLock();
+      P.toast('Free tier applied.', 'ok'); return;
+    }
+    P.closeModal();
+    openCheckout(id, 'monthly');
   }));
-  renderCards();
 }
 
-  function openProfiles() {
+function openProfiles() {
     const body = `<div class="stack gap-sm">
       ${profiles.map((p) => `
         <div class="row between" style="gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:11px">
