@@ -726,14 +726,21 @@
     return { res, data: await res.json().catch(() => ({})) };
   }
 
-  async function runCloudExecuted(command) {
+  async function runHostExecuted(command) {
     let { res, data } = await postCloudRun(command, false);
     if (data && data.dangerous) {
-      const ok = window.confirm('This command looks destructive:\n\n' + command + '\n\nRun it anyway?');
-      if (!ok) return { blocked: true, data: { dangerous: true, message: 'Cancelled \u2014 destructive command not run.' } };
+      const ok = window.confirm('This command looks destructive:\n\n' + command + '\n\nRun it anyway? (host — not sandboxed)');
+      if (!ok) return { blocked: true, data: { dangerous: true, message: 'Cancelled — destructive command not run.' } };
       ({ res, data } = await postCloudRun(command, true));
     }
-    return { res, data };
+    return { res, data: { ...data, hostFallback: true } };
+  }
+
+  async function runCloudExecuted(command) {
+    // Sandbox-first: try the isolated container; fall back to the host with a labeled notice.
+    const sb = await postSandboxRun(command).catch(() => ({ res: { ok: false }, data: {} }));
+    if (sb.data && sb.data.sandbox === true) return { res: sb.res, data: { ...sb.data, hostFallback: false } };
+    return await runHostExecuted(command);
   }
 
   async function postSandboxRun(command) {
@@ -769,7 +776,9 @@
       const { res, data } = await runCloudExecuted(command);
       if (!res.ok) return `Error: ${data.error || res.status}`;
       if (data && data.dangerous) return data.message || 'Destructive command cancelled.';
-      return renderCloudText(data);
+      let text = renderCloudText(data);
+      if (data && data.hostFallback) text += '\n\n[host fallback: sandbox unavailable — ran on the host, not isolated]';
+      return text;
     } catch (err) {
       return `Could not run command: ${err.message}`;
     }
@@ -1406,7 +1415,7 @@
         if (!res.ok) return { output: 'Sandbox unavailable: ' + (data.error || res.status), exitCode: 1 };
         return { output: data.output || '', exitCode: 0 };
       }
-      const { res, data, blocked } = await runCloudExecuted(command);
+      const { res, data, blocked } = await runHostExecuted(command);
       if (blocked) return { output: data.message || 'Cancelled.', exitCode: 1 };
       if (!res.ok) return { output: 'Command failed: ' + (data.error || res.status), exitCode: 1 };
       return { output: data.output || '', exitCode: 0 };
@@ -3032,14 +3041,20 @@ async function cloudRunCommand(command) {
   async function runVmCommand(command, type, confirm) {
     const out = $('#vmRunOut');
     if (!command) { if (out) out.textContent = 'Enter a command first.'; return; }
-    if (out) out.textContent = `running in a fresh ${type === 'mac' ? 'macOS' : 'Linux'} shell…\n`;
+    if (out) out.textContent = 'running in an isolated container…\n';
     try {
-      const res = await fetch('/api/cloud/run-vm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: type || 'linux', command, confirm: !!confirm }),
-      });
-      const data = await res.json().catch(() => ({}));
+      // Sandbox-first: isolated Docker container; fall back to a fresh VM (host) with a labeled note.
+      const sb = await postSandboxRun(command).catch(() => ({ res: { ok: false }, data: {} }));
+      let res, data, viaSandbox = false;
+      if (sb.data && sb.data.sandbox === true) { res = sb.res; data = sb.data; viaSandbox = true; }
+      else {
+        res = await fetch('/api/cloud/run-vm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: type || 'linux', command, confirm: !!confirm }),
+        });
+        data = await res.json().catch(() => ({}));
+      }
       if (data && data.dangerous) {
         if (!confirm) {
           const ok = window.confirm('This command looks destructive:\n\n' + command + '\n\nRun it in a fresh computer anyway?');
@@ -3054,6 +3069,7 @@ async function cloudRunCommand(command) {
       if (data.timedOut) text += '\n\n[timed out]';
       if (data.truncated) text += '\n\n[output truncated]';
       text += data.exitCode === null ? '\n\n[exit code: unknown]' : `\n\n[exit code: ${data.exitCode}]`;
+      text += viaSandbox ? '\n\n[sandboxed: isolated Docker container]' : '\n\n[fresh VM: host-side, not isolated]';
       if (out) out.textContent = text || '(no output)';
     } catch (err) {
       if (out) out.textContent = `Could not run: ${err.message}`;
