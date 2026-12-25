@@ -6,7 +6,7 @@ import path from 'path';
 const __dirname = new URL('.', import.meta.url).pathname;
 const app = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'app.js'), 'utf8');
 const start = app.indexOf('  /* ---------- ClickGPT commands: / ? ! ---------- */');
-const end = app.indexOf('  async function sendClick() {');
+const end = app.indexOf('  async function sendClick(');
 if (start < 0 || end < 0 || end <= start) {
   console.error('Could not locate the command dispatcher in NorthD/app.js');
   process.exit(1);
