@@ -1115,6 +1115,7 @@
         '<button class="btn btn-sm" data-preview="' + esc(p.id) + '">Preview</button>' +
         ((p.dataUrl || p.data || p.sourceUrl || p.description) ? '<button class="btn btn-sm" data-refresh="' + esc(p.id) + '">Refresh</button>' : '') +
         ((p.dataUrl || p.data) ? '<span class="tiny" style="color:var(--accent)">data</span>' : '<button class="btn btn-sm" data-bind="' + esc(p.id) + '">Data</button>') +
+        ((p.dataUrl || p.data) ? '<label class="tiny faint" style="display:flex;align-items:center;gap:6px">poll <select data-poll="' + esc(p.id) + '"><option value="0"' + (!p.pollMinutes ? ' selected' : '') + '>off</option><option value="5"' + (p.pollMinutes == 5 ? ' selected' : '') + '>5m</option><option value="15"' + (p.pollMinutes == 15 ? ' selected' : '') + '>15m</option><option value="30"' + (p.pollMinutes == 30 ? ' selected' : '') + '>30m</option><option value="60"' + (p.pollMinutes == 60 ? ' selected' : '') + '>60m</option></select></label>' : '') +
         '<label class="tiny faint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" data-auto="' + esc(p.id) + '"' + (p.autoUpdate === false ? '' : ' checked') + '> auto</label>' +
         '<button class="btn btn-sm btn-danger" data-del="' + esc(p.id) + '">Delete</button>' +
       '</div>').join('');
@@ -1167,7 +1168,7 @@
         const dp = ComputerUseCore.buildDataPrompt(page, JSON.stringify(parsed.rows));
         const answer = await P.chat({ model: clickModel(), messages: [{ role: 'system', content: dp.system }, { role: 'user', content: dp.user }] });
         const html = String(answer || '').replace(/^```html/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
-        const updated = updatePage(page.id, { html: html || page.html, dataHash: ComputerUseCore.hashText(dataRaw), updatedAt: Date.now() });
+        const updated = updatePage(page.id, { html: html || page.html, dataHash: ComputerUseCore.hashText(dataRaw), updatedAt: Date.now(), lastPolledAt: Date.now() });
         P.toast('Page updated from data.');
         return updated;
       }
@@ -1217,7 +1218,7 @@
       if (parsed.error) { P.toast('Could not parse data: ' + parsed.error, 'warn'); return; }
       data = raw; dataHash = ComputerUseCore.hashText(raw);
     }
-    updatePage(page.id, { dataUrl: dataUrl, data: data, dataFormat: format, dataHash: dataHash, autoUpdate: true });
+    updatePage(page.id, { dataUrl: dataUrl, data: data, dataFormat: format, dataHash: dataHash, autoUpdate: true, pollMinutes: 0 });
     P.toast(isUrl ? 'Page bound to a data URL (fetches on refresh).' : 'Page bound to pasted data.');
     renderPagesModal();
   }
@@ -1225,6 +1226,32 @@
     const b = e.target.closest('[data-bind]');
     if (b) bindData(getPage(b.dataset.bind));
   });
+
+  var pollingInFlight = new Set();
+  async function pollDuePages() {
+    if (document.hidden) return;
+    const now = Date.now();
+    for (const p of data.pages.slice()) {
+      if (!(p.dataUrl || p.data)) continue;
+      if (!(Number(p.pollMinutes || 0) > 0)) continue;
+      if (!ComputerUseCore.shouldPollNow(p, now)) continue;
+      if (pollingInFlight.has(p.id)) continue;
+      pollingInFlight.add(p.id);
+      try {
+        updatePage(p.id, { lastPolledAt: Date.now() });
+        await refreshPage(p);
+      } catch (e) { /* ignore poll errors */ }
+      finally { pollingInFlight.delete(p.id); }
+    }
+  }
+  function startPagePoller() {
+    if (window.__northdPoller) return;
+    window.__northdPoller = true;
+    setInterval(pollDuePages, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pollDuePages(); });
+    setTimeout(pollDuePages, 15000);
+  }
+  startPagePoller();
 
   function renderPagesModal() {
     const backdrop = P.showModal({
@@ -1244,6 +1271,10 @@
     backdrop.querySelectorAll('[data-auto]').forEach((b) => b.addEventListener('change', () => {
       updatePage(b.dataset.auto, { autoUpdate: b.checked });
       P.toast('Auto-update ' + (b.checked ? 'on' : 'off') + '.');
+    }));
+    backdrop.querySelectorAll('[data-poll]').forEach((sel) => sel.addEventListener('change', () => {
+      updatePage(sel.dataset.poll, { pollMinutes: Number(sel.value) });
+      P.toast('Polling every ' + (sel.value === '0' ? 'off' : sel.value + 'm') + '.');
     }));
   }
   document.getElementById('openPages')?.addEventListener('click', () => renderPagesModal());

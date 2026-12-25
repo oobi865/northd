@@ -162,5 +162,22 @@
     return { system: system, user: user };
   }
 
-  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt, extractSourceUrl: extractSourceUrl, hashText: hashText, needsUpdate: needsUpdate, buildRefreshPrompt: buildRefreshPrompt, parseData: parseData, rowsToTableHtml: rowsToTableHtml, buildDataPrompt: buildDataPrompt };
+  function shouldPollNow(page, now) {
+    if (!page) return false;
+    if (!(page.dataUrl || page.data)) return false;
+    var mins = Number(page.pollMinutes || 0);
+    if (!(mins > 0)) return false;
+    var last = Number(page.lastPolledAt || 0);
+    return (now - last) >= mins * 60000;
+  }
+
+  function nextPollAt(page, now) {
+    if (!page || !(page.dataUrl || page.data)) return null;
+    var mins = Number(page.pollMinutes || 0);
+    if (!(mins > 0)) return null;
+    var last = Number(page.lastPolledAt || 0);
+    return last + mins * 60000;
+  }
+
+  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt, extractSourceUrl: extractSourceUrl, hashText: hashText, needsUpdate: needsUpdate, buildRefreshPrompt: buildRefreshPrompt, parseData: parseData, rowsToTableHtml: rowsToTableHtml, buildDataPrompt: buildDataPrompt, shouldPollNow: shouldPollNow, nextPollAt: nextPollAt };
 })(typeof window !== 'undefined' ? window : globalThis);
