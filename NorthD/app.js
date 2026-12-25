@@ -311,6 +311,7 @@
       downloads: [],
       usage: { count: 0, start: 0 },
       clickChat: [],
+      pages: [],
       buddyWeek: null,
       schedules: [],
       integrations: [],
@@ -790,6 +791,8 @@
     '/model                show the current model\n' +
     '/tier                 show tier and request limit\n' +
     '/terminal             open the Terminal tab\n' +
+    '/page  <desc>         build a small HTML page and save it\n' +
+    '/pages               list saved pages\n' +
     '/settings             open settings\n' +
     '/buddy                hatch or view this week\'s buddy\n' +
     '/help                 this list\n' +
@@ -927,6 +930,35 @@
             ? 'This week\'s buddy has hatched. Next egg: ' + weekKey(new Date(Date.now() + 7 * 86400000)) + '.'
             : "There's an egg on the new tab this week. Hatch it, or run /buddy again.");
           return true;
+        case 'page': case 'new': case 'build':
+          if (!arg) { reply('Usage: /page <what to build>'); return true; }
+          if (!useRequest()) { reply('No request budget this hour.'); return true; }
+          reply('Building a page…');
+          (async () => {
+            try {
+              const tab = activeTab();
+              let context = '';
+              if (tab && tab.url && !tab.newtab) {
+                try { const pg = await P.fetchPage(tab.url); context = `Current page: ${pg.title || pg.url}\n${pg.text.slice(0, 20000)}\n\n`; } catch { /* no context */ }
+              }
+              const raw = await P.chat({
+                model: clickModel(),
+                messages: [
+                  { role: 'system', content: 'You build small, self-contained HTML pages. Reply with ONLY one complete HTML document (<!doctype html> ... </html>), no markdown fences and no explanation. Make it clean, responsive, and useful for: ' + arg },
+                  { role: 'user', content: context + 'Build: ' + arg },
+                ],
+              });
+              const html = String(raw || '').replace(/^```html/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
+              const page = savePage({ title: arg.slice(0, 140), url: 'built:' + Date.now(), html: html || '<p>(empty page)</p>' });
+              reply('Page built and saved: ' + page.title + ' — open it with /pages.');
+              pagePreviewModal(page);
+            } catch (e) { reply('Page build failed: ' + errorText(e)); }
+          })();
+          return true;
+        case 'pages': case 'page-list':
+          renderPagesModal();
+          reply('Opened Pages.');
+          return true;
         default:
           reply(`Unknown / command: /${name} — try /help`);
           return true;
@@ -1023,6 +1055,57 @@
     $('#clickInput').value = `Explain this selection and flag anything uncertain:\n\n${selected}`;
     sendClick();
   }
+
+  /* ---------- Pages (build / save / continue) ---------- */
+  function newPageId() { return 'pg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8); }
+  function savePage(page) {
+    const p = Object.assign({ id: newPageId(), createdAt: Date.now() }, page || {});
+    data.pages.push(p);
+    if (data.pages.length > 200) data.pages = data.pages.slice(-200);
+    saveData();
+    return p;
+  }
+  function deletePage(id) {
+    data.pages = data.pages.filter((p) => p.id !== id);
+    saveData();
+  }
+  function pagesListHTML(pages) {
+    if (!pages.length) return '<p class="small muted">No pages yet. Use /page &lt;description&gt; to build one.</p>';
+    return pages.slice().reverse().map((p) =>
+      '<div class="row between" style="gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px">' +
+        '<div class="grow"><strong style="font-size:13px">' + esc(p.title || 'Untitled') + '</strong>' +
+        '<div class="tiny faint">' + esc(p.url || 'built page') + ' · ' + new Date(p.createdAt || Date.now()).toLocaleString() + '</div></div>' +
+        '<button class="btn btn-sm" data-preview="' + esc(p.id) + '">Preview</button>' +
+        '<button class="btn btn-sm btn-danger" data-del="' + esc(p.id) + '">Delete</button>' +
+      '</div>').join('');
+  }
+  function pagePreviewModal(page) {
+    const backdrop = P.showModal({
+      title: page.title || 'Page',
+      body: '<iframe title="page preview" style="width:100%;height:56vh;border:1px solid var(--border);border-radius:10px;background:#fff" sandbox="allow-scripts allow-forms allow-popups allow-downloads"></iframe>' +
+            '<p class="tiny faint" style="margin:10px 0 0">Sandboxed preview. Save from /pages to keep it.</p>',
+      foot: '<button class="btn" data-close>Close</button>',
+    });
+    const frame = backdrop.querySelector('iframe');
+    if (frame) frame.srcdoc = page.html || '<p>(empty page)</p>';
+  }
+  function renderPagesModal() {
+    const backdrop = P.showModal({
+      title: 'Pages',
+      body: '<div class="stack gap-sm">' + pagesListHTML(data.pages) + '</div>',
+      foot: '<button class="btn" data-close>Close</button>',
+    });
+    backdrop.querySelectorAll('[data-preview]').forEach((b) => b.addEventListener('click', () => {
+      const p = data.pages.find((x) => x.id === b.dataset.preview);
+      if (p) pagePreviewModal(p);
+    }));
+    backdrop.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+      deletePage(b.dataset.del);
+      P.toast('Page deleted.', 'ok');
+      renderPagesModal();
+    }));
+  }
+  document.getElementById('openPages')?.addEventListener('click', () => renderPagesModal());
 
   /* ---------- Veyra ---------- */
 
