@@ -1531,6 +1531,18 @@
     if (pause) pause.addEventListener('click', () => toggleClickPause(pause));
     const stop = document.getElementById('clickStop');
     if (stop) stop.addEventListener('click', () => { if (clickController) clickController.abort(); P.toast('Stop requested.', 'stopped'); });
+    const mic = document.getElementById('clickMic');
+    if (mic) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { mic.addEventListener('click', () => P.toast('Speech recognition not supported in this browser.', 'warn')); return; }
+      mic.addEventListener('click', () => {
+        const rec = new SR(); rec.lang = 'en-US'; let said = '';
+        rec.onresult = (e) => { said = Array.from(e.results).map((r) => r[0].transcript).join(''); };
+        rec.onerror = (e) => P.toast('Mic error: ' + (e.error || 'unknown'), 'warn');
+        rec.onend = () => { const ta = document.getElementById('clickInput'); if (ta && said) { ta.value = said; ta.dispatchEvent(new Event('input', { bubbles: true })); } };
+        try { rec.start(); } catch (err) { P.toast('Mic unavailable: ' + err.message, 'warn'); }
+      });
+    }
   })();
 
   async function runVeyraComputerUse(task) {
