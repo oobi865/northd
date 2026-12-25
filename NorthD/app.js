@@ -793,6 +793,7 @@
     '/terminal             open the Terminal tab\n' +
     '/page  <desc>         build a small HTML page and save it\n' +
     '/pages               list saved pages\n' +
+    '/selsummary         summarize the current selection\n' +
     '/settings             open settings\n' +
     '/buddy                hatch or view this week\'s buddy\n' +
     '/help                 this list\n' +
@@ -959,6 +960,18 @@
           renderPagesModal();
           reply('Opened Pages.');
           return true;
+        case 'selsummary': case 'selsum':
+          (function () {
+            const selected = ($('#selectionText').value || window.getSelection()?.toString() || '').trim();
+            if (!selected) { reply('Select text on the page or paste it into the box first.'); return true; }
+            $('#selectionText').value = '';
+            const tab = activeTab();
+            const page = tab?.url && !tab.newtab ? { title: tab.title, url: tab.url } : null;
+            const { system, user } = ComputerUseCore.buildSelectionPrompt(selected, page, 'summarize');
+            $('#clickInput').value = user;
+            sendClick(system);
+            return true;
+          })();
         default:
           reply(`Unknown / command: /${name} — try /help`);
           return true;
@@ -994,7 +1007,7 @@
     return false;
   }
 
-  async function sendClick() {
+  async function sendClick(systemOverride) {
     const text = $('#clickInput').value.trim();
     if (!text) return;
     $('#clickInput').value = '';
@@ -1016,9 +1029,10 @@
 
     const model = clickModel();
     try {
+      const system = systemOverride ? { role: 'system', content: systemOverride } : null;
       const answer = await P.chat({
         model,
-        messages: [...data.clickChat.slice(-40).map((m) => ({ role: m.role, content: m.content })), { role: 'user', content: message }],
+        messages: [system, ...data.clickChat.slice(-40).map((m) => ({ role: m.role, content: m.content })), { role: 'user', content: message }].filter(Boolean),
       });
       appendClick({ role: 'assistant', content: answer });
     } catch (err) {
@@ -1033,14 +1047,13 @@
     $('#summarizePage').disabled = true;
     try {
       const page = await P.fetchPage(tab.url);
-      const answer = await P.chat({
-        model: clickModel(),
-        messages: [
-          { role: 'system', content: 'Summarize the page for a browser user. Start with the key point, then 3–6 short bullets. Say if the page is not readable.' },
-          { role: 'user', content: `URL: ${page.url}\nTitle: ${page.title}\n\n${page.text.slice(0, 40000)}` },
-        ],
-      });
-      appendClick({ role: 'assistant', content: `**Summary — ${page.title || tab.url}\n\n${answer}` });
+      if (ComputerUseCore.looksUnreadable(page.text)) {
+        appendClick({ role: 'assistant', content: `**Summary — ${page.title || tab.url}\n\nThis page looks unreadable (too little usable text, or mostly links/captcha). Try a readable article, or paste the text into the selection box and use “Summarize selection”.`, error: true });
+        return;
+      }
+      const { system, user, truncated } = ComputerUseCore.buildSummaryPrompt(page);
+      const answer = await P.chat({ model: clickModel(), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
+      appendClick({ role: 'assistant', content: `**Summary — ${page.title || tab.url}${truncated ? ' (long page: head + tail used)' : ''}\n\n${answer}` });
     } catch (err) {
       appendClick({ role: 'assistant', content: errorText(err), error: true });
     } finally {
@@ -1052,9 +1065,24 @@
     const selected = ($('#selectionText').value || window.getSelection()?.toString() || '').trim();
     if (!selected) return P.toast('Select text on the page or paste it into the box first.', 'warn');
     $('#selectionText').value = '';
-    $('#clickInput').value = `Explain this selection and flag anything uncertain:\n\n${selected}`;
-    sendClick();
+    const tab = activeTab();
+    const page = tab?.url && !tab.newtab ? { title: tab.title, url: tab.url } : null;
+    const { system, user } = ComputerUseCore.buildSelectionPrompt(selected, page, 'explain');
+    $('#clickInput').value = user;
+    sendClick(system);
   }
+
+  function summarizeSelection() {
+    const selected = ($('#selectionText').value || window.getSelection()?.toString() || '').trim();
+    if (!selected) return P.toast('Select text on the page or paste it into the box first.', 'warn');
+    $('#selectionText').value = '';
+    const tab = activeTab();
+    const page = tab?.url && !tab.newtab ? { title: tab.title, url: tab.url } : null;
+    const { system, user } = ComputerUseCore.buildSelectionPrompt(selected, page, 'summarize');
+    $('#clickInput').value = user;
+    sendClick(system);
+  }
+  document.getElementById('summarizeSelection')?.addEventListener('click', summarizeSelection);
 
   /* ---------- Pages (build / save / continue) ---------- */
   function newPageId() { return 'pg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8); }

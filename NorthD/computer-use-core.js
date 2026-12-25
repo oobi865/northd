@@ -48,5 +48,44 @@
     return { answer: '', steps: history, stopped: false, limit: true };
   }
 
-  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction };
+  function looksUnreadable(text) {
+    var t = String(text == null ? '' : text).trim();
+    if (t.length < 400) return true;
+    if (/just a moment|enable javascript|access denied|captcha|403 forbidden|cloudflare|checking your browser/i.test(t) && t.length < 4000) return true;
+    var words = t.split(/\s+/).filter(Boolean).length;
+    if (words < 80) return true;
+    var links = (t.match(/https?:\/\//g) || []).length;
+    if (links > t.length / 120) return true;
+    return false;
+  }
+
+  function chunkPageText(text, maxChars) {
+    maxChars = maxChars || 60000;
+    var t = String(text == null ? '' : text);
+    if (t.length <= maxChars) return t;
+    var head = t.slice(0, Math.floor(maxChars * 0.65));
+    var tail = t.slice(-Math.floor(maxChars * 0.35));
+    return head + '\n\n[...middle omitted…]\n\n' + tail;
+  }
+
+  function buildSummaryPrompt(page) {
+    var text = chunkPageText(page.text, 60000);
+    var system = 'You are a precise editor summarizing a web page for a browser user. Use only the provided text. Do not invent facts. If the text is not readable, say so in one line.';
+    var user = 'URL: ' + (page.url || '') + '\nTitle: ' + (page.title || '') + '\n\n' + text +
+      '\n\nReturn exactly:\nTL;DR: <one sentence>\nKey points:\n- <5-8 short bullets>\nNumbers/dates: <only facts present, else "none">\nIf you only read one thing: <one line>';
+    return { system: system, user: user, truncated: String(page.text || '').length > 60000 };
+  }
+
+  function buildSelectionPrompt(selection, page, mode) {
+    var isSum = mode === 'summarize';
+    var system = 'You explain or summarize a selected passage. Use only the provided text. Do not invent facts. Flag anything uncertain, ambiguous, or context-dependent.';
+    var src = (page && (page.title || page.url)) ? 'Source: ' + (page.title || page.url) + (page.url ? ' — ' + page.url : '') + '\n\n' : '';
+    var fmt = isSum
+      ? 'Summary: <1-3 sentences>\nKey points:\n- <3-6 short bullets>\nUncertain / needs context: <bullets, or "none">\nIf you only read one thing: <one line>'
+      : 'Meaning: <plain-language explanation>\nSummary: <1-3 sentences>\nUncertain / needs context: <bullets, or "none">\nIf you only read one thing: <one line>';
+    var user = src + 'Selection:\n' + String(selection == null ? '' : selection) + '\n\nReturn exactly:\n' + fmt;
+    return { system: system, user: user };
+  }
+
+  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt };
 })(typeof window !== 'undefined' ? window : globalThis);
