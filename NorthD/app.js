@@ -1113,17 +1113,30 @@
         '<div class="grow"><strong style="font-size:13px">' + esc(p.title || 'Untitled') + '</strong>' +
         '<div class="tiny faint">' + esc(p.url || 'built page') + ' · ' + new Date(p.createdAt || Date.now()).toLocaleString() + '</div></div>' +
         '<button class="btn btn-sm" data-preview="' + esc(p.id) + '">Preview</button>' +
-        (p.sourceUrl || p.description ? '<button class="btn btn-sm" data-refresh="' + esc(p.id) + '">Refresh</button>' : '') +
+        ((p.dataUrl || p.data || p.sourceUrl || p.description) ? '<button class="btn btn-sm" data-refresh="' + esc(p.id) + '">Refresh</button>' : '') +
+        ((p.dataUrl || p.data) ? '<span class="tiny" style="color:var(--accent)">data</span>' : '<button class="btn btn-sm" data-bind="' + esc(p.id) + '">Data</button>') +
         '<label class="tiny faint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" data-auto="' + esc(p.id) + '"' + (p.autoUpdate === false ? '' : ' checked') + '> auto</label>' +
         '<button class="btn btn-sm btn-danger" data-del="' + esc(p.id) + '">Delete</button>' +
       '</div>').join('');
   }
   function pagePreviewModal(page) {
+    let dataPreview = '';
+    if (page.data || page.dataUrl) {
+      if (page.data) {
+        const parsed = ComputerUseCore.parseData(page.data, page.dataFormat || 'json');
+        dataPreview = parsed.error
+          ? '<p class="tiny faint" style="margin:10px 0 0">Data parse error: ' + esc(parsed.error) + '</p>'
+          : '<p class="tiny faint" style="margin:10px 0 0">Data preview (' + parsed.rows.length + ' rows):' + ComputerUseCore.rowsToTableHtml(parsed.rows) + '</p>';
+      } else {
+        dataPreview = '<p class="tiny faint" style="margin:10px 0 0">Data bound to a URL. Open Refresh to fetch and render it.</p>';
+      }
+    }
+    const canRefresh = !!(page.sourceUrl || page.description || page.dataUrl || page.data);
     const backdrop = P.showModal({
       title: page.title || 'Page',
       body: '<iframe title="page preview" style="width:100%;height:56vh;border:1px solid var(--border);border-radius:10px;background:#fff" sandbox="allow-scripts allow-forms allow-popups allow-downloads"></iframe>' +
-            '<p class="tiny faint" style="margin:10px 0 0">Sandboxed preview. ' + (page.sourceUrl || page.description ? 'Refresh pulls the latest source (skips the model if unchanged).' : 'No source to refresh.') + '</p>',
-      foot: '<button class="btn"' + (page.sourceUrl || page.description ? ' data-refresh-preview>Refresh</button>' : '') + '<button class="btn" data-close>Close</button>',
+            '<p class="tiny faint" style="margin:10px 0 0">Sandboxed preview. ' + (canRefresh ? 'Refresh pulls the latest source/data (skips the model if unchanged).' : 'No source or data to refresh.') + '</p>' + dataPreview,
+      foot: '<button class="btn"' + (canRefresh ? ' data-refresh-preview>Refresh</button>' : '') + '<button class="btn" data-close>Close</button>',
     });
     const frame = backdrop.querySelector('iframe');
     if (frame) frame.srcdoc = page.html || '<p>(empty page)</p>';
@@ -1133,14 +1146,31 @@
     };
     const rb = backdrop.querySelector('[data-refresh-preview]');
     if (rb) rb.addEventListener('click', doRefresh);
-    if (page.autoUpdate !== false && page.sourceUrl) setTimeout(doRefresh, 0);
-  }
-  async function refreshPage(page) {
+    if (page.autoUpdate !== false && canRefresh) setTimeout(doRefresh, 0);
+  }  async function refreshPage(page) {
     if (!page) return null;
-    if (!page.sourceUrl && !page.description) { P.toast('No source or description to refresh from.', 'warn'); return null; }
+    if (!page.sourceUrl && !page.description && !page.data && !page.dataUrl) { P.toast('No source, data, or description to refresh from.', 'warn'); return null; }
     if (!useRequest()) { P.toast('No request budget this hour.', 'warn'); return null; }
     P.toast('Refreshing page…');
     try {
+      if (page.dataUrl || page.data) {
+        let dataRaw = page.data || '';
+        if (page.dataUrl) {
+          const pres = await fetch('/api/proxy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: page.dataUrl, method: 'GET' }) });
+          const pj = await pres.json();
+          if (!pj.ok) { P.toast('Could not fetch data: ' + (pj.error || pres.status), 'warn'); return null; }
+          dataRaw = typeof pj.body === 'string' ? pj.body : JSON.stringify(pj.body);
+        }
+        if (!ComputerUseCore.needsUpdate(page, dataRaw)) { P.toast('Up to date — no data changes.'); return null; }
+        const parsed = ComputerUseCore.parseData(dataRaw, page.dataFormat || 'json');
+        if (parsed.error) { P.toast('Data parse error: ' + parsed.error, 'warn'); return null; }
+        const dp = ComputerUseCore.buildDataPrompt(page, JSON.stringify(parsed.rows));
+        const answer = await P.chat({ model: clickModel(), messages: [{ role: 'system', content: dp.system }, { role: 'user', content: dp.user }] });
+        const html = String(answer || '').replace(/^```html/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
+        const updated = updatePage(page.id, { html: html || page.html, dataHash: ComputerUseCore.hashText(dataRaw), updatedAt: Date.now() });
+        P.toast('Page updated from data.');
+        return updated;
+      }
       let newText = '';
       if (page.sourceUrl) {
         const src = await P.fetchPage(page.sourceUrl);
@@ -1171,6 +1201,30 @@
       return null;
     }
   }
+
+  function bindData(page) {
+    if (!page) return;
+    const input = window.prompt('Bind this page to data: paste JSON/CSV, or give a public JSON/CSV URL.', page.dataUrl || '');
+    if (input === null) return;
+    const raw = input.trim();
+    if (!raw) return;
+    const isUrl = /^https?:\/\//i.test(raw);
+    const format = isUrl ? 'json' : (/^\s*[\[{]/.test(raw) ? 'json' : 'csv');
+    let dataUrl = null, data = null, dataHash = null;
+    if (isUrl) { dataUrl = raw; }
+    else {
+      const parsed = ComputerUseCore.parseData(raw, format);
+      if (parsed.error) { P.toast('Could not parse data: ' + parsed.error, 'warn'); return; }
+      data = raw; dataHash = ComputerUseCore.hashText(raw);
+    }
+    updatePage(page.id, { dataUrl: dataUrl, data: data, dataFormat: format, dataHash: dataHash, autoUpdate: true });
+    P.toast(isUrl ? 'Page bound to a data URL (fetches on refresh).' : 'Page bound to pasted data.');
+    renderPagesModal();
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-bind]');
+    if (b) bindData(getPage(b.dataset.bind));
+  });
 
   function renderPagesModal() {
     const backdrop = P.showModal({

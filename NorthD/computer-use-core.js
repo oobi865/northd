@@ -111,5 +111,56 @@
     return { system: system, user: user };
   }
 
-  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt, extractSourceUrl: extractSourceUrl, hashText: hashText, needsUpdate: needsUpdate, buildRefreshPrompt: buildRefreshPrompt };
+  function parseData(text, format) {
+    var t = String(text == null ? '' : text).trim();
+    if (!t) return { rows: [], error: 'empty' };
+    try {
+      var looksCsv = format === 'csv' || (format !== 'json' && /^\s*["']?[A-Za-z_][^,\r\n]*,[^\r\n]*\r?\n/.test(t));
+      if (looksCsv) {
+        var lines = t.split(/\r?\n/).filter(function (l) { return l.trim() !== ''; });
+        if (!lines.length) return { rows: [], error: 'empty' };
+        function split(line) {
+          var out = [], cur = '', q = false;
+          for (var i = 0; i < line.length; i++) {
+            var c = line[i];
+            if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+            else { if (c === '"') q = true; else if (c === ',') { out.push(cur); cur = ''; } else cur += c; }
+          }
+          out.push(cur);
+          return out;
+        }
+        var header = split(lines[0]).map(function (h) { return h.trim(); });
+        var rows = lines.slice(1).map(function (l) {
+          var vals = split(l), o = {};
+          header.forEach(function (h, i) { o[h] = vals[i] != null ? vals[i] : ''; });
+          return o;
+        });
+        return { rows: rows, error: null };
+      }
+      var j = JSON.parse(t);
+      var arr = Array.isArray(j) ? j : (j.data || j.items || j.rows || j.results || (j && typeof j === 'object' ? [j] : []));
+      if (!Array.isArray(arr)) return { rows: [], error: 'no array' };
+      return { rows: arr.map(function (r) { return (r && typeof r === 'object') ? r : { value: r }; }), error: null };
+    } catch (e) { return { rows: [], error: e.message }; }
+  }
+
+  function rowsToTableHtml(rows) {
+    if (!rows || !rows.length) return '<p class="small muted">No data.</p>';
+    var cols = Array.from(new Set(rows.flatMap(function (r) { return Object.keys(r || {}); })));
+    function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+    var head = '<tr>' + cols.map(function (c) { return '<th style="text-align:left;padding:6px 10px;border-bottom:1px solid #ddd">' + esc(c) + '</th>'; }).join('') + '</tr>';
+    var body = rows.slice(0, 200).map(function (r) {
+      return '<tr>' + cols.map(function (c) { return '<td style="padding:6px 10px;border-bottom:1px solid #eee">' + esc(r[c]) + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    return '<div style="overflow:auto;max-height:50vh"><table style="border-collapse:collapse;font-size:13px">' + head + body + '</table></div>';
+  }
+
+  function buildDataPrompt(page, dataText) {
+    var system = 'You build or update a small web page from structured data. Render the data as a clean table (and/or cards), preserve the page design, use only the provided data, and invent no facts. Reply with ONLY one complete HTML document, no fences or explanation.';
+    var user = 'Page title: ' + (page.title || '') + '\n\nData (rows as JSON):\n' + String(dataText || '').slice(0, 60000) +
+      '\n\nRender the data in the page (a table is fine) while keeping its look. Return only the full HTML document.';
+    return { system: system, user: user };
+  }
+
+  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt, extractSourceUrl: extractSourceUrl, hashText: hashText, needsUpdate: needsUpdate, buildRefreshPrompt: buildRefreshPrompt, parseData: parseData, rowsToTableHtml: rowsToTableHtml, buildDataPrompt: buildDataPrompt };
 })(typeof window !== 'undefined' ? window : globalThis);
