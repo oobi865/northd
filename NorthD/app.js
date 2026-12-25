@@ -15,9 +15,9 @@
 
   const TIERS = {
     free: {
-      name: 'Free', desc: 'Essential browsing and basic AI help.', requests: 20,
-      models: ['openai-gpt-4-1-mini'],
-      features: { veyra: false, split: false, wallpaper: false, voice: true, favorites: false },
+      name: 'Free', desc: 'Essential browsing and basic AI help, with the free Pollinations model and Veyra.', requests: 20,
+      models: ['pollinations-free'],
+      features: { veyra: true, split: false, wallpaper: false, voice: true, favorites: false },
     },
     plus: {
       name: 'Plus', desc: 'More capable models, voice and better organization.', requests: 60,

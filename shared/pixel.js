@@ -67,6 +67,12 @@
       description: 'Voice-first conversations and speech processing.',
     },
     {
+      id: 'pollinations-free', name: 'Free (Pollinations)', short: 'Free', family: 'External', provider: 'Free',
+      providerId: 'openai', upstream: 'openai', kind: 'external',
+      capabilities: ['chat', 'write', 'code', 'research'],
+      description: 'Free no-key model via Pollinations. Rate-limited (1 reply/45s) and capped near 16k prompt chars.',
+    },
+    {
       id: 'openai-gpt-4-1-mini', name: 'GPT-4.1 mini', short: 'GPT-4.1 mini', family: 'External', provider: 'OpenAI',
       providerId: 'openai', upstream: 'gpt-4.1-mini', kind: 'external',
       capabilities: ['chat', 'write', 'code', 'research'],
