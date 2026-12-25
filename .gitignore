@@ -8,3 +8,6 @@
 *.hermes/cache/pruned/*
 .env.*
 !.env.example
+
+# runtime poll store
+server/data/

@@ -20,6 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, execSync, execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
+const PollCore = require('./poll-core');
 
 const ROOT = path.resolve(__dirname, '..');
 const ARTIFACTS = path.join(ROOT, 'NorthD', 'Apple', 'dist');
@@ -1072,6 +1073,55 @@ function serveStatic(req, res, url) {
   });
 }
 
+const POLL_FILE = path.join(__dirname, 'data', 'poll.json');
+function loadPollJobs() { try { const a = JSON.parse(fs.readFileSync(POLL_FILE, 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } }
+function savePollJobs(jobs) { try { fs.mkdirSync(path.dirname(POLL_FILE), { recursive: true }); fs.writeFileSync(POLL_FILE, JSON.stringify(jobs, null, 2)); } catch (e) { /* ignore */ } }
+
+async function pollFetch(url) {
+  let target;
+  try { target = new URL(url); } catch { return { ok: false, status: 0, error: 'Invalid URL.' }; }
+  if (isPrivateHost(target.hostname)) return { ok: false, status: 0, error: 'Local and private-network addresses are blocked.' };
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const upstream = await fetch(target, { redirect: 'manual', signal: ctrl.signal, headers: { 'User-Agent': 'NorthD-Poll/1.0' } });
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    return { ok: upstream.status < 400, status: upstream.status, body: buf.subarray(0, 20000).toString('utf8') };
+  } catch (e) {
+    return { ok: false, status: 0, error: e.name === 'AbortError' ? 'Poll timed out.' : e.message.slice(0, 300) };
+  } finally { clearTimeout(t); }
+}
+
+async function pollJob(job) {
+  const j = PollCore.normalizeJob(job);
+  const r = await pollFetch(j.url);
+  const now = Date.now();
+  if (!r.ok) return { lastPolledAt: now, lastStatus: 'error', lastError: r.error || 'fetch failed', lastFetchedAt: 0, sample: null, changed: false };
+  const hash = PollCore.hashText(r.body);
+  const changed = j.lastHash !== hash;
+  return { lastPolledAt: now, lastStatus: changed ? 'changed' : 'unchanged', lastError: null, lastFetchedAt: now, lastHash: hash, sample: r.body.slice(0, 20000), changed };
+}
+
+let pollTickRunning = false;
+async function pollTick() {
+  if (pollTickRunning) return;
+  pollTickRunning = true;
+  try {
+    const jobs = loadPollJobs();
+    const due = PollCore.dueJobs(jobs, Date.now());
+    if (!due.length) return;
+    for (const j of due) {
+      const result = await pollJob(j);
+      const idx = jobs.findIndex((x) => x.id === j.id);
+      if (idx >= 0) jobs[idx] = Object.assign({}, jobs[idx], result);
+    }
+    savePollJobs(jobs);
+  } catch (e) { /* ignore poll tick errors */ }
+  finally { pollTickRunning = false; }
+}
+setInterval(pollTick, 30000);
+setTimeout(pollTick, 5000);
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
@@ -1189,6 +1239,52 @@ Read before each job; append after each job. The user can edit or clear this.
       const idx = veAgentsIndex(); idx.push({ id, name }); fs.writeFileSync(path.join(VEYRA_AGENTS_DIR, 'index.json'), JSON.stringify(idx, null, 2));
       return sendJson(res, 200, { ok: true, id });
     } catch (e) { return sendJson(res, 500, { error: 'Write failed' }); }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/poll/add') {
+    if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+    let body = ''; for await (const c of req) body += c;
+    let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const token = String((data && data.token) || '').trim();
+    if (!token) return sendJson(res, 400, { error: 'token required' });
+    const u = String((data && data.url) || '');
+    let target; try { target = new URL(u); } catch { return sendJson(res, 400, { error: 'valid url required' }); }
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return sendJson(res, 400, { error: 'http(s) only' });
+    if (isPrivateHost(target.hostname)) return sendJson(res, 400, { error: 'Local and private-network addresses are blocked.' });
+    const intervalMinutes = Math.min(1440, Math.max(1, Number(data && data.intervalMinutes) || 0));
+    if (!(intervalMinutes > 0)) return sendJson(res, 400, { error: 'intervalMinutes 1..1440 required' });
+    const jobs = loadPollJobs();
+    const job = PollCore.normalizeJob(Object.assign({}, data, { token, url: u, intervalMinutes, id: randomUUID(), lastPolledAt: 0 }));
+    jobs.push(job); savePollJobs(jobs);
+    return sendJson(res, 200, job);
+  }
+  if (req.method === 'GET' && url.pathname === '/api/poll/list') {
+    const token = String(url.searchParams.get('token') || '');
+    if (!token) return sendJson(res, 400, { error: 'token required' });
+    return sendJson(res, 200, loadPollJobs().filter((j) => j.token === token));
+  }
+  if (req.method === 'POST' && url.pathname === '/api/poll/delete') {
+    let body = ''; for await (const c of req) body += c;
+    let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const token = String((data && data.token) || ''), id = String((data && data.id) || '');
+    if (!token || !id) return sendJson(res, 400, { error: 'token/id required' });
+    const jobs = loadPollJobs(); const before = jobs.length;
+    savePollJobs(jobs.filter((j) => !(j.token === token && j.id === id)));
+    return sendJson(res, 200, { ok: jobs.length !== before });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/poll/poll') {
+    if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+    let body = ''; for await (const c of req) body += c;
+    let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const token = String((data && data.token) || ''), id = String((data && data.id) || '');
+    if (!token || !id) return sendJson(res, 400, { error: 'token/id required' });
+    const jobs = loadPollJobs(); const job = jobs.find((j) => j.token === token && j.id === id);
+    if (!job) return sendJson(res, 404, { error: 'not found' });
+    const result = await pollJob(job);
+    const idx = jobs.findIndex((j) => j.token === token && j.id === id);
+    if (idx >= 0) jobs[idx] = Object.assign({}, jobs[idx], result);
+    savePollJobs(jobs);
+    return sendJson(res, 200, Object.assign({ id, url: job.url }, result));
   }
 
   if (req.method === 'POST' && url.pathname === '/api/chat') return handleChat(req, res);

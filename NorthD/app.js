@@ -1116,6 +1116,8 @@
         ((p.dataUrl || p.data || p.sourceUrl || p.description) ? '<button class="btn btn-sm" data-refresh="' + esc(p.id) + '">Refresh</button>' : '') +
         ((p.dataUrl || p.data) ? '<span class="tiny" style="color:var(--accent)">data</span>' : '<button class="btn btn-sm" data-bind="' + esc(p.id) + '">Data</button>') +
         ((p.dataUrl || p.data) ? '<label class="tiny faint" style="display:flex;align-items:center;gap:6px">poll <select data-poll="' + esc(p.id) + '"><option value="0"' + (!p.pollMinutes ? ' selected' : '') + '>off</option><option value="5"' + (p.pollMinutes == 5 ? ' selected' : '') + '>5m</option><option value="15"' + (p.pollMinutes == 15 ? ' selected' : '') + '>15m</option><option value="30"' + (p.pollMinutes == 30 ? ' selected' : '') + '>30m</option><option value="60"' + (p.pollMinutes == 60 ? ' selected' : '') + '>60m</option></select></label>' : '') +
+        ((p.dataUrl) ? '<label class="tiny faint" style="display:flex;align-items:center;gap:6px">srv <select data-serverpoll="' + esc(p.id) + '"><option value="0"' + (!p.serverJobId ? ' selected' : '') + '>off</option><option value="5"' + (p.serverMinutes == 5 ? ' selected' : '') + '>5m</option><option value="15"' + (p.serverMinutes == 15 ? ' selected' : '') + '>15m</option><option value="30"' + (p.serverMinutes == 30 ? ' selected' : '') + '>30m</option><option value="60"' + (p.serverMinutes == 60 ? ' selected' : '') + '>60m</option></select></label>' : '') +
+        ((p.dataUrl && p.serverJobId) ? '<button class="btn btn-sm" data-serversync="' + esc(p.id) + '">Sync</button>' : '') +
         '<label class="tiny faint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" data-auto="' + esc(p.id) + '"' + (p.autoUpdate === false ? '' : ' checked') + '> auto</label>' +
         '<button class="btn btn-sm btn-danger" data-del="' + esc(p.id) + '">Delete</button>' +
       '</div>').join('');
@@ -1137,7 +1139,7 @@
       title: page.title || 'Page',
       body: '<iframe title="page preview" style="width:100%;height:56vh;border:1px solid var(--border);border-radius:10px;background:#fff" sandbox="allow-scripts allow-forms allow-popups allow-downloads"></iframe>' +
             '<p class="tiny faint" style="margin:10px 0 0">Sandboxed preview. ' + (canRefresh ? 'Refresh pulls the latest source/data (skips the model if unchanged).' : 'No source or data to refresh.') + '</p>' + dataPreview,
-      foot: '<button class="btn"' + (canRefresh ? ' data-refresh-preview>Refresh</button>' : '') + '<button class="btn" data-close>Close</button>',
+      foot: '<button class="btn"' + (canRefresh ? ' data-refresh-preview>Refresh</button>' : '') + (page.serverJobId ? ' data-serversync-preview>Sync server</button>' : '') + '<button class="btn" data-close>Close</button>',
     });
     const frame = backdrop.querySelector('iframe');
     if (frame) frame.srcdoc = page.html || '<p>(empty page)</p>';
@@ -1148,7 +1150,11 @@
     const rb = backdrop.querySelector('[data-refresh-preview]');
     if (rb) rb.addEventListener('click', doRefresh);
     if (page.autoUpdate !== false && canRefresh) setTimeout(doRefresh, 0);
-  }  async function refreshPage(page) {
+    const sp = backdrop.querySelector('[data-serversync-preview]');
+    if (sp) sp.addEventListener('click', async () => { const u = await syncPageFromServer(page); if (u && frame) frame.srcdoc = u.html || frame.srcdoc; });
+    if (page.serverJobId) setTimeout(() => syncPageFromServer(page).then((u) => { if (u && frame) frame.srcdoc = u.html || frame.srcdoc; }), 0);
+  }
+  async function refreshPage(page) {
     if (!page) return null;
     if (!page.sourceUrl && !page.description && !page.data && !page.dataUrl) { P.toast('No source, data, or description to refresh from.', 'warn'); return null; }
     if (!useRequest()) { P.toast('No request budget this hour.', 'warn'); return null; }
@@ -1252,6 +1258,60 @@
     setTimeout(pollDuePages, 15000);
   }
   startPagePoller();
+
+  function ensurePollToken() {
+    if (!data.pollToken) {
+      data.pollToken = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('t' + Date.now() + Math.random().toString(16).slice(2));
+      saveData();
+    }
+    return data.pollToken;
+  }
+  async function pollAdd(url, format, minutes) {
+    const token = ensurePollToken();
+    const res = await fetch('/api/poll/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, url, format: format || 'json', intervalMinutes: minutes }) });
+    const j = await res.json().catch(() => null);
+    if (!j || !j.id) { P.toast('Could not start server poll: ' + (j && j.error || res.status), 'warn'); return null; }
+    return j;
+  }
+  async function pollSync(id) {
+    const token = ensurePollToken();
+    const res = await fetch('/api/poll/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, id }) });
+    return await res.json().catch(() => null);
+  }
+  async function syncPageFromServer(page) {
+    if (!page || !page.serverJobId) { P.toast('No server job for this page.', 'warn'); return null; }
+    P.toast('Syncing from server…');
+    const r = await pollSync(page.serverJobId);
+    if (!r) { P.toast('Sync failed.', 'warn'); return null; }
+    if (!r.changed) { P.toast('Up to date — no data changes.'); return null; }
+    if (!r.sample) { P.toast('No sample stored.', 'warn'); return null; }
+    const parsed = ComputerUseCore.parseData(r.sample, page.dataFormat || 'json');
+    if (parsed.error) { P.toast('Data parse error: ' + parsed.error, 'warn'); return null; }
+    const dp = ComputerUseCore.buildDataPrompt(page, JSON.stringify(parsed.rows));
+    const answer = await P.chat({ model: clickModel(), messages: [{ role: 'system', content: dp.system }, { role: 'user', content: dp.user }] });
+    const html = String(answer || '').replace(/^```html/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
+    updatePage(page.id, { html: html || page.html, dataHash: ComputerUseCore.hashText(r.sample), updatedAt: Date.now() });
+    P.toast('Page updated from server data.');
+    return getPage(page.id);
+  }
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-serverpoll]');
+    if (!sel) return;
+    (async () => {
+      const p = getPage(sel.dataset.serverpoll);
+      if (!p) return;
+      if (sel.value === '0') { updatePage(p.id, { serverJobId: null, serverMinutes: 0 }); P.toast('Server poll off.'); renderPagesModal(); return; }
+      const job = await pollAdd(p.dataUrl, p.dataFormat || 'json', Number(sel.value));
+      if (job) { updatePage(p.id, { serverJobId: job.id, serverMinutes: Number(sel.value) }); P.toast('Server poll every ' + sel.value + 'm (backend cron).'); renderPagesModal(); }
+    })();
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-serversync], [data-serversync-preview]');
+    if (!b) return;
+    const id = b.dataset.serversync || b.dataset.serversyncPreview;
+    const p = getPage(id);
+    if (p) syncPageFromServer(p).then((u) => { if (u) renderPagesModal(); });
+  });
 
   function renderPagesModal() {
     const backdrop = P.showModal({
