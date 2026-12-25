@@ -141,15 +141,9 @@
   <section id="pricing" class="reveal">
     <h2>Five layouts, one product.</h2>
     <p class="sub">Pick a layout. Upgrade when you need more models, automation or the complete Ultra workspace.</p>
-    <div class="billing-row">
-      <span class="small muted">Billed</span>
-      <div class="seg" id="billingSeg">
-        <button data-cycle="monthly" class="on">Monthly</button>
-        <button data-cycle="yearly">Yearly <span class="tiny faint">~2 months free</span></button>
-      </div>
-    </div>
+    <p class="small muted" style="margin:0 0 14px">Monthly price shown · choose monthly or yearly on Whop</p>
     <div id="pricing-list" class="pricing-list"></div>
-    <p class="tiny faint" style="margin-top:16px;line-height:1.6">Prototype pricing. This build has no payment processor wired, so upgrading applies locally in the app with no charge; connect a provider to take real payments.</p>
+    <p class="tiny faint" style="margin-top:16px;line-height:1.6">Secure checkout by Whop — choose monthly or yearly on the product page.</p>
   </section>
 
   <section id="download" class="reveal">
@@ -285,44 +279,31 @@
       document.getElementById('verify').textContent = 'Start the Pixel Arts server to enable downloads.';
     });
 
-  // ---- pricing ----
-  const PRICING = {
-    free:  { monthly: 0, yearly: 0 },
-    plus:  { monthly: 6, yearly: 60 },
-    elite: { monthly: 12, yearly: 120 },
-    pro:   { monthly: 20, yearly: 200 },
-    ultra: { monthly: 30, yearly: 300 },
-  };
+  // ---- pricing (live Whop storefront) ----
   const TIER_PRICING = [
-    { id: 'free',  name: 'Free',  layout: 'Essentials', blurb: 'Core browsing: tabs, voice, schedules and integrations.', feats: 'Tabs · Voice · Schedules · Integrations' },
-    { id: 'plus',  name: 'Plus',  layout: 'Dashboard',  blurb: 'More capable models and split screen.', feats: 'Better models · Split screen' },
-    { id: 'elite', name: 'Elite', layout: 'Workspace',  blurb: 'Advanced models, research, coding and custom wallpapers.', feats: 'Advanced models · Research · Coding · Wallpapers' },
-    { id: 'pro',   name: 'Pro',   layout: 'Studio',     blurb: 'Professional workspace with approval-based Veyra actions and favorites.', feats: 'Approval-based Veyra · Favorites · Schedules · Integrations' },
-    { id: 'ultra', name: 'Ultra', layout: 'Nexus',      blurb: 'The complete experience: everything, plus automation.', feats: 'Everything · Automation', ultra: true },
+    { id: 'free',  name: 'Free',  layout: 'Essentials', blurb: 'Core browsing: tabs, voice, schedules and integrations.', feats: 'Tabs · Voice · Schedules · Integrations', price: null, url: null },
+    { id: 'plus',  name: 'Plus',  layout: 'Dashboard',  blurb: 'More capable models and split screen.', feats: 'Better models · Split screen', price: 22.99, url: 'https://whop.com/pixel-arts/plus-access-03' },
+    { id: 'elite', name: 'Elite', layout: 'Workspace',  blurb: 'Advanced models, research, coding and custom wallpapers.', feats: 'Advanced models · Research · Coding · Wallpapers', price: 44.99, url: 'https://whop.com/pixel-arts/elite-access-1d' },
+    { id: 'pro',   name: 'Pro',   layout: 'Studio',     blurb: 'Professional workspace with approval-based Veyra actions and favorites.', feats: 'Approval-based Veyra · Favorites · Schedules · Integrations', price: 74.99, url: 'https://whop.com/pixel-arts/pro-access-62-5707' },
+    { id: 'ultra', name: 'Ultra', layout: 'Nexus',      blurb: 'The complete experience: everything, plus automation.', feats: 'Everything · Automation', ultra: true, price: 112.99, url: 'https://whop.com/pixel-arts/ultra-access-dc' },
   ];
-  function priceFor(id, cycle) { const p = PRICING[id] || { monthly: 0, yearly: 0 }; return p[cycle] || 0; }
-  function renderPricing(cycle) {
+  function renderPricing() {
     document.getElementById('pricing-list').innerHTML = TIER_PRICING.map(t => {
-      const paid = t.id !== 'free';
-      const price = priceFor(t.id, cycle);
-      const priceHtml = paid
-        ? '$' + price + ' <span class="per">/' + (cycle === 'yearly' ? 'yr' : 'mo') + '</span>'
-        : 'Free';
+      const priceHtml = t.price == null
+        ? 'Free'
+        : 'SAR ' + t.price.toFixed(2) + ' <span class="per">/ month</span>';
+      const cta = t.url
+        ? '<a href="' + t.url + '" style="font-size:13px">Get on Whop</a>'
+        : '<span class="tiny faint">Free in the app</span>';
       return '<div class="pricing-row' + (t.ultra ? ' is-ultra' : '') + '">' +
         '<div><div class="name">' + t.name + '</div><div class="layout">' + t.layout + ' layout</div></div>' +
         '<div class="blurb">' + t.blurb + '</div>' +
         '<div class="feats">' + t.feats + '</div>' +
-        '<div class="price">' + priceHtml + '<br><a href="/NorthD/" style="font-size:13px">' + (paid ? 'Upgrade in the app' : 'Use free') + '</a></div>' +
+        '<div class="price">' + priceHtml + '<br>' + cta + '</div>' +
         '</div>';
     }).join('');
   }
-  let cycle = 'monthly';
-  renderPricing(cycle);
-  document.getElementById('billingSeg').querySelectorAll('[data-cycle]').forEach(b => b.addEventListener('click', () => {
-    cycle = b.dataset.cycle;
-    document.querySelectorAll('#billingSeg [data-cycle]').forEach(x => x.classList.toggle('on', x === b));
-    renderPricing(cycle);
-  }));
+  renderPricing();
 
   // ---- scroll reveal ----
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
