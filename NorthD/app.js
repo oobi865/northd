@@ -887,7 +887,6 @@
         case 'help': case 'commands': case 'all':
           reply('Commands:\n' + BANG_HELP + '\n\n/' + SLASH_HELP.replace(/^\//, ''));
           return true;
-        case 'run': case 'exec': case 'cmd':
         case 'computer': case 'computeruse': case 'auto':
           if (!arg) { reply('Usage: !computer <task> — run an autonomous command loop on the cloud computer.'); return true; }
           (async () => {
@@ -910,6 +909,7 @@
             } catch (e) { reply('Computer use error: ' + errorText(e)); }
           })();
           return true;
+        case 'run': case 'exec': case 'cmd':
           if (!arg) { reply('Usage: !run <command>'); return true; }
           reply('$' + arg + '\n\n' + (await runCloudAndGet(arg)));
           return true;
