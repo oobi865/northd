@@ -939,8 +939,9 @@
             try {
               const tab = activeTab();
               let context = '';
+              let sourceUrl = null, sourceHash = null;
               if (tab && tab.url && !tab.newtab) {
-                try { const pg = await P.fetchPage(tab.url); context = `Current page: ${pg.title || pg.url}\n${pg.text.slice(0, 20000)}\n\n`; } catch { /* no context */ }
+                try { const pg = await P.fetchPage(tab.url); context = `Current page: ${pg.title || pg.url}\n${pg.text.slice(0, 20000)}\n\n`; sourceUrl = pg.url; sourceHash = ComputerUseCore.hashText(pg.text); } catch { /* no context */ }
               }
               const raw = await P.chat({
                 model: clickModel(),
@@ -950,7 +951,7 @@
                 ],
               });
               const html = String(raw || '').replace(/^```html/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
-              const page = savePage({ title: arg.slice(0, 140), url: 'built:' + Date.now(), html: html || '<p>(empty page)</p>' });
+              const page = savePage({ title: arg.slice(0, 140), url: 'built:' + Date.now(), html: html || '<p>(empty page)</p>', description: arg, sourceUrl: sourceUrl, sourceHash: sourceHash, autoUpdate: true });
               reply('Page built and saved: ' + page.title + ' — open it with /pages.');
               pagePreviewModal(page);
             } catch (e) { reply('Page build failed: ' + errorText(e)); }
@@ -1097,6 +1098,14 @@
     data.pages = data.pages.filter((p) => p.id !== id);
     saveData();
   }
+  function getPage(id) { return data.pages.find((p) => p.id === id) || null; }
+  function updatePage(id, patch) {
+    const p = getPage(id);
+    if (!p) return null;
+    Object.assign(p, patch);
+    saveData();
+    return p;
+  }
   function pagesListHTML(pages) {
     if (!pages.length) return '<p class="small muted">No pages yet. Use /page &lt;description&gt; to build one.</p>';
     return pages.slice().reverse().map((p) =>
@@ -1104,6 +1113,8 @@
         '<div class="grow"><strong style="font-size:13px">' + esc(p.title || 'Untitled') + '</strong>' +
         '<div class="tiny faint">' + esc(p.url || 'built page') + ' · ' + new Date(p.createdAt || Date.now()).toLocaleString() + '</div></div>' +
         '<button class="btn btn-sm" data-preview="' + esc(p.id) + '">Preview</button>' +
+        (p.sourceUrl || p.description ? '<button class="btn btn-sm" data-refresh="' + esc(p.id) + '">Refresh</button>' : '') +
+        '<label class="tiny faint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" data-auto="' + esc(p.id) + '"' + (p.autoUpdate === false ? '' : ' checked') + '> auto</label>' +
         '<button class="btn btn-sm btn-danger" data-del="' + esc(p.id) + '">Delete</button>' +
       '</div>').join('');
   }
@@ -1111,12 +1122,56 @@
     const backdrop = P.showModal({
       title: page.title || 'Page',
       body: '<iframe title="page preview" style="width:100%;height:56vh;border:1px solid var(--border);border-radius:10px;background:#fff" sandbox="allow-scripts allow-forms allow-popups allow-downloads"></iframe>' +
-            '<p class="tiny faint" style="margin:10px 0 0">Sandboxed preview. Save from /pages to keep it.</p>',
-      foot: '<button class="btn" data-close>Close</button>',
+            '<p class="tiny faint" style="margin:10px 0 0">Sandboxed preview. ' + (page.sourceUrl || page.description ? 'Refresh pulls the latest source (skips the model if unchanged).' : 'No source to refresh.') + '</p>',
+      foot: '<button class="btn"' + (page.sourceUrl || page.description ? ' data-refresh-preview>Refresh</button>' : '') + '<button class="btn" data-close>Close</button>',
     });
     const frame = backdrop.querySelector('iframe');
     if (frame) frame.srcdoc = page.html || '<p>(empty page)</p>';
+    const doRefresh = async () => {
+      const updated = await refreshPage(page);
+      if (updated && frame) frame.srcdoc = updated.html || frame.srcdoc;
+    };
+    const rb = backdrop.querySelector('[data-refresh-preview]');
+    if (rb) rb.addEventListener('click', doRefresh);
+    if (page.autoUpdate !== false && page.sourceUrl) setTimeout(doRefresh, 0);
   }
+  async function refreshPage(page) {
+    if (!page) return null;
+    if (!page.sourceUrl && !page.description) { P.toast('No source or description to refresh from.', 'warn'); return null; }
+    if (!useRequest()) { P.toast('No request budget this hour.', 'warn'); return null; }
+    P.toast('Refreshing page…');
+    try {
+      let newText = '';
+      if (page.sourceUrl) {
+        const src = await P.fetchPage(page.sourceUrl);
+        if (ComputerUseCore.looksUnreadable(src.text)) { P.toast('Source looks unreadable; keeping the current page.', 'warn'); return null; }
+        newText = src.text;
+      } else {
+        const tab = activeTab();
+        let ctx = '';
+        if (tab && tab.url && !tab.newtab) { try { const pg = await P.fetchPage(tab.url); ctx = pg.text.slice(0, 20000); } catch { /* no context */ } }
+        const raw = await P.chat({ model: clickModel(), messages: [
+          { role: 'system', content: 'You rebuild a small self-contained HTML page. Reply with ONLY one complete HTML document, no fences/explanation.' },
+          { role: 'user', content: `Rebuild this page, updated: ${page.description}\\n\\nCurrent context:\\n${ctx}` },
+        ]});
+        const html = String(raw || '').replace(/^```html/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
+        const updated = updatePage(page.id, { html: html || page.html, updatedAt: Date.now() });
+        P.toast('Page rebuilt from description.');
+        return updated;
+      }
+      if (!ComputerUseCore.needsUpdate(page, newText)) { P.toast('Up to date — no changes in the source.'); return null; }
+      const { system, user } = ComputerUseCore.buildRefreshPrompt(page, newText);
+      const raw = await P.chat({ model: clickModel(), messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
+      const html = String(raw || '').replace(/^```html/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
+      const updated = updatePage(page.id, { html: html || page.html, sourceHash: ComputerUseCore.hashText(newText), updatedAt: Date.now() });
+      P.toast('Page updated from source.');
+      return updated;
+    } catch (e) {
+      P.toast('Refresh failed: ' + errorText(e), 'warn');
+      return null;
+    }
+  }
+
   function renderPagesModal() {
     const backdrop = P.showModal({
       title: 'Pages',
@@ -1127,10 +1182,14 @@
       const p = data.pages.find((x) => x.id === b.dataset.preview);
       if (p) pagePreviewModal(p);
     }));
-    backdrop.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
-      deletePage(b.dataset.del);
-      P.toast('Page deleted.', 'ok');
-      renderPagesModal();
+    backdrop.querySelectorAll('[data-refresh]').forEach((b) => b.addEventListener('click', async () => {
+      const p = getPage(b.dataset.refresh);
+      const updated = await refreshPage(p);
+      if (updated) { renderPagesModal(); P.toast('Refreshed.'); }
+    }));
+    backdrop.querySelectorAll('[data-auto]').forEach((b) => b.addEventListener('change', () => {
+      updatePage(b.dataset.auto, { autoUpdate: b.checked });
+      P.toast('Auto-update ' + (b.checked ? 'on' : 'off') + '.');
     }));
   }
   document.getElementById('openPages')?.addEventListener('click', () => renderPagesModal());

@@ -87,5 +87,29 @@
     return { system: system, user: user };
   }
 
-  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt };
+  function extractSourceUrl(url) {
+    var u = String(url == null ? '' : url);
+    return /^https?:\/\//i.test(u) ? u : null;
+  }
+
+  function hashText(text) {
+    var s = String(text == null ? '' : text);
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36);
+  }
+
+  function needsUpdate(page, newText) {
+    if (!page || !page.sourceHash) return true;
+    return hashText(newText) !== page.sourceHash;
+  }
+
+  function buildRefreshPrompt(page, newText) {
+    var system = 'You update an existing web page to reflect fresh source content. Preserve its design, structure, and tone. Use only the provided new content; do not invent facts. Reply with ONLY one complete HTML document, no fences or explanation.';
+    var user = 'Existing page title: ' + (page.title || '') + '\n\nNew source content:\n' + String(newText || '').slice(0, 60000) +
+      '\n\nUpdate the page so it reflects this new content while keeping its look. Return only the full HTML document.';
+    return { system: system, user: user };
+  }
+
+  global.ComputerUseCore = { runComputerUseLoop: runComputerUseLoop, parseAction: parseAction, looksUnreadable: looksUnreadable, chunkPageText: chunkPageText, buildSummaryPrompt: buildSummaryPrompt, buildSelectionPrompt: buildSelectionPrompt, extractSourceUrl: extractSourceUrl, hashText: hashText, needsUpdate: needsUpdate, buildRefreshPrompt: buildRefreshPrompt };
 })(typeof window !== 'undefined' ? window : globalThis);
