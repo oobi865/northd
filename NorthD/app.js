@@ -895,15 +895,14 @@
             const chat = async (o) => P.chat({ model: clickModel(), messages: [
               { role: 'system', content: o.system || '' }, { role: 'user', content: o.user || '' },
             ]});
-            const runCommand = async (command) => {
-              const { res, data, blocked } = await runCloudExecuted(command);
-              if (blocked) return { output: data.message || 'Cancelled.', exitCode: 1 };
-              if (!res.ok) return { output: 'Command failed: ' + (data.error || res.status), exitCode: 1 };
-              return { output: data.output || '', exitCode: 0 };
-            };
+            clickController = new AbortController();
+            const clickLive = document.getElementById('clickLive');
+            const runCommand = async (command) => runCloudStreamed(command, clickLive);
             try {
               const result = await ComputerUseCore.runComputerUseLoop({
                 chat, runCommand, task: arg, maxSteps: 6, systemPrompt: COMPUTER_USE_SYSTEM,
+                shouldStop: () => !!(clickController && clickController.signal.aborted),
+                getSteer: clickGetSteer, consumeSteer: clickConsumeSteer, waitIfPaused: clickWaitIfPaused,
                 onStep: (s) => { if (s.phase === 'run') reply('Step ' + s.step + ': $' + s.command.split('\n')[0].slice(0, 120)); },
               });
               if (result.limit) reply('Reached the step limit without a final answer. Last steps:\n' + result.steps.map((h) => '$' + h.command + '\n' + String(h.output).slice(0, 500)).join('\n\n'));
@@ -1465,6 +1464,75 @@
     }
   })();
 
+  let clickSteer = '';
+  let clickPaused = false;
+  let clickPauseResolve = null;
+  let clickController = null;
+  function clickGetSteer() { return clickSteer; }
+  function clickConsumeSteer() { clickSteer = ''; }
+  function clickWaitIfPaused() {
+    if (!clickPaused) return Promise.resolve();
+    return new Promise((res) => { clickPauseResolve = res; });
+  }
+  function toggleClickPause(btn) {
+    clickPaused = !clickPaused;
+    if (!clickPaused && clickPauseResolve) { const r = clickPauseResolve; clickPauseResolve = null; r(); }
+    if (btn) btn.textContent = clickPaused ? '\u25b6 Resume' : '\u275a\u275a Pause';
+  }
+  function appendLiveTo(text, outEl) {
+    if (!outEl) return;
+    if (!outEl.dataset.live) { outEl.innerHTML = '<pre class="live-out"></pre>'; outEl.dataset.live = '1'; }
+    outEl.querySelector('pre').textContent += text;
+  }
+  // Stream a cloud command live (sandbox when on), falling back to the sandbox-first runner.
+  async function runCloudStreamed(command, outEl) {
+    if (sandboxMode()) {
+      try {
+        const res = await fetch('/api/cloud/sandbox/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          body: JSON.stringify({ command }),
+        });
+        if (res.ok && res.body) {
+          const reader = res.body.getReader(); const dec = new TextDecoder();
+          let buf = '', output = '', exitCode = 0, done = false;
+          while (true) {
+            const { value, done: sd } = await reader.read(); if (sd) break;
+            buf += dec.decode(value, { stream: true });
+            let idx;
+            while ((idx = buf.indexOf('\n\n')) !== -1) {
+              const raw = buf.slice(0, idx); buf = buf.slice(idx + 2);
+              const line = raw.split('\n').find((l) => l.startsWith('data: '));
+              if (!line) continue;
+              let obj; try { obj = JSON.parse(line.slice(6)); } catch { continue; }
+              if (obj.chunk != null) { output += obj.chunk; appendLiveTo(obj.chunk, outEl); }
+              if (obj.done) { exitCode = obj.exitCode == null ? 0 : obj.exitCode; done = true; break; }
+              if (obj.error) { appendLiveTo('\n[stream error: ' + obj.error + ']', outEl); done = true; break; }
+            }
+            if (done) break;
+          }
+          try { reader.cancel(); } catch {}
+          return { output, exitCode };
+        }
+      } catch (e) { /* fall through */ }
+    }
+    const { res, data, blocked } = await runCloudExecuted(command);
+    if (blocked) return { output: data.message || 'Cancelled.', exitCode: 1 };
+    if (!res.ok) return { output: 'Command failed: ' + (data.error || res.status), exitCode: 1 };
+    return { output: data.output || '', exitCode: 0 };
+  }
+  (function wireClickControls() {
+    const setSteer = document.getElementById('clickSetSteer');
+    if (setSteer) setSteer.addEventListener('click', () => {
+      const v = ((document.getElementById('clickSteer') || {}).value || '').trim();
+      if (v) { clickSteer = v; const inp = document.getElementById('clickSteer'); if (inp) inp.value = ''; P.toast('Steer set — applies to the next step.', 'done'); }
+    });
+    const pause = document.getElementById('clickPause');
+    if (pause) pause.addEventListener('click', () => toggleClickPause(pause));
+    const stop = document.getElementById('clickStop');
+    if (stop) stop.addEventListener('click', () => { if (clickController) clickController.abort(); P.toast('Stop requested.', 'stopped'); });
+  })();
+
   async function runVeyraComputerUse(task) {
     if (!can('veyra')) return openTiers();
     if (!useRequest()) return;
@@ -1555,22 +1623,16 @@
       if (!$('#veyraBrowse').checked) throw new Error('Enable the Browse web permission first.');
       if (!$('#veyraAI').checked) throw new Error('Enable the Use AI model permission first.');
 
-      const cloudCmd = $('#veyraComputer').checked ? extractCloudCommand(task) : null;
+      const steer = veyraGetSteer(); if (steer) veyraConsumeSteer();
+      const effectiveTask = steer ? task + '\n\nSTEER: ' + steer : task;
+      const cloudCmd = $('#veyraComputer').checked ? extractCloudCommand(effectiveTask) : null;
       let cloudOutput = '';
       if (cloudCmd) {
         addActivity('Computer', `Running a command in the cloud computer: ${cloudCmd.split('\n')[0].slice(0, 80)}`);
         try {
-          const { res, data, blocked } = await runCloudExecuted(cloudCmd);
-          if (blocked) {
-            cloudOutput = data.message || 'Cancelled.';
-            addActivity('Computer', cloudOutput, 'error');
-          } else if (res.ok && !(data && data.dangerous)) {
-            cloudOutput = data.output || '';
-            addActivity('Computer', 'Command finished.', 'done');
-          } else {
-            cloudOutput = `Command failed: ${data.error || res.status}`;
-            addActivity('Computer', cloudOutput, 'error');
-          }
+          const streamed = await runCloudStreamed(cloudCmd, $('#veyraOutput'));
+          cloudOutput = streamed.output || '';
+          addActivity('Computer', 'Command finished.' + (streamed.exitCode === 0 ? '' : ' (exit ' + streamed.exitCode + ')'), streamed.exitCode === 0 ? 'done' : 'error');
         } catch (err) {
           cloudOutput = `Could not run the command: ${err.message}`;
           addActivity('Computer', cloudOutput, 'error');
@@ -1606,7 +1668,7 @@
         signal: veyraController.signal,
         messages: [
           { role: 'system', content: veyraSystemPrompt },
-          { role: 'user', content: `Task: ${task}\n\nPage: ${page.title || page.url}\nURL: ${page.url}\n\n${page.text.slice(0, 40000)}${cloudOutput ? `\n\nCloud computer output:\n${cloudOutput.slice(0, 20000)}` : ''}` },
+          { role: 'user', content: `Task: ${effectiveTask}\n\nPage: ${page.title || page.url}\nURL: ${page.url}\n\n${page.text.slice(0, 40000)}${cloudOutput ? `\n\nCloud computer output:\n${cloudOutput.slice(0, 20000)}` : ''}` },
         ],
       });
       addActivity('Analyze', 'Answer ready.', 'done');

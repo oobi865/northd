@@ -172,6 +172,13 @@
             <div class="nd-side-composer">
               <textarea id="clickInput" rows="2" placeholder="Ask ClickGPT…  (/help, ? question, !run cmd)"></textarea>
               <button class="btn btn-primary" id="clickSend">Send</button>
+              <div class="row gap-sm" style="margin-top:6px">
+                <input class="input grow" id="clickSteer" placeholder="Steer (!computer) — next step" />
+                <button class="btn btn-sm" id="clickSetSteer">Set steer</button>
+                <button class="btn btn-sm" id="clickPause" hidden>Pause</button>
+                <button class="btn btn-sm" id="clickStop" hidden>Stop</button>
+              </div>
+              <div id="clickLive"></div>
             </div>
             <div class="nd-quick-actions">
               <button class="btn btn-sm" id="summarizePage">Summarize page</button>
