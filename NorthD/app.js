@@ -32,12 +32,12 @@
     pro: {
       name: 'Pro', desc: 'Professional workspace with approval-based Veyra actions.', requests: 400,
       models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
-      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: true },
+      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: true, schedules: true, integrations: true },
     },
     ultra: {
       name: 'Ultra', desc: 'The complete NorthD experience, all in one workspace.', requests: 1000,
       models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
-      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: true, everything: true },
+      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: true, schedules: true, integrations: true, automation: true, everything: true },
     },
   };
 
@@ -53,7 +53,7 @@
     return LAYOUTS[tierId] || LAYOUTS.free;
   }
 
-  const FEATURE_LABELS = { veyra: 'Veyra agent', split: 'Split screen', wallpaper: 'Custom wallpapers', voice: 'Voice', favorites: 'Favorites', everything: 'Everything' };
+  const FEATURE_LABELS = { veyra: 'Veyra agent', split: 'Split screen', wallpaper: 'Custom wallpapers', voice: 'Voice', favorites: 'Favorites', schedules: 'Schedules', integrations: 'Integrations', automation: 'Automation', everything: 'Everything' };
   function featureList(t) { return Object.keys(FEATURE_LABELS).filter((k) => t.features[k]); }
 
   const THEMES = {
@@ -209,6 +209,47 @@
       nt: 'radial-gradient(900px 620px at 50% 0%, rgba(192,107,255,.20), transparent 62%), #0a0a1f',
       scrim: 'linear-gradient(rgba(6,6,16,.62), rgba(6,6,16,.25))',
       swatch: 'linear-gradient(135deg,#7c8cff,#c06bff)' },
+
+    crimson: {
+      name: 'Crimson Nocturne', bg: '#140a0d', panel: '#221016', panel2: '#331a22',
+      text: '#fdeef0', muted: '#d3a9b4', faint: '#9c7c86',
+      accent: '#ff5d73', accent2: '#ff8a5b', accentSoft: 'rgba(255,93,115,.16)',
+      border: 'rgba(255,93,115,.18)', borderStrong: 'rgba(255,93,115,.34)',
+      glass: 'rgba(255,235,240,.06)', glassStrong: 'rgba(255,235,240,.12)',
+      nt: 'radial-gradient(900px 620px at 20% 18%, rgba(255,93,115,.26), transparent 62%), radial-gradient(780px 600px at 84% 84%, rgba(255,138,91,.20), transparent 62%), #140a0d',
+      scrim: 'linear-gradient(rgba(12,6,9,.62), rgba(12,6,9,.24))',
+      swatch: 'linear-gradient(135deg,#ff5d73,#ff8a5b)',
+    },
+    lime: {
+      name: 'Lime Signal', bg: '#0a1208', panel: '#12200f', panel2: '#1b2e18',
+      text: '#f0ffea', muted: '#b6d3a9', faint: '#86a37c',
+      accent: '#a3e635', accent2: '#34d399', accentSoft: 'rgba(163,230,53,.16)',
+      border: 'rgba(163,230,53,.18)', borderStrong: 'rgba(163,230,53,.34)',
+      glass: 'rgba(240,255,235,.06)', glassStrong: 'rgba(240,255,235,.12)',
+      nt: 'radial-gradient(900px 620px at 18% 20%, rgba(163,230,53,.24), transparent 62%), radial-gradient(760px 580px at 84% 82%, rgba(52,211,153,.20), transparent 62%), #0a1208',
+      scrim: 'linear-gradient(rgba(6,12,6,.62), rgba(6,12,6,.24))',
+      swatch: 'linear-gradient(135deg,#a3e635,#34d399)',
+    },
+    amber: {
+      name: 'Amber Slate', bg: '#14100a', panel: '#221b10', panel2: '#33281a',
+      text: '#fff4e0', muted: '#dcc39a', faint: '#a08a68',
+      accent: '#ffb02e', accent2: '#ff8c42', accentSoft: 'rgba(255,176,46,.16)',
+      border: 'rgba(255,176,46,.18)', borderStrong: 'rgba(255,176,46,.34)',
+      glass: 'rgba(255,244,225,.06)', glassStrong: 'rgba(255,244,225,.12)',
+      nt: 'radial-gradient(900px 620px at 50% 0%, rgba(255,176,46,.22), transparent 62%), radial-gradient(760px 580px at 82% 88%, rgba(255,140,66,.18), transparent 62%), #14100a',
+      scrim: 'linear-gradient(rgba(12,8,4,.62), rgba(12,8,4,.24))',
+      swatch: 'linear-gradient(135deg,#ffb02e,#ff8c42)',
+    },
+    glacier: {
+      name: 'Glacier', bg: '#081018', panel: '#0e1a26', panel2: '#16283a',
+      text: '#eaf6ff', muted: '#a9c6da', faint: '#7d9db0',
+      accent: '#7dd3fc', accent2: '#93c5fd', accentSoft: 'rgba(125,211,252,.16)',
+      border: 'rgba(125,211,252,.18)', borderStrong: 'rgba(125,211,252,.34)',
+      glass: 'rgba(235,246,255,.06)', glassStrong: 'rgba(235,246,255,.12)',
+      nt: 'radial-gradient(900px 620px at 22% 16%, rgba(125,211,252,.24), transparent 62%), radial-gradient(780px 600px at 84% 86%, rgba(147,197,253,.20), transparent 62%), #081018',
+      scrim: 'linear-gradient(rgba(6,10,14,.62), rgba(6,10,14,.24))',
+      swatch: 'linear-gradient(135deg,#7dd3fc,#93c5fd)',
+    }
 };
 
   const DEFAULT_UI = () => ({
