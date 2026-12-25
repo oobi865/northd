@@ -327,6 +327,70 @@ async function handleFetch(req, res) {
   }
 }
 
+
+function isPrivateHost(host) {
+  const h = String(host || '').toLowerCase();
+  if (!h) return true;
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (h === '0.0.0.0' || h === '::1' || h === '::' || h === '169.254.169.254') return true;
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const a = +v4[1], b = +v4[2];
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80') || h.startsWith('ff') || h.startsWith('::')) return true;
+  return false;
+}
+
+async function handleProxy(req, res) {
+  if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  let body;
+  try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  let target;
+  try { target = new URL(String(body.url || '')); } catch { return sendJson(res, 400, { error: 'A valid http(s) URL is required.' }); }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') return sendJson(res, 400, { error: 'Only http(s) URLs are supported.' });
+  if (isPrivateHost(target.hostname)) return sendJson(res, 400, { error: 'Local and private-network addresses are blocked.' });
+  const method = String(body.method || 'GET').toUpperCase();
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) return sendJson(res, 400, { error: 'Unsupported method.' });
+  const headers = (body.headers && typeof body.headers === 'object') ? body.headers : {};
+  const clean = {};
+  for (const [k, v] of Object.entries(headers)) {
+    const kk = String(k).toLowerCase();
+    if (['host', 'connection', 'content-length', 'transfer-encoding'].includes(kk)) continue;
+    clean[String(k)] = String(v);
+  }
+  clean['User-Agent'] = clean['User-Agent'] || 'NorthD-Integration/1.0';
+  const hasBody = !(method === 'GET' || method === 'HEAD') && body.body != null;
+  if (hasBody && !clean['Content-Type']) clean['Content-Type'] = 'text/plain';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const upstream = await fetch(target, {
+      method, headers: clean,
+      body: hasBody ? String(body.body) : undefined,
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    const slice = buf.subarray(0, 20000);
+    const ctype = upstream.headers.get('content-type') || '';
+    clearTimeout(timeout);
+    return sendJson(res, 200, {
+      ok: upstream.status < 400, status: upstream.status, contentType: ctype,
+      body: slice.toString('utf8'), location: upstream.headers.get('location') || null,
+    });
+  } catch (err) {
+    clearTimeout(timeout);
+    return sendJson(res, 502, { ok: false, status: 0, error: err.name === 'AbortError' ? 'Proxy timed out.' : err.message.slice(0, 400) });
+  }
+}
+
 async function handleView(req, res) {
   if (!rateLimit(req, 40)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
 
@@ -1129,6 +1193,7 @@ Read before each job; append after each job. The user can edit or clear this.
 
   if (req.method === 'POST' && url.pathname === '/api/chat') return handleChat(req, res);
   if (req.method === 'POST' && url.pathname === '/api/fetch') return handleFetch(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/proxy') return handleProxy(req, res);
   if (req.method === 'POST' && url.pathname === '/api/search') return handleSearch(req, res);
   if (req.method === 'GET' && url.pathname === '/api/view') return handleView(req, res);
   if (req.method === 'GET' && url.pathname === '/api/title') return handleTitle(req, res);
