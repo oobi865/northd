@@ -17,7 +17,7 @@
     free: {
       name: 'Free', desc: 'Essential browsing and basic AI help, with the free Pollinations model and Veyra.', requests: 20,
       models: ['pollinations-free'],
-      features: { veyra: true, split: false, wallpaper: false, voice: true, favorites: false },
+      features: { veyra: true, split: false, wallpaper: false, voice: true, favorites: false, schedules: true, integrations: true },
     },
     plus: {
       name: 'Plus', desc: 'More capable models, voice and better organization.', requests: 60,
@@ -1323,37 +1323,89 @@
 
   /* ---------- profiles / tiers / settings ---------- */
 
-  function openTiers() {
-    const cards = Object.entries(TIERS).map(([id, t]) => {
-      const current = activeProfile().tier === id;
-      return `<button class="tier-card ${current ? 'current' : ''}" data-tier="${id}">
-        <h4>${esc(t.name)} ${current ? '●' : ''} <span class="tier-layout">${esc(layoutForTier(id).name)} layout</span></h4>
-        <div class="tier-desc">${esc(t.desc)}</div>
-        <div class="tier-meta">${t.models.length} models · ${t.requests} requests/hour</div>
-        <div class="tier-feats">${featureList(t).map((f) => `<span>${esc(FEATURE_LABELS[f])}</span>`).join('')}</div>
-        <div class="btn ${current ? 'btn-ghost' : 'btn-primary'}">${current ? 'Current tier' : 'Use tier'}</div>
-      </button>`;
+const PRICING = {
+  free:  { monthly: 0, yearly: 0 },
+  plus:  { monthly: 6, yearly: 60 },
+  elite: { monthly: 12, yearly: 120 },
+  pro:   { monthly: 20, yearly: 200 },
+  ultra: { monthly: 30, yearly: 300 },
+};
+const TIER_ORDER = ['free', 'plus', 'elite', 'pro', 'ultra'];
+function priceFor(id, cycle) { const p = PRICING[id] || { monthly: 0, yearly: 0 }; return p[cycle] || 0; }
+
+function openCheckout(tierId, cycle) {
+  const t = TIERS[tierId];
+  const p = PRICING[tierId] || { monthly: 0, yearly: 0 };
+  const amount = cycle === 'yearly' ? p.yearly : p.monthly;
+  const unit = cycle === 'yearly' ? '/year' : '/month';
+  const note = 'This build has no payment processor wired, so no card is charged. Applying applies the tier locally for testing. Connect a provider (e.g. Stripe) to take real payments.';
+  const backdrop = P.showModal({
+    title: 'Upgrade to ' + t.name,
+    body: '<div class="stack gap-sm">' +
+      '<div class="row between"><span class="small muted">Plan</span><strong>' + esc(t.name) + ' \u00B7 ' + esc(layoutForTier(tierId).name) + ' layout</strong></div>' +
+      '<div class="row between"><span class="small muted">Billing</span><strong>' + (cycle === 'yearly' ? 'Yearly' : 'Monthly') + '</strong></div>' +
+      '<div class="row between"><span class="small muted">Total due now</span><strong class="price-big">$' + amount + ' ' + unit + '</strong></div>' +
+      '<p class="tiny faint" style="line-height:1.6">' + esc(note) + '</p>' +
+      '</div>',
+    foot: '<button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="confirmBuy">' + (amount === 0 ? 'Use tier' : 'Apply upgrade (demo)') + '</button>',
+  });
+  backdrop.querySelector('#confirmBuy').addEventListener('click', () => {
+    activeProfile().tier = tierId;
+    saveProfiles();
+    P.closeModal();
+    applyTheme(); renderModelSelects(); renderVeyraLock();
+    P.toast(t.name + ' applied' + (amount === 0 ? '' : ' (local demo \u2014 no charge, no processor configured).'), 'ok');
+  });
+}
+
+function openTiers() {
+  let cycle = 'monthly';
+  function renderCards() {
+    const grid = backdrop.querySelector('#tierGrid'); if (!grid) return;
+    grid.innerHTML = TIER_ORDER.map((id) => {
+      const t = TIERS[id]; const current = activeProfile().tier === id;
+      const paid = id !== 'free';
+      const price = priceFor(id, cycle);
+      const priceLabel = paid ? '$' + price + '/' + (cycle === 'yearly' ? 'yr' : 'mo') : 'Free';
+      return '<button class="tier-card ' + (current ? 'current' : '') + (id === 'ultra' ? ' tier-ultra' : '') + '" data-tier="' + id + '">' +
+        '<h4>' + esc(t.name) + (current ? ' \u25CF' : '') + ' <span class="tier-layout">' + esc(layoutForTier(id).name) + ' layout</span></h4>' +
+        '<div class="tier-desc">' + esc(t.desc) + '</div>' +
+        '<div class="tier-price">' + priceLabel + (paid && id === 'ultra' ? ' <span class="tier-flag">complete</span>' : '') + '</div>' +
+        '<div class="tier-meta">' + t.models.length + ' models \u00B7 ' + t.requests + ' requests/hour</div>' +
+        '<div class="tier-feats">' + featureList(t).map((f) => '<span>' + esc(FEATURE_LABELS[f]) + '</span>').join('') + '</div>' +
+        '<div class="btn ' + (current ? 'btn-ghost' : 'btn-primary') + '">' + (current ? 'Current tier' : (paid ? 'Upgrade' : 'Use tier')) + '</div>' +
+        '</button>';
     }).join('');
-
-    const backdrop = P.showModal({
-      title: 'Experience tiers',
-      body: `<p class="small muted" style="line-height:1.6">Tiers control model access, Veyra, split screen, wallpapers and hourly request limits. Pricing and purchase are not implemented in this prototype; switching is a local control.</p>
-        <div class="tier-grid">${cards}</div>`,
-      foot: `<button class="btn" data-close>Close</button>`,
-    });
-
-    backdrop.querySelectorAll('[data-tier]').forEach((btn) => btn.addEventListener('click', () => {
+    grid.querySelectorAll('[data-tier]').forEach((btn) => btn.addEventListener('click', () => {
       const id = btn.dataset.tier;
       if (activeProfile().tier === id) return;
-      activeProfile().tier = id;
-      saveProfiles();
+      if (id === 'free') {
+        activeProfile().tier = 'free'; saveProfiles();
+        P.closeModal(); applyTheme(); renderModelSelects(); renderVeyraLock();
+        P.toast('Free tier applied.', 'ok'); return;
+      }
       P.closeModal();
-      applyTheme();
-      renderModelSelects();
-      renderVeyraLock();
-      P.toast(`${TIERS[id].name} tier applied.`, 'ok');
+      openCheckout(id, cycle);
     }));
   }
+  const backdrop = P.showModal({
+    title: 'Experience tiers',
+    body: '<div class="billing"><span class="small muted">Billed</span>' +
+      '<div class="seg" id="billingSeg">' +
+      '<button data-cycle="monthly" class="' + (cycle === 'monthly' ? 'on' : '') + '">Monthly</button>' +
+      '<button data-cycle="yearly" class="' + (cycle === 'yearly' ? 'on' : '') + '">Yearly <span class="tiny faint">~2 months free</span></button>' +
+      '</div></div>' +
+      '<div class="tier-grid" id="tierGrid"></div>' +
+      '<p class="tiny faint" style="line-height:1.6;margin-top:10px">Tiers control model access, Veyra, split screen, wallpapers, schedules, integrations and hourly request limits. Free includes schedules and integrations. Paid tiers upgrade locally in this build (no payment processor wired \u2014 no charge); connect a provider to take real payments. Ultra is the complete experience.</p>',
+    foot: '<button class="btn" data-close>Close</button>',
+  });
+  backdrop.querySelector('#billingSeg').querySelectorAll('[data-cycle]').forEach((b) => b.addEventListener('click', () => {
+    cycle = b.dataset.cycle;
+    backdrop.querySelectorAll('#billingSeg [data-cycle]').forEach((x) => x.classList.toggle('on', x === b));
+    renderCards();
+  }));
+  renderCards();
+}
 
   function openProfiles() {
     const body = `<div class="stack gap-sm">

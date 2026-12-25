@@ -777,6 +777,15 @@ button.buddy-card:hover { transform: translateY(-2px); border-color: var(--accen
 .tier-card .tier-layout { font-size: 9.5px; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; margin-left: 6px; vertical-align: middle; }
 .tier-feats { display: flex; flex-wrap: wrap; gap: 4px; margin: 7px 0 2px; }
 .tier-feats span { font-size: 9.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.billing { display:flex; align-items:center; gap:10px; margin:0 0 12px; }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.seg button { background:transparent; border:0; color:var(--muted); padding:6px 12px; font-size:12px; cursor:pointer; }
+.seg button.on { background:var(--accent-soft); color:var(--text); }
+.seg button .tiny { margin-left:4px; }
+.tier-price { font-size:15px; font-weight:650; margin:2px 0; }
+.tier-flag { font-size:9px; text-transform:uppercase; letter-spacing:.06em; color:var(--accent); border:1px solid var(--border); border-radius:999px; padding:1px 6px; vertical-align:middle; }
+.tier-ultra { border-color:var(--border-strong); }
+.price-big { font-size:18px; }
 .nd-side-tabs { overflow-x: auto; flex: none; }
 .sched-card, .integ-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 8px 0; background: var(--glass); }
 .sched-prompt { white-space: pre-wrap; font-size: 12px; color: var(--text); margin: 6px 0; }
