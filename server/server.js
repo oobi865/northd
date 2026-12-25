@@ -1185,6 +1185,41 @@ async function handleSandboxRun(req, res) {
   return sendJson(res, 200, r);
 }
 
+async function handleSandboxStream(req, res) {
+  if (!rateLimit(req, 20)) { res.writeHead(429, { 'Content-Type': 'text/event-stream' }); res.end('data: {"error":"rate limited"}\n\n'); return; }
+  let body = ''; for await (const c of req) body += c;
+  let data; try { data = JSON.parse(body); } catch { res.writeHead(400, { 'Content-Type': 'text/event-stream' }); res.end('data: {"error":"Bad JSON"}\n\n'); return; }
+  const command = String((data && data.command) || '');
+  if (!command.trim()) { res.writeHead(400, { 'Content-Type': 'text/event-stream' }); res.end('data: {"error":"command required"}\n\n'); return; }
+  const image = String((data && data.image) || 'debian:stable-slim');
+  const timeoutMs = Math.min(120000, Math.max(1000, Number(data && data.timeout) || 30000));
+  const network = Boolean(data && data.network);
+  let work;
+  try { work = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-stream-')); }
+  catch (e) { res.writeHead(500, { 'Content-Type': 'text/event-stream' }); res.end('data: {"error":"mkdtemp"}\n\n'); return; }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  const send = (o) => { try { res.write('data: ' + JSON.stringify(o) + '\n\n'); } catch {} };
+  send({ start: true });
+  const args = ['run', '--rm', '--network', network ? 'bridge' : 'none',
+    '-v', `${work}:/work`, '-w', '/work',
+    '--memory', '512m', '--pids-limit', '128', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+    image, 'sh', '-lc', command];
+  const child = spawn('docker', args, { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let done = false;
+  const finish = (code, signal) => {
+    if (done) return; done = true;
+    clearTimeout(timer);
+    try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+    send({ done: true, exitCode: code == null ? (signal ? -1 : 1) : code, timedOut: signal === 'SIGKILL' });
+    try { res.end(); } catch {}
+  };
+  const timer = setTimeout(() => { if (!done) { try { child.kill('SIGKILL'); } catch {} finish(-1, 'SIGKILL'); } }, timeoutMs);
+  child.stdout.on('data', (d) => send({ chunk: d.toString() }));
+  child.stderr.on('data', (d) => send({ chunk: d.toString(), err: true }));
+  child.on('error', (e) => { if (!done) { done = true; clearTimeout(timer); send({ error: 'docker failed: ' + e.message.slice(0, 300) }); try { res.end(); } catch {} } });
+  child.on('close', (code, sig) => finish(code, sig));
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
@@ -1399,6 +1434,7 @@ Read before each job; append after each job. The user can edit or clear this.
   if (req.method === 'POST' && url.pathname === '/api/terminal/sessions') return handleTerminalCreate(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/run') return handleCloudRun(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/sandbox/run') return handleSandboxRun(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/cloud/sandbox/stream') return handleSandboxStream(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/run-vm') return handleCloudRunVm(req, res);
   if (req.method === 'POST' && url.pathname === '/api/os/wallpaper') return handleOsWallpaper(req, res);
   if (req.method === 'GET' && url.pathname === '/api/cloud/vms') return handleCloudVmsList(req, res);

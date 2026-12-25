@@ -758,6 +758,45 @@
     return { res, data };
   }
 
+  function appendLive(text) {
+    const out = document.getElementById('veyraOutput');
+    if (!out) return;
+    if (!out.dataset.live) { out.innerHTML = '<pre class="live-out"></pre>'; out.dataset.live = '1'; }
+    out.querySelector('pre').textContent += text;
+  }
+
+  async function runSandboxStream(command) {
+    try {
+      const res = await fetch('/api/cloud/sandbox/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify({ command }),
+      });
+      if (!res.ok || !res.body) return null;
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '', output = '', exitCode = 0, done = false;
+      while (true) {
+        const { value, done: streamDone } = await reader.read();
+        if (streamDone) break;
+        buf += dec.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf('\n\n')) !== -1) {
+          const raw = buf.slice(0, idx); buf = buf.slice(idx + 2);
+          const line = raw.split('\n').find((l) => l.startsWith('data: '));
+          if (!line) continue;
+          let obj; try { obj = JSON.parse(line.slice(6)); } catch { continue; }
+          if (obj.chunk != null) { output += obj.chunk; appendLive(obj.chunk); }
+          if (obj.done) { exitCode = obj.exitCode == null ? 0 : obj.exitCode; done = true; break; }
+          if (obj.error) { appendLive('\n[stream error: ' + obj.error + ']'); done = true; break; }
+        }
+        if (done) break;
+      }
+      try { reader.cancel(); } catch {}
+      return { output, exitCode };
+    } catch (e) { return null; }
+  }
+
   function sandboxMode() {
     const el = document.getElementById('veyraSandbox');
     return el ? el.checked : true;
@@ -1390,6 +1429,42 @@
     'When you have the answer, reply DONE:<answer>. Keep commands simple and one at a time.',
   ].join('\n');
 
+  let veyraSteer = '';
+  let veyraPaused = false;
+  let veyraPauseResolve = null;
+  function veyraGetSteer() { return veyraSteer; }
+  function veyraConsumeSteer() { veyraSteer = ''; }
+  function veyraWaitIfPaused() {
+    if (!veyraPaused) return Promise.resolve();
+    return new Promise((res) => { veyraPauseResolve = res; });
+  }
+  function toggleVeyraPause(btn) {
+    veyraPaused = !veyraPaused;
+    if (!veyraPaused && veyraPauseResolve) { const r = veyraPauseResolve; veyraPauseResolve = null; r(); }
+    if (btn) btn.textContent = veyraPaused ? '\u25b6 Resume' : '\u275a\u275a Pause';
+  }
+  (function wireVeyraControls() {
+    const setSteer = document.getElementById('veyraSetSteer');
+    if (setSteer) setSteer.addEventListener('click', () => {
+      const v = ((document.getElementById('veyraSteer') || {}).value || '').trim();
+      if (v) { veyraSteer = v; const inp = document.getElementById('veyraSteer'); if (inp) inp.value = ''; P.toast('Steer set — applies to the next step.', 'done'); }
+    });
+    const pause = document.getElementById('veyraPause');
+    if (pause) pause.addEventListener('click', () => toggleVeyraPause(pause));
+    const mic = document.getElementById('veyraMic');
+    if (mic) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { mic.addEventListener('click', () => P.toast('Speech recognition not supported in this browser.', 'warn')); return; }
+      mic.addEventListener('click', () => {
+        const rec = new SR(); rec.lang = 'en-US'; let said = '';
+        rec.onresult = (e) => { said = Array.from(e.results).map((r) => r[0].transcript).join(''); };
+        rec.onerror = (e) => P.toast('Mic error: ' + (e.error || 'unknown'), 'warn');
+        rec.onend = () => { const ta = document.getElementById('veyraTask'); if (ta && said) { ta.value = said; ta.dispatchEvent(new Event('input', { bubbles: true })); } };
+        try { rec.start(); } catch (err) { P.toast('Mic unavailable: ' + err.message, 'warn'); }
+      });
+    }
+  })();
+
   async function runVeyraComputerUse(task) {
     if (!can('veyra')) return openTiers();
     if (!useRequest()) return;
@@ -1397,6 +1472,8 @@
     $('#veyraActivity').innerHTML = '';
     $('#veyraOutput').innerHTML = '';
     $('#veyraStop').hidden = false;
+    if ($('#veyraPause')) $('#veyraPause').hidden = false;
+    veyraPaused = false; veyraPauseResolve = null;
     const sandbox = sandboxMode();
     const modeNote = sandbox
       ? '\n\nExecution: isolated Docker container (separate hostname, no host files, no network by default; opt-in networking available).'
@@ -1411,6 +1488,8 @@
     ]});
     const runCommand = async (command) => {
       if (sandboxMode()) {
+        const streamed = await runSandboxStream(command);
+        if (streamed) return { output: streamed.output || '', exitCode: streamed.exitCode || 0 };
         const { res, data } = await runSandboxExecuted(command);
         if (!res.ok) return { output: 'Sandbox unavailable: ' + (data.error || res.status), exitCode: 1 };
         return { output: data.output || '', exitCode: 0 };
@@ -1426,6 +1505,7 @@
         maxSteps: 6,
         systemPrompt: COMPUTER_USE_SYSTEM,
         shouldStop: () => !!(veyraController && veyraController.signal.aborted),
+        getSteer: veyraGetSteer, consumeSteer: veyraConsumeSteer, waitIfPaused: veyraWaitIfPaused,
         onStep: (s) => {
           if (s.phase === 'run') addActivity('Step ' + s.step, 'Running: ' + s.command.split('\n')[0].slice(0, 120));
           else addActivity('Step ' + s.step, (s.output || '').split('\n').slice(0, 6).join('\n'), (s.exitCode === 0 ? 'done' : 'error'));
@@ -1453,6 +1533,8 @@
     } finally {
       veyraController = null;
       $('#veyraStop').hidden = true;
+      if ($('#veyraPause')) { $('#veyraPause').hidden = true; $('#veyraPause').textContent = '\u275a\u275a Pause'; }
+      veyraPaused = false; veyraPauseResolve = null;
     }
   }
 

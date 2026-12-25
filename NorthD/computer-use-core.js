@@ -22,6 +22,9 @@
     var systemPrompt = opts.systemPrompt || '';
     var task = opts.task || '';
     var maxOut = opts.maxOutputChars || 20000;
+    var getSteer = opts.getSteer || function () { return ''; };
+    var consumeSteer = opts.consumeSteer || function () {};
+    var waitIfPaused = opts.waitIfPaused || function () { return Promise.resolve(); };
 
     if (typeof chat !== 'function' || typeof runCommand !== 'function') {
       throw new Error('computerUseLoop: chat and runCommand are required');
@@ -29,11 +32,20 @@
     var history = [];
     for (var step = 1; step <= maxSteps; step++) {
       if (shouldStop()) return { answer: '', steps: history, stopped: true, limit: false };
+      if (typeof waitIfPaused === 'function') await waitIfPaused();
+      if (shouldStop()) return { answer: '', steps: history, stopped: true, limit: false };
       var prior = history.map(function (h) {
         return 'Step ' + h.step + '\nCOMMAND:\n' + h.command + '\nOUTPUT:\n' + String(h.output).slice(0, maxOut);
       }).join('\n\n');
-      var user = 'Task: ' + task + '\n\n' + (prior ? 'Previous steps:\n' + prior + '\n\n' : '') +
-        'Continue. Reply with exactly one of:\nCMD:<shell command to run next>\nDONE:<final answer>';
+      var tail = 'Continue. Reply with exactly one of:\nCMD:<shell command to run next>\nDONE:<final answer>';
+      var steer = (typeof getSteer === 'function' ? getSteer() : '') || '';
+      var user = 'Task: ' + task + '\n\n' + (prior ? 'Previous steps:\n' + prior + '\n\n' : '');
+      if (steer) {
+        user += 'USER STEER (adjust your next command to this): ' + steer + '\n\n' + tail;
+        if (typeof consumeSteer === 'function') consumeSteer();
+      } else {
+        user += tail;
+      }
       var raw = await chat({ system: systemPrompt, user: user });
       var action = parseAction(raw);
       if (action.type === 'done') return { answer: action.answer, steps: history, stopped: false, limit: false };
