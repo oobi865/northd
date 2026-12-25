@@ -736,6 +736,26 @@
     return { res, data };
   }
 
+  async function postSandboxRun(command) {
+    const res = await fetch('/api/cloud/sandbox/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command }),
+    });
+    return { res, data: await res.json().catch(() => ({})) };
+  }
+
+  async function runSandboxExecuted(command) {
+    const { res, data } = await postSandboxRun(command);
+    if (!res.ok) return { res, data: { error: (data && data.error) || ('Sandbox failed: ' + res.status) } };
+    return { res, data };
+  }
+
+  function sandboxMode() {
+    const el = document.getElementById('veyraSandbox');
+    return el ? el.checked : true;
+  }
+
   function renderCloudText(data) {
     let text = data.output || '(no output)';
     if (data.timedOut) text += '\n[timed out]';
@@ -1368,8 +1388,12 @@
     $('#veyraActivity').innerHTML = '';
     $('#veyraOutput').innerHTML = '';
     $('#veyraStop').hidden = false;
+    const sandbox = sandboxMode();
+    const modeNote = sandbox
+      ? '\n\nExecution: isolated Docker container (separate hostname, no host files, no network by default; opt-in networking available).'
+      : '\n\nExecution: host shell (not isolated).';
     addActivity('Computer use', 'Task received. Planning an autonomous command loop.', 'run');
-    const plan = ComputerUseCore.computerUsePlan(task);
+    const plan = ComputerUseCore.computerUsePlan(task) + modeNote;
     addActivity('Plan', plan, 'run');
     if (!window.confirm(plan + '\n\nStart?')) { addActivity('Cancelled', 'Stopped before starting.', 'stopped'); veyraController = null; $('#veyraStop').hidden = true; return; }
     const chat = async (o) => P.chat({ model: clickModel(), signal: veyraController.signal, messages: [
@@ -1377,6 +1401,11 @@
       { role: 'user', content: o.user || '' },
     ]});
     const runCommand = async (command) => {
+      if (sandboxMode()) {
+        const { res, data } = await runSandboxExecuted(command);
+        if (!res.ok) return { output: 'Sandbox unavailable: ' + (data.error || res.status), exitCode: 1 };
+        return { output: data.output || '', exitCode: 0 };
+      }
       const { res, data, blocked } = await runCloudExecuted(command);
       if (blocked) return { output: data.message || 'Cancelled.', exitCode: 1 };
       if (!res.ok) return { output: 'Command failed: ' + (data.error || res.status), exitCode: 1 };

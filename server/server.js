@@ -1146,6 +1146,45 @@ async function pollTick() {
 setInterval(pollTick, 30000);
 setTimeout(pollTick, 5000);
 
+function sandboxRun(command, { image = 'debian:stable-slim', timeoutMs = 30000, network = false } = {}) {
+  return new Promise((resolve) => {
+    let work;
+    try { work = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-sandbox-')); }
+    catch (e) { return resolve({ ok: false, output: 'mkdtemp failed: ' + e.message, exitCode: 1 }); }
+    const args = ['run', '--rm', '--network', network ? 'bridge' : 'none',
+      '-v', `${work}:/work`, '-w', '/work',
+      '--memory', '512m', '--pids-limit', '128', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+      image, 'sh', '-lc', command];
+    const child = spawn('docker', args, { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '', done = false;
+    const timer = setTimeout(() => { if (!done) child.kill('SIGKILL'); }, timeoutMs);
+    child.stdout.on('data', (d) => { out += d.toString(); });
+    child.stderr.on('data', (d) => { err += d.toString(); });
+    child.on('error', (e) => {
+      clearTimeout(timer); try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+      done = true; resolve({ ok: false, output: 'docker failed: ' + e.message.slice(0, 300), exitCode: 1 });
+    });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+      done = true;
+      resolve({ ok: code === 0, output: (out + err).slice(-200000), exitCode: code == null ? (signal ? -1 : 1) : code, timedOut: signal === 'SIGKILL', sandbox: true, image });
+    });
+  });
+}
+async function handleSandboxRun(req, res) {
+  if (!rateLimit(req, 20)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  let body = ''; for await (const c of req) body += c;
+  let data; try { data = JSON.parse(body); } catch { return sendJson(res, 400, { error: 'Bad JSON' }); }
+  const command = String((data && data.command) || '');
+  if (!command.trim()) return sendJson(res, 400, { error: 'command required' });
+  const image = String((data && data.image) || 'debian:stable-slim');
+  const timeoutMs = Math.min(120000, Math.max(1000, Number(data && data.timeout) || 30000));
+  const network = Boolean(data && data.network);
+  const r = await sandboxRun(command, { image, timeoutMs, network });
+  return sendJson(res, 200, r);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
@@ -1359,6 +1398,7 @@ Read before each job; append after each job. The user can edit or clear this.
   if (req.method === 'GET' && url.pathname === '/api/title') return handleTitle(req, res);
   if (req.method === 'POST' && url.pathname === '/api/terminal/sessions') return handleTerminalCreate(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/run') return handleCloudRun(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/cloud/sandbox/run') return handleSandboxRun(req, res);
   if (req.method === 'POST' && url.pathname === '/api/cloud/run-vm') return handleCloudRunVm(req, res);
   if (req.method === 'POST' && url.pathname === '/api/os/wallpaper') return handleOsWallpaper(req, res);
   if (req.method === 'GET' && url.pathname === '/api/cloud/vms') return handleCloudVmsList(req, res);
