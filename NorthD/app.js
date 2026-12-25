@@ -816,6 +816,29 @@
           reply('Commands:\n' + BANG_HELP + '\n\n/' + SLASH_HELP.replace(/^\//, ''));
           return true;
         case 'run': case 'exec': case 'cmd':
+        case 'computer': case 'computeruse': case 'auto':
+          if (!arg) { reply('Usage: !computer <task> — run an autonomous command loop on the cloud computer.'); return true; }
+          (async () => {
+            reply('Computer use started. This may take several steps…');
+            const chat = async (o) => P.chat({ model: clickModel(), messages: [
+              { role: 'system', content: o.system || '' }, { role: 'user', content: o.user || '' },
+            ]});
+            const runCommand = async (command) => {
+              const { res, data, blocked } = await runCloudExecuted(command);
+              if (blocked) return { output: data.message || 'Cancelled.', exitCode: 1 };
+              if (!res.ok) return { output: 'Command failed: ' + (data.error || res.status), exitCode: 1 };
+              return { output: data.output || '', exitCode: 0 };
+            };
+            try {
+              const result = await ComputerUseCore.runComputerUseLoop({
+                chat, runCommand, task: arg, maxSteps: 6, systemPrompt: COMPUTER_USE_SYSTEM,
+                onStep: (s) => { if (s.phase === 'run') reply('Step ' + s.step + ': $' + s.command.split('\n')[0].slice(0, 120)); },
+              });
+              if (result.limit) reply('Reached the step limit without a final answer. Last steps:\n' + result.steps.map((h) => '$' + h.command + '\n' + String(h.output).slice(0, 500)).join('\n\n'));
+              else reply(result.answer || '(no answer)');
+            } catch (e) { reply('Computer use error: ' + errorText(e)); }
+          })();
+          return true;
           if (!arg) { reply('Usage: !run <command>'); return true; }
           reply('$' + arg + '\n\n' + (await runCloudAndGet(arg)));
           return true;
@@ -1012,11 +1035,77 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  const COMPUTER_USE_SYSTEM = [
+    'You are Veyra, NorthD\u2019s browser agent with computer use.',
+    'You can run shell commands on the NorthD cloud computer (Linux/macOS/Windows VM).',
+    'Work step by step: each reply must be exactly one line, either',
+    '  CMD:<shell command to run next>',
+    '  DONE:<final answer to the user>',
+    'Prefer read-only discovery (ls, pwd, cat, git status, node -v) before changes.',
+    'Do not run destructive commands (rm -rf, dd, mkfs, sudo, format) unless the user explicitly asked and you are sure; the app will ask for confirmation.',
+    'When you have the answer, reply DONE:<answer>. Keep commands simple and one at a time.',
+  ].join('\n');
+
+  async function runVeyraComputerUse(task) {
+    if (!can('veyra')) return openTiers();
+    if (!useRequest()) return;
+    veyraController = new AbortController();
+    $('#veyraActivity').innerHTML = '';
+    $('#veyraOutput').innerHTML = '';
+    $('#veyraStop').hidden = false;
+    addActivity('Computer use', 'Task received. Planning an autonomous command loop.', 'run');
+    const chat = async (o) => P.chat({ model: clickModel(), signal: veyraController.signal, messages: [
+      { role: 'system', content: o.system || '' },
+      { role: 'user', content: o.user || '' },
+    ]});
+    const runCommand = async (command) => {
+      const { res, data, blocked } = await runCloudExecuted(command);
+      if (blocked) return { output: data.message || 'Cancelled.', exitCode: 1 };
+      if (!res.ok) return { output: 'Command failed: ' + (data.error || res.status), exitCode: 1 };
+      return { output: data.output || '', exitCode: 0 };
+    };
+    try {
+      const result = await ComputerUseCore.runComputerUseLoop({
+        chat, runCommand, task,
+        maxSteps: 6,
+        systemPrompt: COMPUTER_USE_SYSTEM,
+        shouldStop: () => !!(veyraController && veyraController.signal.aborted),
+        onStep: (s) => {
+          if (s.phase === 'run') addActivity('Step ' + s.step, 'Running: ' + s.command.split('\n')[0].slice(0, 120));
+          else addActivity('Step ' + s.step, (s.output || '').split('\n').slice(0, 6).join('\n'), (s.exitCode === 0 ? 'done' : 'error'));
+        },
+      });
+      if (result.stopped) { addActivity('Stopped', 'Stopped by the user.', 'stopped'); return; }
+      if (result.limit) {
+        addActivity('Limit', 'Step limit reached.', 'error');
+        $('#veyraOutput').innerHTML = '<div class="answer">' + esc('Reached the step limit without a final answer.\n\n' +
+          result.steps.map((h) => 'Step ' + h.step + ':\n$' + h.command + '\n' + String(h.output).slice(0, 800)).join('\n\n')) + '</div>';
+        return;
+      }
+      addActivity('Done', 'Finished.', 'done');
+      $('#veyraOutput').innerHTML = '<div class="answer">' + P.md(result.answer) + '</div>';
+      try {
+        const agent = await loadVeyraAgent(currentAgent);
+        const entry = '\n\n## ' + new Date().toISOString().slice(0, 10) + ' — computer use\nTask: ' + task + '\nOutcome: ' + String(result.answer).replace(/\s+/g, ' ').slice(0, 400);
+        const newMemory = (agent.memory || '') + entry;
+        if (await saveVeyraAgent('memory', newMemory)) veyraAgent.memory = newMemory;
+      } catch (e) { /* memory optional */ }
+    } catch (err) {
+      const stopped = err && err.name === 'AbortError';
+      addActivity(stopped ? 'Stopped' : 'Error', stopped ? 'Stopped by the user.' : errorText(err), stopped ? 'stopped' : 'error');
+      if (!stopped) $('#veyraOutput').innerHTML = '<div class="answer">' + esc(errorText(err)) + '</div>';
+    } finally {
+      veyraController = null;
+      $('#veyraStop').hidden = true;
+    }
+  }
+
   async function runVeyra() {
     if (!can('veyra')) return openTiers();
     const task = $('#veyraTask').value.trim();
     if (!task) return P.toast('Describe what Veyra should do.', 'warn');
     if (!useRequest()) return;
+    if ($('#veyraComputerUse') && $('#veyraComputerUse').checked) { await runVeyraComputerUse(task); return; }
 
     $('#veyraActivity').innerHTML = '';
     $('#veyraOutput').innerHTML = '';
