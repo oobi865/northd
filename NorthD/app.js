@@ -1286,7 +1286,7 @@
       return `<button class="tier-card ${current ? 'current' : ''}" data-tier="${id}">
         <h4>${esc(t.name)} ${current ? '●' : ''} <span class="tier-layout">${esc(layoutForTier(id).name)} layout</span></h4>
         <div class="tier-desc">${esc(t.desc)}</div>
-        <div class="tier-meta">${t.models.length} models · ${t.requests} requests/hour<br>${t.features.veyra ? 'Veyra agent' : 'No Veyra'}${t.features.split ? ' · split screen' : ''}</div>
+        <div class="tier-meta">${t.models.length} models · ${t.requests} requests/hour</div>
         <div class="tier-feats">${featureList(t).map((f) => `<span>${esc(FEATURE_LABELS[f])}</span>`).join('')}</div>
         <div class="btn ${current ? 'btn-ghost' : 'btn-primary'}">${current ? 'Current tier' : 'Use tier'}</div>
       </button>`;
