@@ -296,5 +296,6 @@
     var s = document.createElement('script');
     s.src = 'veyra-ui.js'; s.defer = true;
     document.head.appendChild(s);
+    var p = document.createElement('script'); p.src = 'polish.js'; p.defer = true; document.head.appendChild(p);
   }
 })(typeof window !== 'undefined' ? window : globalThis);
