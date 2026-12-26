@@ -149,3 +149,134 @@
     });
   };
 })();
+
+/* ---------- Veyra's computer: a live screen that opens when computer use starts ---------- */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  var stop = $('veyraStop'), activity = $('veyraActivity'), cu = $('veyraComputerUse');
+  var host = document.querySelector('.nd-viewport') || document.body;
+  if (!stop || !activity) return;
+  var css = [
+    '.vc-win{position:absolute;right:16px;bottom:16px;z-index:40;width:min(560px,calc(100% - 32px));height:min(360px,calc(100% - 32px));display:flex;flex-direction:column;background:#0b0d10;color:#d7dce2;border:1px solid rgba(255,255,255,.14);border-radius:8px;overflow:hidden;font:12px/1.5 ui-monospace,"SF Mono",Menlo,monospace;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none}',
+    '.vc-win.on{opacity:1;transform:none;pointer-events:auto}',
+    '.vc-bar{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#15181d;border-bottom:1px solid rgba(255,255,255,.08);font:500 11.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#9aa3ad;cursor:move;user-select:none}',
+    '.vc-bar b{color:#e8eaed;font-weight:600}',
+    '.vc-state{margin-left:auto;display:flex;align-items:center;gap:6px}',
+    '.vc-state i{width:6px;height:6px;border-radius:50%;background:#6b7280}',
+    '.vc-win.busy .vc-state i{background:#e8eaed;animation:vcBlink 1s steps(2) infinite}',
+    '@keyframes vcBlink{50%{opacity:.25}}',
+    '.vc-x{all:unset;cursor:pointer;padding:0 4px;color:#9aa3ad}',
+    '.vc-x:hover{color:#e8eaed}',
+    '.vc-screen{flex:1;overflow:auto;padding:10px 12px;white-space:pre-wrap;word-break:break-word}',
+    '.vc-cmd{color:#e8eaed}',
+    '.vc-cmd::before{content:"$ ";color:#6b7280}',
+    '.vc-out{color:#9aa3ad}',
+    '.vc-err{color:#ff9b9b}',
+    '.vc-note{color:#6b7280}',
+    '.vc-caret{display:inline-block;width:7px;height:13px;background:#e8eaed;vertical-align:-2px;animation:vcBlink 1s steps(2) infinite}',
+    '@media (prefers-reduced-motion:reduce){.vc-win{transition:none}.vc-caret,.vc-win.busy .vc-state i{animation:none}}',
+  ].join('\n');
+  var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  var win = document.createElement('div'); win.className = 'vc-win'; win.setAttribute('role', 'log'); win.setAttribute('aria-label', "Veyra's computer");
+  win.innerHTML = '<div class="vc-bar"><b>Veyra’s computer</b><span class="vc-where"></span><span class="vc-state"><i></i><span class="vc-status">idle</span></span><button class="vc-x" type="button" aria-label="Hide">✕</button></div><div class="vc-screen"></div>';
+  if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  host.appendChild(win);
+  var screen = win.querySelector('.vc-screen'), statusEl = win.querySelector('.vc-status'), whereEl = win.querySelector('.vc-where');
+  var caret = document.createElement('span'); caret.className = 'vc-caret';
+  var queue = Promise.resolve(), runId = 0, liveNode = null;
+
+  function line(cls, text) { var d = document.createElement('div'); d.className = cls; d.textContent = text; screen.insertBefore(d, caret); screen.scrollTop = screen.scrollHeight; return d; }
+  function status(t) { statusEl.textContent = t; }
+  function typeCmd(cmd, id) {
+    return new Promise(function (done) {
+      var d = line('vc-cmd', ''), i = 0;
+      var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduce) { d.textContent = cmd; return done(); }
+      (function tick() {
+        if (id !== runId) return done();
+        d.textContent = cmd.slice(0, ++i); screen.scrollTop = screen.scrollHeight;
+        if (i < cmd.length) setTimeout(tick, Math.max(8, 24 - cmd.length / 8)); else done();
+      })();
+    });
+  }
+  function isComputerRun() { return !cu || cu.checked; }
+  function open() {
+    runId++; screen.textContent = ''; screen.appendChild(caret); liveNode = null;
+    var sb = $('veyraSandbox');
+    whereEl.textContent = sb && sb.checked ? '· Docker container' : '· this machine';
+    win.classList.add('on', 'busy'); status('starting');
+    line('vc-note', 'Task: ' + (($('veyraTask') || {}).value || '').trim());
+  }
+  function finish() {
+    var id = runId;
+    queue = queue.then(function () {
+      if (id !== runId) return;
+      win.classList.remove('busy'); status('finished'); caret.remove();
+      var out = $('veyraOutput'); var a = out && out.querySelector('.answer');
+      if (a && a.textContent.trim()) line('vc-note', '— ' + a.textContent.trim().split('\n')[0].slice(0, 200));
+    });
+  }
+
+  new MutationObserver(function () {
+    if (!stop.hidden && isComputerRun()) open();
+    else if (stop.hidden && win.classList.contains('busy')) finish();
+  }).observe(stop, { attributes: true, attributeFilter: ['hidden'] });
+
+  new MutationObserver(function (muts) {
+    if (!win.classList.contains('busy')) return;
+    var id = runId;
+    muts.forEach(function (m) { m.addedNodes.forEach(function (n) {
+      if (n.nodeType !== 1) return;
+      /* Items may arrive raw (from app.js) or already restyled by veyra-ui.js. */
+      var title, body;
+      if (n.classList.contains('vx-cmd')) { title = 'Step 0'; body = 'Running: ' + ((n.querySelector('code') || {}).textContent || ''); }
+      else if (n.classList.contains('vx-out')) { title = 'Step 0'; body = (n.querySelector('pre') || n).textContent; }
+      else if (n.classList.contains('vx-note')) { var m2 = /^(Error|Limit|Stopped|Cancelled)\b:?\s*(.*)$/i.exec(n.textContent.trim()); title = m2 ? m2[1] : ''; body = m2 ? m2[2] : n.textContent; if (!m2 && n.classList.contains('error')) { title = 'Error'; body = n.textContent; } }
+      else { title = ((n.querySelector('.a-title') || {}).textContent || '').trim(); body = n.lastElementChild ? n.lastElementChild.textContent : n.textContent; }
+      title = title.charAt(0).toUpperCase() + title.slice(1);
+      if (/^Step \d+$/.test(title)) {
+        if (/^Running: /.test(body)) {
+          var cmd = body.replace(/^Running: /, '');
+          queue = queue.then(function () { status('running'); liveNode = null; return typeCmd(cmd, id); });
+        } else {
+          var err = n.querySelector('.a-dot.error') != null || n.classList.contains('err');
+          queue = queue.then(function () {
+            if (id !== runId) return;
+            if (!liveNode) line(err ? 'vc-out vc-err' : 'vc-out', body.trim() || '(no output)');
+            liveNode = null; status('thinking');
+          });
+        }
+      } else if (/^(Error|Limit|Stopped|Cancelled)$/.test(title)) {
+        queue = queue.then(function () { if (id === runId) line('vc-note vc-err', title + ': ' + String(body).trim()); });
+      } else if (/^Plan$/.test(title)) {
+        queue = queue.then(function () { if (id === runId) status('waiting for Start'); });
+      }
+    }); });
+  }).observe(activity, { childList: true });
+
+  /* Stream live sandbox output into the screen as it arrives. */
+  var out = $('veyraOutput');
+  if (out) new MutationObserver(function () {
+    if (!win.classList.contains('busy')) return;
+    var pre = out.querySelector('pre.live-out'); if (!pre) return;
+    if (!liveNode) liveNode = line('vc-out', '');
+    var seen = Number(pre.dataset.vcSeen || 0);
+    liveNode.textContent += pre.textContent.slice(seen); pre.dataset.vcSeen = String(pre.textContent.length);
+    screen.scrollTop = screen.scrollHeight;
+  }).observe(out, { childList: true, subtree: true, characterData: true });
+
+  win.querySelector('.vc-x').addEventListener('click', function () { win.classList.remove('on'); });
+  /* Drag by the title bar. */
+  var bar = win.querySelector('.vc-bar');
+  bar.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('.vc-x')) return;
+    var r = win.getBoundingClientRect(), hr = host.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    bar.setPointerCapture(e.pointerId);
+    function mv(ev) { win.style.left = Math.max(0, ev.clientX - hr.left - dx) + 'px'; win.style.top = Math.max(0, ev.clientY - hr.top - dy) + 'px'; win.style.right = 'auto'; win.style.bottom = 'auto'; }
+    function up() { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); }
+    bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up);
+  });
+  window.veyraComputer = { show: function () { win.classList.add('on'); }, hide: function () { win.classList.remove('on'); } };
+})();
