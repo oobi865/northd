@@ -419,8 +419,8 @@
       run.title = 'Run Veyra with the current permissions';
     } else {
       run.disabled = true;
-      run.textContent = 'Pro required';
-      run.title = 'Veyra is available on Pro and Ultra. Switch tier in Settings.';
+      run.textContent = 'Not on this plan';
+      run.title = 'Veyra is not included in this plan. Switch plans in Settings.';
     }
   }
 
@@ -1547,7 +1547,6 @@
 
   async function runVeyraComputerUse(task) {
     if (!can('veyra')) return openTiers();
-    if (!useRequest()) return;
     veyraController = new AbortController();
     $('#veyraActivity').innerHTML = '';
     $('#veyraOutput').innerHTML = '';
@@ -1561,7 +1560,7 @@
     addActivity('Computer use', 'Task received. Planning an autonomous command loop.', 'run');
     const plan = ComputerUseCore.computerUsePlan(task) + modeNote;
     addActivity('Plan', plan, 'run');
-    if (!window.confirm(plan + '\n\nStart?')) { addActivity('Cancelled', 'Stopped before starting.', 'stopped'); veyraController = null; $('#veyraStop').hidden = true; return; }
+    if (!await window.veyraConfirm(plan + '\n\nStart?')) { addActivity('Cancelled', 'Stopped before starting.', 'stopped'); veyraController = null; $('#veyraStop').hidden = true; return; }
     const chat = async (o) => P.chat({ model: clickModel(), signal: veyraController.signal, messages: [
       { role: 'system', content: o.system || '' },
       { role: 'user', content: o.user || '' },
