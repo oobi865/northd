@@ -1,0 +1,76 @@
+/* NorthD/veyra.css — Veyra panel. Flat, quiet, readable. Uses the theme variables. */
+
+#panel-veyra.vx { display: flex; flex-direction: column; gap: 10px; }
+#panel-veyra.vx > * { margin: 0; }
+#panel-veyra.vx .nd-panel-head { gap: 8px; align-items: center; }
+#panel-veyra.vx .nd-panel-head h4 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+#panel-veyra.vx .veyra-logo { height: 22px !important; width: 22px !important; }
+
+/* Mode switch */
+.vx-mode { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: transparent; }
+.vx-mode button { appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
+.vx-mode button:hover { color: var(--text); }
+.vx-mode button.on { background: var(--glass-strong, rgba(255,255,255,.1)); color: var(--text); font-weight: 600; }
+.vx-hint { font-size: 12px; line-height: 1.45; color: var(--faint); }
+
+/* Task */
+.vx-task { position: relative; }
+.vx-task textarea { width: 100%; min-height: 76px; resize: vertical; box-sizing: border-box; padding: 10px 36px 10px 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.45; box-shadow: none; }
+.vx-task textarea:focus { outline: none; border-color: var(--border-strong); }
+.vx-task textarea::placeholder { color: var(--faint); }
+.vx-mic { position: absolute; right: 6px; bottom: 8px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--faint); cursor: pointer; padding: 0; }
+.vx-mic:hover { color: var(--text); background: var(--glass); }
+
+/* Actions */
+.vx-actions { display: flex; gap: 6px; }
+.vx-actions #veyraRun { flex: 1; border-radius: 8px; padding: 8px 12px; font-weight: 600; background: var(--text); color: var(--pa-bg); border: 0; box-shadow: none; background-image: none; }
+.vx-actions #veyraRun:hover { opacity: .9; }
+.vx-actions #veyraRun:disabled { opacity: .45; cursor: not-allowed; }
+.vx-actions #veyraStop, .vx-actions #veyraPause { border-radius: 8px; padding: 8px 12px; background: transparent; border: 1px solid var(--border-strong); color: var(--text); box-shadow: none; background-image: none; }
+.vx-actions #veyraStop { color: #ff6b6b; border-color: rgba(255,107,107,.45); }
+
+/* Mid-run message: only while a run is going */
+.vx-live { display: none; gap: 6px; }
+#panel-veyra.vx:has(#veyraStop:not([hidden])) .vx-live { display: flex; }
+.vx-live input { flex: 1; min-width: 0; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 12.5px; }
+.vx-live button { border-radius: 8px; padding: 6px 10px; }
+
+/* Answer */
+.vx-answer:empty { display: none; }
+.vx-answer .answer { font-size: 13.5px; line-height: 1.55; color: var(--text); background: transparent; border: 0; padding: 0; box-shadow: none; }
+.vx-answer .answer p { margin: 0 0 8px; }
+.vx-answer .answer p:last-child { margin-bottom: 0; }
+.vx-answer .answer code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; padding: 1px 4px; border-radius: 4px; background: var(--glass); }
+.vx-answer .answer pre { overflow: auto; padding: 8px 10px; border-radius: 6px; background: rgba(0,0,0,.28); font-size: 12px; }
+.vx-answer .live-out { max-height: 220px; overflow: auto; margin: 0; padding: 8px 10px; border-radius: 6px; background: rgba(0,0,0,.28); font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); white-space: pre-wrap; }
+
+/* Steps log */
+.vx-steps-head { display: none; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding-top: 4px; border-top: 1px solid var(--border); }
+#panel-veyra.vx.vx-has-steps .vx-steps-head { display: block; }
+#panel-veyra.vx .vx-steps { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow: auto; padding: 0; margin: 0; background: transparent; border: 0; }
+#panel-veyra.vx .vx-steps:empty { display: none; }
+.vx-cmd { display: flex; gap: 8px; align-items: baseline; font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--text); }
+.vx-cmd .vx-n { flex: none; width: 16px; color: var(--faint); text-align: right; }
+.vx-cmd code { white-space: pre-wrap; word-break: break-word; }
+.vx-cmd code::before { content: "$ "; color: var(--faint); }
+.vx-out { margin-left: 24px; }
+.vx-out pre { margin: 0; max-height: 110px; overflow: auto; padding: 6px 8px; border-radius: 6px; background: rgba(0,0,0,.24); font: 11.5px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+.vx-out.err pre { color: #ff9b9b; }
+.vx-note { font-size: 12px; color: var(--faint); line-height: 1.4; }
+.vx-note.error { color: #ff9b9b; }
+
+/* Options */
+.vx-opts { border-top: 1px solid var(--border); padding-top: 8px; }
+.vx-opts summary { cursor: pointer; font-size: 12px; color: var(--muted); list-style: none; user-select: none; }
+.vx-opts summary::-webkit-details-marker { display: none; }
+.vx-opts summary::before { content: "▸"; display: inline-block; width: 14px; color: var(--faint); }
+.vx-opts[open] summary::before { content: "▾"; }
+.vx-opts[open] { display: flex; flex-direction: column; gap: 8px; }
+.vx-opts .vx-agent { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.vx-opts .vx-agent select { flex: 1; }
+.vx-opts label.switch { font-size: 12.5px; color: var(--text); align-items: flex-start; }
+.vx-opts label.switch em { display: block; font-style: normal; font-size: 11px; color: var(--faint); margin-top: 1px; }
+.vx-link { align-self: flex-start; appearance: none; background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.vx-link:hover { color: var(--text); }
+
+@media (prefers-reduced-motion: reduce) { #panel-veyra.vx * { transition: none !important; animation: none !important; } }
