@@ -99,3 +99,53 @@
   }).observe(stop, { attributes: true, attributeFilter: ['hidden'] });
   window.addEventListener('resize', function () { if (lastTarget && cur.classList.contains('on')) moveTo(lastTarget, null); });
 })();
+
+
+/* ---------- Calmer look + in-panel start prompt ---------- */
+(function () {
+  'use strict';
+  var css = [
+    '.nt-card,.nt-search,.nd-overlay-note,.cmd-palette{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+    '.nt-card,.nt-search,.buddy-card,.nt-theme-chip{box-shadow:none!important}',
+    '.nt-card{border-radius:10px}',
+    '.nt-search{border-radius:10px;border-color:var(--border)}',
+    '.nt-search:focus-within,.nd-address-form:focus-within{box-shadow:none!important;border-color:var(--border-strong,var(--border))!important}',
+    '.nt-mark{background:var(--text)!important;color:var(--pa-bg)!important}',
+    '.nt-logo-mark rect{fill:var(--text)}',
+    '.nt-logo-mark text{fill:var(--pa-bg)}',
+    '.nt-quick button:hover{border-color:var(--border-strong,var(--border));background:var(--glass-strong,var(--glass))}',
+    '.nt-quick span{color:inherit}',
+    '.nd-side-tabs button{font-weight:500}',
+    '.nd-side-tabs button.active{background:var(--glass-strong,var(--glass));font-weight:600}',
+    '.nd-tier-pill{font-weight:600;letter-spacing:0}',
+    '.nt-name{font-weight:650;letter-spacing:-.01em}',
+    '.dot.ok{box-shadow:none}',
+    '.vy-confirm{border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;line-height:1.45;color:var(--text)}',
+    '.vy-confirm pre{margin:0;white-space:pre-wrap;font:inherit;color:var(--muted)}',
+    '.vy-confirm .vy-row{display:flex;gap:6px}',
+    '.vy-confirm button{all:unset;cursor:pointer;padding:6px 12px;border-radius:6px;font-weight:600;border:1px solid var(--border)}',
+    '.vy-confirm button.go{background:var(--text);color:var(--pa-bg);border-color:transparent}',
+  ].join('\n');
+  var st = document.createElement('style'); st.id = 'nd-polish-css-2'; st.textContent = css; document.head.appendChild(st);
+
+  /* Replaces the browser pop-up before a computer-use run. Resolves true/false. */
+  window.veyraConfirm = function (plan) {
+    return new Promise(function (resolve) {
+      var out = document.getElementById('veyraOutput');
+      if (!out || !out.parentNode) { resolve(window.confirm(plan + '\n\nStart?')); return; }
+      var box = document.createElement('div'); box.className = 'vy-confirm';
+      var pre = document.createElement('pre'); pre.textContent = String(plan || '').trim();
+      var row = document.createElement('div'); row.className = 'vy-row';
+      var go = document.createElement('button'); go.type = 'button'; go.className = 'go'; go.textContent = 'Start';
+      var no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancel';
+      row.appendChild(go); row.appendChild(no); box.appendChild(pre); box.appendChild(row);
+      out.parentNode.insertBefore(box, out);
+      function done(v) { box.remove(); document.removeEventListener('keydown', key); resolve(v); }
+      function key(e) { if (e.key === 'Escape') done(false); }
+      go.addEventListener('click', function () { done(true); });
+      no.addEventListener('click', function () { done(false); });
+      document.addEventListener('keydown', key);
+      go.focus();
+    });
+  };
+})();
