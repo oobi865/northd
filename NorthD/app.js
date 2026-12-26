@@ -1549,7 +1549,7 @@
     if (!can('veyra')) return openTiers();
     veyraController = new AbortController();
     $('#veyraActivity').innerHTML = '';
-    $('#veyraOutput').innerHTML = '';
+    $('#veyraOutput').innerHTML = ''; delete $('#veyraOutput').dataset.live;
     $('#veyraStop').hidden = false;
     if ($('#veyraPause')) $('#veyraPause').hidden = false;
     veyraPaused = false; veyraPauseResolve = null;
