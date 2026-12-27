@@ -1925,10 +1925,10 @@
 
 const PRICING = {
   free:  { monthly: 0, yearly: 0 },
-  plus:  { monthly: 6, yearly: 60 },
-  elite: { monthly: 12, yearly: 120 },
-  pro:   { monthly: 20, yearly: 200 },
-  ultra: { monthly: 30, yearly: 300 },
+  plus:  { monthly: 22.99, yearly: 224.99 },
+  elite: { monthly: 44.99, yearly: 449.99 },
+  pro:   { monthly: 74.99, yearly: 749.99 },
+  ultra: { monthly: 112.99, yearly: 1124.99 },
 };
 const TIER_ORDER = ['free', 'plus', 'elite', 'pro', 'ultra'];
 function priceFor(id, cycle) { const p = PRICING[id] || { monthly: 0, yearly: 0 }; return p[cycle] || 0; }
