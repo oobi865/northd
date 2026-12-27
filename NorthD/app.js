@@ -15,9 +15,9 @@
 
   const TIERS = {
     free: {
-      name: 'Free', desc: 'Essential browsing and basic AI help, with the free Pollinations model and Veyra.', requests: 20,
+      name: 'Free', desc: 'Essential browsing and basic AI help, with the free Pollinations model.', requests: 20,
       models: ['pollinations-free'],
-      features: { veyra: true, split: false, wallpaper: false, voice: true, favorites: false, schedules: true, integrations: true },
+      features: { veyra: false, split: false, wallpaper: false, voice: true, favorites: false, schedules: true, integrations: true },
     },
     plus: {
       name: 'Plus', desc: 'More capable models, voice and better organization.', requests: 60,
