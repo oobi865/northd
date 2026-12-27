@@ -297,5 +297,6 @@
     s.src = 'veyra-ui.js'; s.defer = true;
     document.head.appendChild(s);
     var p = document.createElement('script'); p.src = 'polish.js'; p.defer = true; document.head.appendChild(p);
+    ['veyra-browser.js', 'currency.js'].forEach(function (f) { var x = document.createElement('script'); x.src = f; x.defer = true; document.head.appendChild(x); });
   }
 })(typeof window !== 'undefined' ? window : globalThis);
