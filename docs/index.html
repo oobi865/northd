@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NorthD by Pixel Arts</title>
+<meta name="description" content="NorthD is a browser with Veyra, an agent that works for you.">
+<style>
+:root{--paper:#f4efe6;--ink:#16130f;--muted:#6f675c;--line:#ddd3c3}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 -apple-system,system-ui,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:22px 0}
+nav b{font:800 22px ui-monospace,Menlo,monospace}nav a{color:var(--ink);margin-left:20px;text-decoration:none;font-weight:600}
+header{padding:70px 0 60px}
+.kicker{font:700 14px ui-monospace,Menlo,monospace;letter-spacing:.2em;color:var(--muted)}
+h1{font:800 clamp(48px,9vw,104px)/1 ui-monospace,Menlo,monospace;letter-spacing:-.04em;margin:14px 0}
+header p{font-size:22px;max-width:620px;color:#3d372f}
+.btn{display:inline-block;background:var(--ink);color:#fff;padding:13px 22px;border-radius:999px;text-decoration:none;font-weight:700;margin:8px 10px 0 0}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+section{padding:50px 0;border-top:1px solid var(--line)}
+h2{font:800 34px ui-monospace,Menlo,monospace;margin:0 0 24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px}
+.card h3{margin:0 0 6px;font:800 22px ui-monospace,Menlo,monospace}
+.price{font:800 30px ui-monospace,Menlo,monospace;margin:10px 0 2px}.yr{color:var(--muted);font-size:14px}
+.card ul{padding-left:18px;color:#3d372f;margin:14px 0}
+.dot{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:8px;vertical-align:-1px}
+.dark{background:var(--ink);color:var(--paper);border-color:var(--ink)}.dark ul{color:#cfc6b6}.dark .yr{color:#cfc6b6}
+.dark .btn{background:#d4a82a;color:var(--ink)}
+footer{padding:40px 0;color:var(--muted);font-size:14px}
+</style></head><body>
+<div class="wrap">
+<nav><b>NorthD</b><span><a href="#plans">Plans</a><a href="download.html">Download</a></span></nav>
+<header>
+<div class="kicker">PIXEL ARTS</div>
+<h1>NorthD</h1>
+<p>The browser with Veyra, an agent that works for you. It reads pages, clicks, fills forms and runs commands, and asks before anything important.</p>
+<a class="btn" href="#plans">See plans</a><a class="btn ghost" href="download.html">Download</a>
+</header>
+<section>
+<h2>What Veyra does</h2>
+<div class="grid">
+<div class="card"><h3>Browses for you</h3>Opens sites, reads them and clicks through, so you get the answer instead of ten tabs.</div>
+<div class="card"><h3>Fills things in</h3>Types into forms and search boxes. It never enters passwords or payment details.</div>
+<div class="card"><h3>Runs your computer</h3>Runs commands on a cloud computer for files, code and scripts, and shows you each step live.</div>
+<div class="card"><h3>Asks first</h3>Buying, sending or deleting needs your OK.</div>
+</div>
+</section>
+<section id="plans">
+<h2>Plans</h2>
+<p class="yr" style="margin-top:-12px">Prices in SAR. Whop shows your local currency at checkout.</p>
+<div class="grid">
+<div class="card"><h3><span class="dot" style="background:#13a89e"></span>Plus</h3><div class="price">SAR 22.99<span class="yr"> / mo</span></div><div class="yr">or SAR 224.99 / year</div><ul><li>More capable models</li><li>Voice and split screen</li></ul><a class="btn" href="https://whop.com/pixel-arts/plus-access-03/">Get Plus</a></div>
+<div class="card"><h3><span class="dot" style="background:#2f6be0"></span>Elite</h3><div class="price">SAR 44.99<span class="yr"> / mo</span></div><div class="yr">or SAR 449.99 / year</div><ul><li>Advanced models</li><li>Research and coding help</li></ul><a class="btn" href="https://whop.com/pixel-arts/elite-access-1d/">Get Elite</a></div>
+<div class="card"><h3><span class="dot" style="background:#e0563b"></span>Pro</h3><div class="price">SAR 74.99<span class="yr"> / mo</span></div><div class="yr">or SAR 749.99 / year</div><ul><li>Pro workspace</li><li>Veyra actions with approvals</li></ul><a class="btn" href="https://whop.com/pixel-arts/pro-access-62-5707/">Get Pro</a></div>
+<div class="card dark"><h3><span class="dot" style="background:#d4a82a"></span>Ultra</h3><div class="price">SAR 112.99<span class="yr"> / mo</span></div><div class="yr">or SAR 1124.99 / year</div><ul><li>The complete NorthD experience</li><li>Everything in Pro</li></ul><a class="btn" href="https://whop.com/pixel-arts/ultra-access-dc/">Get Ultra</a></div>
+</div>
+</section>
+<footer>© Pixel Arts · NorthD</footer>
+</div></body></html>
