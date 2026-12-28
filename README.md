@@ -5,7 +5,7 @@ This workspace contains two runnable apps from the Pixel Arts master prompt, plu
 ## Run
 
 ```bash
-cd /Users/ahmad/PixelArts
+cd northd
 node server/server.js
 ```
 
@@ -15,7 +15,21 @@ Open:
 - http://localhost:8787/AhmadGPT/
 - http://localhost:8787/NorthD/
 
-The server listens on port 8787 (override with `PORT`).
+The server listens on port 8787 (override with `PORT`). By default it binds
+`127.0.0.1`; set `HOST=0.0.0.0` (or run inside Codespaces, where it binds
+`0.0.0.0` automatically) to reach it from another device.
+
+## Codespaces / cloud computer
+
+Open the repo in GitHub Codespaces (or VS Code Dev Containers). The
+`.devcontainer/devcontainer.json` uses the Node 22 image, forwards port 8787,
+and starts the server on `0.0.0.0` in `postStartCommand`. The port is labeled
+NorthD and opens in the browser on attach. Logs: `/tmp/northd.log`.
+
+The container includes Node and Python 3 (needed for the terminal/cloud PTY
+relay). The Docker sandbox (`/api/cloud/sandbox/*`) needs a Docker daemon; in a
+Codespace without Docker the client falls back to the host shell, or add a
+`docker-in-docker` feature to the devcontainer.
 
 ## Providers (optional, server-side)
 
@@ -29,6 +43,10 @@ ANTHROPIC_API_KEY=... \
 GEMINI_API_KEY=... \
 node server/server.js
 ```
+
+The Free model (`pollinations-free`) works without a key through
+`https://text.pollinations.ai/openai`; optional `POLLINATIONS_API_KEY` raises
+rate limits.
 
 The browser never receives or stores provider keys. Requests go from the app to the local server, which adds the key and calls the provider. AGPT model IDs are rejected with `501 internal_not_deployed` because AGPT is Pixel Arts' own family and is not deployed here.
 
@@ -59,11 +77,18 @@ Implemented:
 - Five tiers with model access, feature gates and per-hour request counters. Switching is a local prototype control; pricing/purchase is not implemented.
 - ClickGPT sidebar with model picker, conversation history, page context, summarize-page, selection ask.
 - Veyra: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController, and cloud-computer command execution (see below). When the Cloud computer permission is on and the task contains a code block or a `run:`/`execute:`/`cmd:` command, Veyra runs it on the server host and folds the output into its answer.
+- Veyra outgoing calls: an **Outgoing call** card in the Veyra panel (phone in
+  international format + message) and `/call +966501234567 <message>` in the
+  task box. Every call shows a confirmation with the number, caller ID and
+  exact message before dialing. Real calls go through Twilio when
+  `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` are set;
+  otherwise the UI says it is not configured and nothing is dialed. Call
+  history stores masked numbers only. See `docs/API.md`.
 - Split screen with its own address bar.
 - Theme presets (Liquid Blue, Midnight, Galaxy, Aqua, Gold, Cyber), custom accent, font, wallpaper upload (Pro/Ultra), animations, sidebar position, AI-generated themes (provider required).
 - Settings, profile switching, extension registry (UI only), export/clear data, limitations list.
 
-Not implemented in this build: a real browser engine/tab groups/sync, extension runtime, password manager, translation, AI Theme Store backend, native desktop packaging, form filling, full multi-agent workflows. Cloud-computer command execution is real (one-shot plus named PTY virtual machines) but runs on the machine hosting the NorthD server, not in the browser sandbox.
+Not implemented in this build: a real browser engine/tab groups/sync, extension runtime, password manager, translation, AI Theme Store backend, form filling, full multi-agent workflows. Cloud-computer command execution is real (one-shot plus named PTY virtual machines) but runs on the machine hosting the NorthD server, not in the browser sandbox. Outgoing calls speak a fixed message (or run your `TWILIO_TWIML_URL` webhook); they do not hold a free-form live AI conversation by themselves.
 
 ## Cloud computer
 
@@ -147,6 +172,19 @@ benchmarks; no latency, accuracy or cost numbers are implied.
 
 Security notes: the server blocks localhost/link-local targets for fetch/view, caps body/page sizes, applies per-IP rate limits, and does not log keys. `/api/view` is an open proxy for public http(s) pages by design; restrict it before any public deployment.
 
+## Tests
+
+Run the whole suite with Node 20+ (no dependencies):
+
+```bash
+node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.test.mjs \
+  && node tests/call_core.test.mjs && node tests/server_endpoints.test.mjs && node tests/ui.test.mjs
+```
+
+`server_endpoints.test.mjs` spawns a temporary server on port 8799 with an
+isolated workspace. `call_core.test.mjs` mocks Twilio's REST API, so no real
+calls or credentials are needed. CI runs the same set.
+
 ## Verification performed
 
 - AhmadGPT: no-provider error path; successful chat through a local mock OpenAI-compatible endpoint; model picker/status; persistence.
@@ -154,7 +192,7 @@ Security notes: the server blocks localhost/link-local targets for fetch/view, c
 - Both apps were exercised in a real browser; no console errors in the final paths tested.
 - Cloud computer: `/api/cloud/types` (Linux/macOS available, Windows flagged unavailable when PowerShell is absent), `/api/cloud/run` returning output + exit code, VM create/list/input/SSE/kill round-trip, and buffer replay when attaching after input. `node --check` passes on `server/server.js` and `NorthD/app.js`.
 
-The mock endpoint used for testing lives outside the app (`/Users/ahmad/.hermes/cache/scratch/mock_openai.py`) and is not part of the runtime.
+The mock endpoints used for testing are not part of the runtime; `tests/` and CI use local mocks only.
 ## Build & publish (scripts/build-and-publish.js)
 
 One command rebuilds every target, ad-hoc signs the .app bundles, packages DMGs/ZIPs,
@@ -164,9 +202,8 @@ refreshes `website/downloads.json` and writes `dist/publish.json`:
     node scripts/build-and-publish.js --skip-build     # repackage existing builds
     node scripts/build-and-publish.js --out /tmp/publish
 
-Requires the bundled Xcode 27.3 at /Users/ahmad/Downloads/Xcode.app and its xcodebuild;
-the project is generated at /tmp/northd/NorthD.xcodeproj (sources copied from
-NorthD/Apple). Outputs in NorthD/Apple/dist:
+Requires Xcode (`xcodebuild` on PATH, or set `XCODEBUILD=/path/to/xcodebuild`);
+the project is `NorthD/Apple/NorthD.xcodeproj` (override with `NORTHD_XCODEPROJ`). Outputs in NorthD/Apple/dist:
 
     NorthD-macOS.dmg            1.2 MB  (universal)
     NorthD-macOS-AppleSilicon.dmg   1.0 MB  (arm64)
@@ -204,8 +241,8 @@ so a crash no longer leaves you with a dead site.
 
 ## App icon
 
-The app icon comes from artwork at `/tmp/NorthD-icon-1024.png` (or replace that file with your own
-1024×1024 image and re-run `node scripts/build-and-publish.js`). The build script embeds it as
+The app icon comes from `NorthD/Apple/icon-1024.png` when present (or set `NORTHD_ICON=/path/to/icon.png`
+with your own 1024×1024 image and re-run `node scripts/build-and-publish.js`). The build script embeds it as
 `Contents/Resources/NorthD.icns`, sets `CFBundleIconFile`, re-signs each bundle, and re-packs the
 DMGs/ZIPs. `scripts/store-submit.js` reuses the same bundles for store packages.
 

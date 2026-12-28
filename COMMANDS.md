@@ -98,3 +98,36 @@ curl -s -X POST localhost:8787/api/cloud/vms/<VM_ID>/kill \
 ### Windows note
 The `windows` type needs `powershell` on the host. If it is absent, creation
 returns HTTP 409 with a clear message instead of silently failing.
+
+## Veyra outgoing calls
+Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` in
+`.env` (or the server environment), then restart. In the Veyra panel use the
+**Outgoing call** card, or type in the task box:
+
+```
+/call +966501234567 Reminder: your class starts at 5 PM.
+```
+
+HTTP examples:
+
+```bash
+# Is calling configured? (no secrets returned)
+curl -s localhost:8787/api/calls/status
+
+# Validate + preview a call without dialing
+curl -s -X POST localhost:8787/api/calls \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"+966501234567","message":"Reminder: class at 5 PM.","preview":true}'
+
+# Place the call (requires confirm:true; without it you get 428)
+curl -s -X POST localhost:8787/api/calls \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"+966501234567","message":"Reminder: class at 5 PM.","confirm":true}'
+
+# Recent calls (masked numbers)
+curl -s localhost:8787/api/calls
+
+# End an in-progress call by its Twilio SID
+curl -s -X POST localhost:8787/api/calls/end \
+  -H 'Content-Type: application/json' -d '{"sid":"CA..."}'
+```

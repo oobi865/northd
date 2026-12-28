@@ -1,6 +1,23 @@
 # Changelog
 ## Unreleased
 
+- Veyra outgoing calls: Outgoing call card in the Veyra panel plus `/call
+  +<number> <message>` (and "call +<number> say …") in the task box. Server
+  endpoints `/api/calls`, `/api/calls/status`, `/api/calls/end` use Twilio when
+  `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` are set;
+  unconfigured servers return 503 and never fake a call. Every call requires
+  confirmation; history masks numbers; optional webhook mode via
+  `TWILIO_TWIML_URL`.
+- Codespaces: devcontainer now uses Node 22, binds 0.0.0.0, forwards port 8787
+  publicly, and waits for the server on attach. Server defaults to 0.0.0.0
+  when `CODESPACES` is set.
+- Hardening: `/api/fetch`, `/api/view`, `/api/title` share one SSRF check and
+  re-validate redirects; static/download path guards; more MIME types; fixed
+  malformed icon tags in `NorthD/index.html`; Free model now actually routes to
+  Pollinations; desktop dev server path resolved.
+- Tests: new `tests/call_core.test.mjs`, plus call/SSRF checks in server and UI
+  tests; CI runs all suites and syntax-checks new files.
+
 - Veyra logo: new 24x24 16-bit pixel-art "V with wings" SVG (purple V,
   cyan wing tips, dark outline), used in the Veyra panel header (large) and
   the toolbar Veyra button (icon).

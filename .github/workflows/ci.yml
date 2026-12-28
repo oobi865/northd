@@ -16,13 +16,23 @@ jobs:
       - name: Syntax-check server and browser shell
         run: |
           node --check server/server.js
+          node --check server/call-core.js
           node --check NorthD/app.js
-      - name: Verify cloud endpoints and commands are wired
+          node --check NorthD/veyra-ui.js
+      - name: Verify cloud, call, and command endpoints are wired
         run: |
           grep -q "/api/cloud/run" server/server.js
           grep -q "/api/cloud/vms" server/server.js
+          grep -q "/api/calls" server/server.js
           grep -q "extractCloudCommand" NorthD/app.js
           grep -q "handleChatCommand" NorthD/app.js
           grep -q "BANG_HELP" NorthD/app.js
-      - name: Smoke-test the ClickGPT command dispatcher
-        run: node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.test.mjs && node tests/server_endpoints.test.mjs && node tests/ui.test.mjs
+          grep -q "placeVeyraCall" NorthD/app.js
+      - name: Run the test suite
+        run: |
+          node tests/commands.test.mjs
+          node tests/buddy.test.mjs
+          node tests/plan.test.mjs
+          node tests/call_core.test.mjs
+          node tests/server_endpoints.test.mjs
+          node tests/ui.test.mjs

@@ -422,6 +422,7 @@
       run.textContent = 'Not on this plan';
       run.title = 'Veyra is not included in this plan. Switch plans in Settings.';
     }
+    if (typeof syncCallButton === 'function') syncCallButton();
   }
 
   function updateStatus() {
@@ -1621,6 +1622,15 @@
     if (!can('veyra')) return openTiers();
     const task = $('#veyraTask').value.trim();
     if (!task) return P.toast('Describe what Veyra should do.', 'warn');
+    const callCmd = parseCallCommand(task);
+    if (callCmd) {
+      if (callCmd.malformed) return P.toast(callCmd.error || 'Use /call +966501234567 <message>.', 'warn');
+      if (!callCmd.to) return P.toast('Enter a phone number in international format, e.g. +966501234567.', 'warn');
+      if (!callCmd.message) return P.toast('Add what Veyra should say on the call.', 'warn');
+      const result = await placeVeyraCall({ to: callCmd.to, message: callCmd.message });
+      if (result && result.ok) $('#veyraTask').value = '';
+      return;
+    }
     if (!useRequest()) return;
     if ($('#veyraComputerUse') && $('#veyraComputerUse').checked) { await runVeyraComputerUse(task); return; }
 
@@ -1705,6 +1715,220 @@
   function stopVeyra() {
     veyraController?.abort();
     addActivity('Stop', 'Stop requested.', 'stopped');
+  }
+
+  /* ---------- Veyra outgoing calls ---------- */
+  let callStatus = { configured: false, from: '', missing: [], checked: false };
+  let callHistory = [];
+  let callBusy = false;
+
+  function normalizeCallPhone(value) {
+    let s = String(value || '').trim().replace(/[\s().\-\u00a0]+/g, '');
+    if (s.startsWith('00')) s = '+' + s.slice(2);
+    if (!s.startsWith('+')) return '';
+    return /^\+[1-9]\d{7,14}$/.test(s) ? s : '';
+  }
+
+  // "/call +966… <message>" or "call +966… say <message>" → {to, message}.
+  function parseCallCommand(task) {
+    const text = String(task || '').trim();
+    let m = text.match(/^\/call(?:\s+([\s\S]*))?$/i);
+    if (m) {
+      const rest = (m[1] || '').trim();
+      const pm = rest.match(/^(\+?\d[\d\s().\-]{6,}\d)\s*([\s\S]*)$/);
+      if (!pm) return { malformed: true, error: 'Use /call +966501234567 <what Veyra should say>.' };
+      return { to: normalizeCallPhone(pm[1]), rawTo: pm[1], message: pm[2].trim() };
+    }
+    m = text.match(/^(?:make\s+a\s+|place\s+a\s+|phone\s+)?call\s+(\+?\d[\d\s().\-]{6,}\d)\s*(?:and\s+)?(?:say|saying|tell\s+them|about|to\s+say|:|-|—)?\s*([\s\S]*)$/i);
+    if (m && m[2].trim()) {
+      return { to: normalizeCallPhone(m[1]), rawTo: m[1], message: m[2].trim() };
+    }
+    return null;
+  }
+
+  function callErrorText(err) {
+    if (err?.code === 'calls_not_configured') {
+      const miss = Array.isArray(err.payload?.missing) && err.payload.missing.length ? ` Missing: ${err.payload.missing.join(', ')}.` : '';
+      return 'Outbound calling is not configured on the server. Add Twilio credentials (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER) to .env and restart.' + miss;
+    }
+    if (err?.code === 'confirmation_required') return 'Confirm the call before it is placed.';
+    if (err?.code === 'invalid_phone') return err.message || 'Enter a phone number in international format, e.g. +966501234567.';
+    if (err?.code === 'invalid_message') return err.message || 'What should Veyra say on the call?';
+    if (err?.status === 429) return 'Too many calls in a short time. Wait a minute and try again.';
+    return err?.message || 'The call could not be placed.';
+  }
+
+  function syncCallButton() {
+    const btn = $('#veyraCallBtn');
+    if (!btn) return;
+    btn.disabled = callBusy || !callStatus.configured || !can('veyra');
+    btn.textContent = callBusy ? 'Calling…' : 'Call';
+  }
+
+  function renderCallStatus() {
+    const stateEl = $('#veyraCallState'), noteEl = $('#veyraCallNote');
+    if (stateEl) {
+      stateEl.className = 'vx-calls-state' + (callStatus.configured ? ' ok' : ' warn');
+      stateEl.textContent = callStatus.configured
+        ? (callStatus.from ? `Ready · from ${callStatus.from}` : 'Ready')
+        : (callStatus.checked ? 'Not configured' : 'Checking…');
+    }
+    if (noteEl) {
+      noteEl.textContent = callStatus.configured
+        ? 'Veyra will ask before dialing. Keep the message short and clear.'
+        : (callStatus.checked
+          ? `Add ${(callStatus.missing || []).join(', ') || 'Twilio credentials'} on the server to enable real calls.`
+          : '');
+    }
+    syncCallButton();
+  }
+
+  async function refreshCallStatus(force = false) {
+    if (callStatus.checked && !force) { renderCallStatus(); return callStatus; }
+    try {
+      const res = await fetch('/api/calls/status');
+      const data = await res.json();
+      callStatus = {
+        configured: !!data.configured,
+        from: data.from || '',
+        missing: Array.isArray(data.missing) ? data.missing : [],
+        checked: true,
+      };
+    } catch {
+      callStatus = { configured: false, from: '', missing: [], checked: true };
+    }
+    renderCallStatus();
+    return callStatus;
+  }
+
+  function renderCallHistory() {
+    const box = $('#veyraCallLog');
+    if (!box) return;
+    box.innerHTML = callHistory.slice(0, 8).map((c) => {
+      const live = c.sid && ['queued', 'ringing', 'in-progress', 'initiated'].includes(c.status);
+      const stClass = ['completed'].includes(c.status) ? 'ok' : ['failed', 'busy', 'no-answer', 'canceled'].includes(c.status) ? 'err' : '';
+      return `<div class="vx-call-item">
+        <span>${esc(c.toMasked || 'call')} · ${esc(c.messagePreview || '')}</span>
+        <span class="st ${stClass}">${esc(c.status || 'queued')}</span>
+        ${live ? `<button type="button" data-call-end="${esc(c.sid)}">End</button>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  async function refreshCallHistory() {
+    try {
+      const res = await fetch('/api/calls');
+      if (res.ok) { const data = await res.json(); callHistory = Array.isArray(data.calls) ? data.calls : []; }
+    } catch { /* history is optional */ }
+    renderCallHistory();
+  }
+
+  async function placeVeyraCall({ to, message, agent } = {}) {
+    if (!can('veyra')) { openTiers(); return { ok: false }; }
+    const phone = normalizeCallPhone(to);
+    const text = String(message || '').trim();
+    if (!phone) {
+      const err = 'Enter a phone number in international format, e.g. +966501234567.';
+      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = err;
+      P.toast(err, 'warn');
+      return { ok: false, error: err };
+    }
+    if (!text) {
+      const err = 'What should Veyra say on the call?';
+      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = err;
+      P.toast(err, 'warn');
+      return { ok: false, error: err };
+    }
+    if (text.length > 1500) {
+      const err = 'Keep the spoken message under 1500 characters.';
+      P.toast(err, 'warn');
+      return { ok: false, error: err };
+    }
+    await refreshCallStatus();
+    if (!callStatus.configured) {
+      const err = callErrorText({ code: 'calls_not_configured', payload: { missing: callStatus.missing } });
+      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = err;
+      P.toast('Outbound calling is not configured on the server.', 'warn');
+      return { ok: false, error: err };
+    }
+    const payload = { to: phone, message: text, agent: agent || currentAgent || 'veyra' };
+    let preview;
+    try {
+      const res = await fetch('/api/calls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, preview: true }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data.error || 'Call preview failed.'), { code: data.code, status: res.status, payload: data });
+      preview = data.plan || {};
+    } catch (err) {
+      const msg = callErrorText(err);
+      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = msg;
+      P.toast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+    const summary = [
+      'Place an outgoing phone call?',
+      '',
+      `To: ${phone}`,
+      `From: ${preview.fromMasked || callStatus.from || 'Twilio number'}`,
+      `Veyra will say: "${text}"`,
+      '',
+      'This dials a real phone number.',
+    ].join('\n');
+    const confirmed = typeof window.veyraConfirm === 'function'
+      ? await window.veyraConfirm(summary)
+      : window.confirm(summary);
+    if (!confirmed) return { ok: false, cancelled: true };
+    callBusy = true; syncCallButton();
+    try {
+      const res = await fetch('/api/calls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, confirm: true }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data.error || 'Call failed.'), { code: data.code, status: res.status, payload: data });
+      const call = data.call || {};
+      addActivity('Call', `Placed a call to ${call.toMasked || phone} · ${call.status || 'queued'}`, 'done');
+      P.toast('Call placed.', 'ok');
+      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = `Call ${call.status || 'queued'} · ${call.toMasked || phone}`;
+      await refreshCallHistory();
+      return { ok: true, call };
+    } catch (err) {
+      const msg = callErrorText(err);
+      addActivity('Call', msg, 'error');
+      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = msg;
+      P.toast(msg, 'error');
+      return { ok: false, error: msg };
+    } finally {
+      callBusy = false; syncCallButton();
+    }
+  }
+
+  async function endVeyraCall(sid) {
+    if (!sid) return;
+    try {
+      const res = await fetch('/api/calls/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not end the call.');
+      P.toast('Call ended.', 'ok');
+    } catch (err) { P.toast(err.message || 'Could not end the call.', 'error'); }
+    await refreshCallHistory();
+  }
+
+  function initVeyraCalls() {
+    const btn = $('#veyraCallBtn');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      const to = ($('#veyraCallTo') || {}).value || '';
+      const message = ($('#veyraCallMessage') || {}).value || '';
+      placeVeyraCall({ to, message }).then((r) => {
+        if (r && r.ok) { if ($('#veyraCallTo')) $('#veyraCallTo').value = ''; if ($('#veyraCallMessage')) $('#veyraCallMessage').value = ''; }
+      });
+    });
+    const toEl = $('#veyraCallTo');
+    if (toEl) toEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } });
+    const logEl = $('#veyraCallLog');
+    if (logEl) logEl.addEventListener('click', (e) => {
+      const end = e.target.closest('[data-call-end]');
+      if (end) endVeyraCall(end.dataset.callEnd);
+    });
+    refreshCallStatus();
+    refreshCallHistory();
   }
 
   /* ---------- Veyra multi-agent: roster, each with identity/soul/memory ---------- */
@@ -4102,6 +4326,7 @@ function bind() {
 
     $('#veyraRun').addEventListener('click', runVeyra);
     $('#veyraStop').addEventListener('click', stopVeyra);
+    initVeyraCalls();
     $('#veyraTask').addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();

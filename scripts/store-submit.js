@@ -31,8 +31,8 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'NorthD', 'Apple', 'dist');
-const PROJECT = '/tmp/northd/NorthD.xcodeproj';
-const XCODE_BUILD = '/Users/ahmad/Downloads/Xcode.app/Contents/Developer/usr/bin/xcodebuild';
+const PROJECT = process.env.NORTHD_XCODEPROJ || path.join(ROOT, 'NorthD', 'Apple', 'NorthD.xcodeproj');
+const XCODE_BUILD = process.env.XCODEBUILD || 'xcodebuild';
 const DD = '/tmp/pixel-arts-store-dd';
 const OUT = path.join(DIST, 'store');
 

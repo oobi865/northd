@@ -16,8 +16,8 @@ const crypto = require('node:crypto');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'NorthD', 'Apple', 'dist');
-const PROJECT = fs.existsSync('/tmp/northd/NorthD.xcodeproj') ? '/tmp/northd/NorthD.xcodeproj' : path.join(ROOT, 'NorthD', 'Apple', 'NorthD.xcodeproj');
-const XCODE_BUILD = '/Users/ahmad/Downloads/Xcode.app/Contents/Developer/usr/bin/xcodebuild';
+const PROJECT = process.env.NORTHD_XCODEPROJ || path.join(ROOT, 'NorthD', 'Apple', 'NorthD.xcodeproj');
+const XCODE_BUILD = process.env.XCODEBUILD || 'xcodebuild';
 const DD = '/tmp/pixel-arts-dd';
 
 const args = process.argv.slice(2);
@@ -61,11 +61,7 @@ function sizeOf(dir) {
   return total;
 }
 
-const REPO_PROJ = path.join(ROOT, 'NorthD', 'Apple', 'NorthD.xcodeproj');
-if (!fs.existsSync(PROJECT) && fs.existsSync(REPO_PROJ)) {
-  fs.rmSync(PROJECT, { recursive: true, force: true });
-  fs.cpSync(REPO_PROJ, PROJECT, { recursive: true });
-}
+
 fs.mkdirSync(DIST, { recursive: true });
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -132,8 +128,11 @@ for (const t of TARGETS) {
 function packageMacOS() {
   const macApp = path.join(DIST, 'NorthD-macOS.app');
   if (!fs.existsSync(macApp)) return;
-  const dmgbuild = '/Users/ahmad/Library/Python/3.9/bin/dmgbuild';
-  if (!fs.existsSync(dmgbuild)) { console.warn('dmgbuild not found; skipping styled DMGs'); return; }
+  const dmgbuild = process.env.DMGBUILD || 'dmgbuild';
+  if (spawnSync('which', [dmgbuild], { encoding: 'utf8' }).status !== 0) {
+    console.warn('dmgbuild not found (pip install dmgbuild); skipping styled DMGs');
+    return;
+  }
   const tmp = '/tmp/pixel-arts-dmg';
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
@@ -184,7 +183,7 @@ size = '400M'
 }
 
 // Use the user-supplied artwork as the app icon when present
-const ICON_SRC = '/tmp/NorthD-icon-1024.png';
+const ICON_SRC = process.env.NORTHD_ICON || path.join(ROOT, 'NorthD', 'Apple', 'icon-1024.png');
 if (fs.existsSync(ICON_SRC)) {
   for (const a of publish) {
     const appDir = path.join(DIST, a.bundle);

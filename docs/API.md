@@ -8,6 +8,26 @@ Base: `http://localhost:8787` (override with `PORT`).
 - `GET /api/view?url=...` — sandboxed HTML document for the iframe.
 - `GET /api/title?url=...` — `{title}`.
 - `POST /api/search` — DuckDuckGo HTML parse (flaky in some environments).
+- `GET /api/status` — configured providers, call readiness (no secrets).
+
+## Veyra outgoing calls
+
+Server-side Twilio integration. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`
+and `TWILIO_FROM_NUMBER` (or `TWILIO_API_KEY` + `TWILIO_API_SECRET`) before
+starting the server. Without them every call endpoint returns `503
+calls_not_configured` and nothing is dialed or stored.
+
+- `GET /api/calls/status` — `{configured, provider, from, missing, features, note}`.
+- `GET /api/calls` — recent call history (masked numbers, status).
+- `POST /api/calls` — `{to, message, voice?, language?, agent?, preview?, confirm?}`.
+  - `preview: true` validates and returns `{plan, needsConfirm}` without dialing.
+  - Without `confirm: true` returns `428 confirmation_required` (never dials).
+  - With `confirm: true` places a Twilio call with inline TwiML `<Say>` and returns `{call}`.
+  - Validation: E.164 phone (`+` + 8–15 digits), message 1–1500 chars.
+- `POST /api/calls/end` — `{sid}` ends an in-progress call.
+
+Optional env: `TWILIO_TWIML_URL` (webhook mode for an interactive conversation),
+`TWILIO_STATUS_CALLBACK_URL` (delivery/status webhook).
 
 ## Terminal
 - `POST /api/terminal/sessions` — `{shell}` → `{id, shell}`.
@@ -25,3 +45,12 @@ Base: `http://localhost:8787` (override with `PORT`).
 - `POST /api/cloud/vms/:id/kill` — `{}` → `{ok:true}`.
 
 See `COMMANDS.md` for ready-to-run `curl` examples.
+
+## Security notes
+- `/api/fetch`, `/api/view`, `/api/title` and `/api/proxy` block localhost,
+  private-network and link-local targets, and follow redirects manually so
+  each hop is re-checked.
+- `/api/cloud/*` runs commands as the server user; only expose the server on a
+  machine you control or behind auth.
+- Call credentials stay server-side; `/api/calls/status` and history mask
+  phone numbers and never return tokens.

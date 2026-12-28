@@ -14,6 +14,10 @@ possible, a minimal reproduction.
 - The server blocks localhost/link-local targets for fetch/view, caps body/page
   sizes, and applies per-IP rate limits. It does not log provider keys.
 - The browser never stores provider keys; the server adds them server-side.
+- Outgoing calls (`/api/calls`) keep Twilio credentials server-side, require
+  `confirm: true` before dialing, rate-limit call placement, and store only
+  masked phone numbers and a short message preview. Without Twilio credentials
+  the endpoints return 503 and never fake a call.
 
 ## Supported versions
 Security fixes are applied to the current `main` branch.

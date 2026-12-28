@@ -37,11 +37,11 @@
     '<button type="button" data-mode="cmd">Run commands</button>');
   var modeHint = el('p', 'vx-hint');
   var PH = {
-    web: 'Ask about a page or topic. Paste a URL to use that page, e.g. "What changed in https://nodejs.org/en/blog?"',
+    web: 'Ask about a page or topic, or type /call +966… message to phone someone.',
     cmd: 'Describe a job for the shell, e.g. "Which Node version does this repo need, and is it installed?"',
   };
   var HINT = {
-    web: 'Veyra fetches one page (or searches), reads it, and answers.',
+    web: 'Veyra fetches one page (or searches), reads it, and answers. /call +<number> <message> places an outgoing call after you confirm.',
     cmd: 'Veyra runs commands one at a time, reads the output, and stops when it has the answer. You see every command.',
   };
   function paintMode() {
@@ -99,11 +99,12 @@
   var stepsHead = el('div', 'vx-steps-head', 'Steps');
   activity.classList.add('vx-steps');
   output.classList.add('vx-answer');
+  var callBox = $('veyraCall');
 
   // Rebuild order.
-  var order = [mode, modeHint, taskWrap, actions, live, output, stepsHead, activity, opts];
+  var order = [mode, modeHint, taskWrap, actions, live, output, callBox, stepsHead, activity, opts];
   panel.querySelectorAll(':scope > .row').forEach(function (r) { if (!r.children.length) r.remove(); });
-  order.forEach(function (n) { panel.appendChild(n); });
+  order.forEach(function (n) { if (n) panel.appendChild(n); });
   if (head) panel.insertBefore(head, panel.firstChild);
   panel.querySelectorAll(':scope > .row').forEach(function (r) { if (!r.querySelector('input,select,button,textarea')) r.remove(); });
   paintMode();

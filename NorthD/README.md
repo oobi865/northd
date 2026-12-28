@@ -40,8 +40,7 @@ NorthD/
 ## Run locally
 
 ```bash
-cd /Users/ahmad/PixelArts
-node server/server.js
+node server/server.js   # from the repo root
 ```
 
 Open http://localhost:8787/NorthD/

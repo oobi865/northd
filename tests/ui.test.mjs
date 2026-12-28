@@ -75,5 +75,20 @@ ok((html.match(/veyra-logo\.svg/g) || []).length >= 2, 'Veyra logo referenced in
 const _svg = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra-logo.svg'), 'utf8');
 ok(_svg.startsWith('<svg') && _svg.includes('viewBox="0 0 24 24"') && (_svg.match(/<rect/g) || []).length > 200, 'veyra-logo.svg is a 24x24 pixel-art SVG');
 ok(_svg.includes('#7b5cff') && _svg.includes('#3fd6c0'), 'veyra-logo.svg has purple V + cyan wing pixels');
+
+// Veyra outgoing calls UI + wiring
+for (const id of ['veyraCall', 'veyraCallState', 'veyraCallTo', 'veyraCallBtn', 'veyraCallMessage', 'veyraCallNote', 'veyraCallLog']) {
+  ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
+}
+ok(app.includes('function placeVeyraCall') && app.includes("fetch('/api/calls'") && app.includes("fetch('/api/calls/status')") && app.includes("'/api/calls/end'"), 'app.js wires Veyra call API');
+ok(app.includes('function parseCallCommand') && app.includes('callStatus') && app.includes('veyraConfirm(summary)'), 'app.js parses /call + confirms before dialing');
+ok(app.includes('initVeyraCalls()'), 'app.js initializes Veyra call controls');
+ok(html.includes('type="tel"') && html.includes('+966 50 123 4567'), 'call UI uses tel input with E.164 hint');
+const css = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra.css'), 'utf8');
+ok(css.includes('.vx-calls') && css.includes('.vx-call-item'), 'veyra.css styles call block');
+ok(fs.existsSync(path.join(__dirname, '..', 'server', 'call-core.js')), 'server/call-core.js exists');
+ok(!/<button[^>]*data-icon="[a-z]+"<\//.test(html), 'no malformed icon buttons in index.html');
+const pix = fs.readFileSync(path.join(__dirname, '..', 'shared', 'pixel.js'), 'utf8');
+ok(pix.includes("providerId: 'pollinations'"), 'Free model routes to pollinations provider');
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

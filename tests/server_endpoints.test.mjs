@@ -14,7 +14,18 @@ const PORT = 8799;
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const proc = spawn(process.execPath, [server], {
-  env: { ...process.env, PORT: String(PORT), NORTHD_WORKSPACE: WORKSPACE },
+  env: {
+    ...process.env,
+    PORT: String(PORT),
+    NORTHD_WORKSPACE: WORKSPACE,
+    NORTHD_DATA_DIR: path.join(WORKSPACE, 'data'),
+    // Force the unconfigured-calling path even if the developer has Twilio vars set.
+    TWILIO_ACCOUNT_SID: '',
+    TWILIO_AUTH_TOKEN: '',
+    TWILIO_FROM_NUMBER: '',
+    TWILIO_API_KEY: '',
+    TWILIO_API_SECRET: '',
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverErr = '';
@@ -45,6 +56,14 @@ function post(p, payload) {
 function get(p) {
   return new Promise((resolve, reject) => {
     http.get(`${BASE}${p}`, (res) => { let d = ''; res.on('data', (c) => d += c); res.on('end', () => resolve({ status: res.statusCode, json: safeJson(d) })); }).on('error', reject);
+  });
+}
+function getRaw(p) {
+  return new Promise((resolve, reject) => {
+    http.get(`${BASE}${p}`, (res) => {
+      let d = ''; res.on('data', (c) => d += c);
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: d }));
+    }).on('error', reject);
   });
 }
 function safeJson(s) { try { return JSON.parse(s); } catch { return {}; } }
@@ -112,6 +131,44 @@ try {
   eq(os1.status === 200 && os1.json.dryRun === true && typeof os1.json.command === 'string' && !!os1.json.platform, 'os/wallpaper dryRun returns plan', os1.json);
   const os2 = await post('/api/os/wallpaper', { dataUrl: 'not-a-data-url', dryRun: true });
   eq(os2.status === 400, 'os/wallpaper bad dataUrl 400', os2.json);
+
+  // Veyra outgoing calls (unconfigured server → honest 503, no fake call)
+  const cs = await get('/api/calls/status');
+  eq(cs.status === 200 && cs.json.configured === false && Array.isArray(cs.json.missing) && cs.json.missing.length === 3, 'calls/status reports unconfigured with missing vars', cs.json);
+  const cl0 = await get('/api/calls');
+  eq(cl0.status === 200 && Array.isArray(cl0.json.calls) && cl0.json.calls.length === 0, 'calls history starts empty', cl0.json);
+  const cbad = await post('/api/calls', { to: '12345', message: 'hello', preview: true });
+  eq(cbad.status === 400 && cbad.json.code === 'invalid_phone', 'calls rejects invalid phone', cbad.json);
+  const cprev = await post('/api/calls', { to: '+966 50 123 4567', message: 'Reminder about class.', preview: true });
+  eq(cprev.status === 503 && cprev.json.code === 'calls_not_configured' && cprev.json.plan && cprev.json.plan.to === '+966501234567', 'calls preview reports not configured + normalized plan', cprev.json);
+  const cplace = await post('/api/calls', { to: '+966501234567', message: 'hello', confirm: true });
+  eq(cplace.status === 503 && cplace.json.code === 'calls_not_configured', 'calls cannot place without server Twilio config', cplace.json);
+  const cend = await post('/api/calls/end', { sid: 'bad' });
+  eq(cend.status === 400 && cend.json.code === 'invalid_call_sid', 'calls/end rejects invalid sid', cend.json);
+  const cl1 = await get('/api/calls');
+  eq(cl1.json.calls.length === 0, 'no call history written when no call was placed', cl1.json);
+
+  // SSRF checks for fetch / view / title
+  const fPriv = await post('/api/fetch', { url: 'http://127.0.0.1:8787/api/status' });
+  eq(fPriv.status === 400 && /private/i.test(fPriv.json.error || ''), 'fetch blocks loopback', fPriv.json);
+  const fMeta = await post('/api/fetch', { url: 'http://169.254.169.254/latest/meta-data/' });
+  eq(fMeta.status === 400, 'fetch blocks link-local metadata', fMeta.json);
+  const vPriv = await get('/api/view?url=' + encodeURIComponent('http://127.0.0.1:8787/api/status'));
+  eq(vPriv.status === 400, 'view blocks loopback', vPriv.json);
+  const tPriv = await get('/api/title?url=' + encodeURIComponent('http://localhost:8787/'));
+  eq(tPriv.status === 400, 'title blocks localhost', tPriv.json);
+  const badEnc = await get('/api/view?url=%E0%A4%A');
+  eq(badEnc.status === 400, 'view rejects malformed URL', badEnc.json);
+
+  // static serving: root, MIME, traversal guard
+  const idx = await getRaw('/');
+  eq(idx.status === 200 && /<title>NorthD/.test(idx.text), 'root serves NorthD index');
+  const css = await getRaw('/NorthD/veyra.css');
+  eq(css.status === 200 && /text\/css/.test(css.headers['content-type'] || '') && css.text.includes('.vx-calls'), 'static CSS served with text/css MIME');
+  const trav = await getRaw('/..%2f..%2fetc%2fpasswd');
+  eq(trav.status === 403 || trav.status === 404, 'encoded path traversal blocked', trav.status);
+  const st = await get('/api/status');
+  eq(st.status === 200 && st.json.calls && st.json.providers && st.json.providers.pollinations && st.json.providers.pollinations.configured === true, 'status exposes pollinations + calls', st.json);
 
 } catch (e) {
   fail++; console.log('FAIL harness', e.message);

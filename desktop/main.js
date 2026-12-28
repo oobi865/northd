@@ -16,7 +16,14 @@ function createWindow() {
 app.whenReady().then(() => {
   try {
     // Start the bundled NorthD server in this process (Electron main runs on Node).
-    require(path.join(__dirname, 'server', 'server.js'));
+    // Packaged builds place server/ next to main.js; a dev checkout keeps it one level up.
+    const candidates = [
+      path.join(__dirname, 'server', 'server.js'),
+      path.join(__dirname, '..', 'server', 'server.js'),
+    ];
+    const entry = candidates.find((p) => require('node:fs').existsSync(p));
+    if (!entry) throw new Error('server/server.js was not found next to the app');
+    require(entry);
   } catch (e) {
     console.error('Failed to start bundled server:', e && e.message);
   }

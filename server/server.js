@@ -22,6 +22,7 @@ const { spawn, execSync, execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const PollCore = require('./poll-core');
 const AuthCore = require('./auth-core');
+const CallCore = require('./call-core');
 
 const ROOT = path.resolve(__dirname, '..');
 const ARTIFACTS = path.join(ROOT, 'NorthD', 'Apple', 'dist');
@@ -46,6 +47,12 @@ const FETCH_TIMEOUT = 12000;
   } catch (e) {}
 
 const PROVIDERS = {
+  pollinations: {
+    key: process.env.POLLINATIONS_API_KEY || '',
+    optionalKey: true,
+    endpoint: (process.env.POLLINATIONS_ENDPOINT || 'https://text.pollinations.ai/openai').replace(/\/+$/, ''),
+    model: process.env.POLLINATIONS_MODEL || 'openai',
+  },
   openai: {
     key: process.env.OPENAI_API_KEY || '',
     base: (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
@@ -126,13 +133,13 @@ function cleanMessages(messages) {
 }
 
 async function callOpenAI(provider, messages, upstreamModel, signal) {
-  const res = await fetch(`${provider.base}/chat/completions`, {
+  const endpoint = provider.endpoint || `${provider.base}/chat/completions`;
+  const headers = { 'Content-Type': 'application/json' };
+  if (provider.key) headers.Authorization = `Bearer ${provider.key}`;
+  const res = await fetch(endpoint, {
     method: 'POST',
     signal,
-    headers: {
-      Authorization: `Bearer ${provider.key}`,
-      'Content-Type': 'application/json',
-    },
+    headers,
     body: JSON.stringify({
       model: upstreamModel,
       messages,
@@ -222,7 +229,7 @@ async function handleChat(req, res) {
   const providerId = String(body.provider || '');
   const provider = PROVIDERS[providerId];
   if (!provider) return sendJson(res, 400, { error: `Unknown provider: ${providerId}` });
-  if (!provider.key) {
+  if (!provider.key && !provider.optionalKey) {
     return sendJson(res, 503, {
       error: `No ${providerId} API key is configured on the server. Set the matching environment variable and restart the server; keys are never sent from the browser.`,
       code: 'no_provider_key',
@@ -237,7 +244,7 @@ async function handleChat(req, res) {
   const timeout = setTimeout(() => controller.abort(), 90000);
 
   try {
-    const content = await (providerId === 'openai'
+    const content = await (providerId === 'openai' || providerId === 'pollinations'
       ? callOpenAI(provider, messages, upstreamModel, controller.signal)
       : providerId === 'anthropic'
         ? callAnthropic(provider, messages, upstreamModel, controller.signal)
@@ -291,17 +298,15 @@ async function handleFetch(req, res) {
     return sendJson(res, 400, { error: 'Only http(s) URLs are supported.' });
   }
   // Keep this prototype away from local network services.
-  const blocked = ['localhost', '127.0.0.1', '0.0.0.0', '::1', '169.254.169.254'];
-  if (blocked.some((h) => target.hostname === h || target.hostname.endsWith(`.${h}`))) {
-    return sendJson(res, 400, { error: 'Local and link-local addresses are blocked.' });
+  if (isPrivateHost(target.hostname)) {
+    return sendJson(res, 400, { error: 'Local and private-network addresses are blocked.' });
   }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
   try {
-    const upstream = await fetch(target, {
+    const upstream = await safeFetch(target, {
       signal: controller.signal,
-      redirect: 'follow',
       headers: {
         'User-Agent': 'PixelArtsNorthD/1.0 prototype',
         Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
@@ -323,8 +328,9 @@ async function handleFetch(req, res) {
   } catch (err) {
     clearTimeout(timeout);
     const aborted = err.name === 'AbortError';
-    return sendJson(res, aborted ? 504 : 502, {
-      error: aborted ? 'Fetch timed out.' : `Could not read page: ${err.message.slice(0, 300)}`,
+    const status = err.status || (aborted ? 504 : 502);
+    return sendJson(res, status, {
+      error: err.status ? err.message : (aborted ? 'Fetch timed out.' : `Could not read page: ${err.message.slice(0, 300)}`),
     });
   }
 }
@@ -348,6 +354,35 @@ function isPrivateHost(host) {
   }
   if (h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80') || h.startsWith('ff') || h.startsWith('::')) return true;
   return false;
+}
+
+// Fetch a public http(s) URL and follow redirects manually, re-checking every
+// hop so a public URL cannot bounce the server into a private or link-local
+// address. Throws an Error with `status`/`code` on validation failures.
+async function safeFetch(target, { signal, headers = {}, maxRedirects = 5 } = {}) {
+  let current = target instanceof URL ? target : new URL(String(target || ''));
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    if (current.protocol !== 'http:' && current.protocol !== 'https:') {
+      throw Object.assign(new Error('Only http(s) URLs are supported.'), { status: 400, code: 'bad_protocol' });
+    }
+    if (isPrivateHost(current.hostname)) {
+      throw Object.assign(new Error('Local and private-network addresses are blocked.'), { status: 400, code: 'private_host' });
+    }
+    const upstream = await fetch(current, { signal, headers, redirect: 'manual' });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      const location = upstream.headers.get('location');
+      if (!location) return upstream;
+      if (hop === maxRedirects) throw Object.assign(new Error('Too many redirects.'), { status: 502, code: 'too_many_redirects' });
+      let next;
+      try { next = new URL(location, current); } catch {
+        throw Object.assign(new Error('Invalid redirect target.'), { status: 502, code: 'bad_redirect' });
+      }
+      current = next;
+      continue;
+    }
+    return upstream;
+  }
+  throw Object.assign(new Error('Too many redirects.'), { status: 502, code: 'too_many_redirects' });
 }
 
 async function handleProxy(req, res) {
@@ -406,17 +441,15 @@ async function handleView(req, res) {
   if (target.protocol !== 'http:' && target.protocol !== 'https:') {
     return sendJson(res, 400, { error: 'Only http(s) URLs are supported.' });
   }
-  const blocked = ['localhost', '127.0.0.1', '0.0.0.0', '::1', '169.254.169.254'];
-  if (blocked.some((h) => target.hostname === h || target.hostname.endsWith(`.${h}`))) {
-    return sendJson(res, 400, { error: 'Local and link-local addresses are blocked.' });
+  if (isPrivateHost(target.hostname)) {
+    return sendJson(res, 400, { error: 'Local and private-network addresses are blocked.' });
   }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
   try {
-    const upstream = await fetch(target, {
+    const upstream = await safeFetch(target, {
       signal: controller.signal,
-      redirect: 'follow',
       headers: {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) NorthD/1.0 prototype',
         Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
@@ -474,8 +507,9 @@ ${html}
   } catch (err) {
     clearTimeout(timeout);
     const aborted = err.name === 'AbortError';
-    return sendJson(res, aborted ? 504 : 502, {
-      error: aborted ? 'Fetch timed out.' : `Could not read page: ${err.message.slice(0, 300)}`,
+    const status = err.status || (aborted ? 504 : 502);
+    return sendJson(res, status, {
+      error: err.status ? err.message : (aborted ? 'Fetch timed out.' : `Could not read page: ${err.message.slice(0, 300)}`),
     });
   }
 }
@@ -495,17 +529,15 @@ async function handleTitle(req, res) {
   if (target.protocol !== 'http:' && target.protocol !== 'https:') {
     return sendJson(res, 400, { error: 'Only http(s) URLs are supported.' });
   }
-  const blocked = ['localhost', '127.0.0.1', '0.0.0.0', '::1', '169.254.169.254'];
-  if (blocked.some((h) => target.hostname === h || target.hostname.endsWith(`.${h}`))) {
-    return sendJson(res, 400, { error: 'Local and link-local addresses are blocked.' });
+  if (isPrivateHost(target.hostname)) {
+    return sendJson(res, 400, { error: 'Local and private-network addresses are blocked.' });
   }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const upstream = await fetch(target, {
+    const upstream = await safeFetch(target, {
       signal: controller.signal,
-      redirect: 'follow',
       headers: { 'User-Agent': 'PixelArtsNorthD/1.0 prototype', Accept: 'text/html;q=0.9,*/*;q=0.5' },
     });
     const buffer = Buffer.from(await upstream.arrayBuffer());
@@ -1051,16 +1083,30 @@ const MIME = {
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
 };
 
 function serveStatic(req, res, url) {
-  let rel = decodeURIComponent(url.pathname);
+  let rel;
+  try {
+    rel = decodeURIComponent(url.pathname);
+  } catch {
+    return sendJson(res, 400, { error: 'Bad URL encoding' });
+  }
+  if (rel.includes('\0')) return sendJson(res, 400, { error: 'Bad path' });
   if (rel === '/') rel = '/index.html';
   if (rel.endsWith('/')) rel += 'index.html';
   const file = path.resolve(ROOT, `.${rel}`);
-  if (!file.startsWith(ROOT)) {
+  if (file !== ROOT && !file.startsWith(ROOT + path.sep)) {
     return sendJson(res, 403, { error: 'Forbidden' });
   }
   fs.readFile(file, (err, data) => {
@@ -1220,6 +1266,94 @@ async function handleSandboxStream(req, res) {
   child.on('close', (code, sig) => finish(code, sig));
 }
 
+/* ---------- Veyra outgoing calls ---------- */
+const CALLS_FILE = path.join(process.env.NORTHD_DATA_DIR || path.join(__dirname, 'data'), 'calls.json');
+function loadCalls() {
+  try { const a = JSON.parse(fs.readFileSync(CALLS_FILE, 'utf8')); return Array.isArray(a) ? a : []; }
+  catch { return []; }
+}
+function saveCalls(list) {
+  try {
+    fs.mkdirSync(path.dirname(CALLS_FILE), { recursive: true });
+    fs.writeFileSync(CALLS_FILE, JSON.stringify(list.slice(0, 200), null, 2));
+  } catch { /* history is best-effort */ }
+}
+function publicCall(record) {
+  return {
+    id: record.id,
+    sid: record.sid || null,
+    status: record.status || 'queued',
+    toMasked: record.toMasked || CallCore.maskPhone(record.to || ''),
+    fromMasked: record.fromMasked || '',
+    messagePreview: record.messagePreview || '',
+    voice: record.voice || '',
+    language: record.language || '',
+    agent: record.agent || 'veyra',
+    provider: record.provider || 'twilio',
+    createdAt: record.createdAt || 0,
+    endedAt: record.endedAt || null,
+  };
+}
+function rememberCall(call) {
+  const list = loadCalls();
+  const record = {
+    id: randomUUID(),
+    sid: call.sid || null,
+    status: call.status || 'queued',
+    toMasked: CallCore.maskPhone(call.to || ''),
+    fromMasked: CallCore.maskPhone(call.from || ''),
+    messagePreview: String(call.message || '').slice(0, 160),
+    voice: call.voice || '',
+    language: call.language || '',
+    agent: call.agent || 'veyra',
+    provider: call.provider || 'twilio',
+    createdAt: call.createdAt || Date.now(),
+    endedAt: null,
+  };
+  list.unshift(record);
+  saveCalls(list);
+  return record;
+}
+async function handleCallStatus(req, res) {
+  return sendJson(res, 200, CallCore.publicStatus(process.env));
+}
+async function handleCallList(req, res) {
+  return sendJson(res, 200, { calls: loadCalls().map(publicCall) });
+}
+async function handleCallCreate(req, res) {
+  if (!rateLimit(req, 10)) return sendJson(res, 429, { error: 'Rate limit exceeded. Wait a minute before placing more calls.' });
+  let body;
+  try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  if (body && body.preview === true) {
+    const preview = CallCore.previewCall(body, process.env);
+    if (!preview.ok) return sendJson(res, preview.status, { error: preview.error, code: preview.code, missing: preview.missing || undefined, plan: preview.plan || undefined });
+    return sendJson(res, 200, { ok: true, preview: true, needsConfirm: true, plan: preview.plan });
+  }
+  const result = await CallCore.placeCall(body, { env: process.env });
+  if (!result.ok) {
+    return sendJson(res, result.status, {
+      error: result.error,
+      code: result.code,
+      missing: result.missing || undefined,
+      plan: result.plan || undefined,
+    });
+  }
+  const record = rememberCall(result.call);
+  return sendJson(res, 200, { ok: true, call: publicCall(record) });
+}
+async function handleCallEnd(req, res) {
+  if (!rateLimit(req, 20)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  let body;
+  try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const sid = String((body && body.sid) || '');
+  const result = await CallCore.endCall(sid, { env: process.env });
+  if (!result.ok) return sendJson(res, result.status, { error: result.error, code: result.code });
+  const list = loadCalls();
+  const idx = list.findIndex((c) => c.sid === sid);
+  if (idx >= 0) { list[idx] = Object.assign({}, list[idx], { status: result.status, endedAt: Date.now() }); saveCalls(list); }
+  return sendJson(res, 200, { ok: true, sid, status: result.status });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
@@ -1236,10 +1370,12 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       providers: {
+        pollinations: { configured: true, model: PROVIDERS.pollinations.model, note: 'Free no-key model; optional POLLINATIONS_API_KEY raises limits.' },
         openai: { configured: Boolean(PROVIDERS.openai.key), model: PROVIDERS.openai.model },
         anthropic: { configured: Boolean(PROVIDERS.anthropic.key), model: PROVIDERS.anthropic.model },
         google: { configured: Boolean(PROVIDERS.google.key), model: PROVIDERS.google.model },
       },
+      calls: CallCore.publicStatus(process.env),
       agpt: { deployed: false, note: 'AGPT is Pixel Arts\u2019 internal model family; deployment is not part of this prototype.' },
     });
   }
@@ -1263,9 +1399,11 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname.startsWith('/downloads/')) {
-    const name = decodeURIComponent(url.pathname.slice('/downloads/'.length));
+    let name;
+    try { name = decodeURIComponent(url.pathname.slice('/downloads/'.length)); }
+    catch { return sendJson(res, 400, { error: 'Bad URL encoding' }); }
     const file = path.resolve(ARTIFACTS, name);
-    if (!file.startsWith(ARTIFACTS)) return sendJson(res, 403, { error: 'Forbidden' });
+    if (file !== ARTIFACTS && !file.startsWith(ARTIFACTS + path.sep)) return sendJson(res, 403, { error: 'Forbidden' });
     return fs.readFile(file, (err, data) => {
       if (err) return sendJson(res, 404, { error: 'Not found' });
       const ext = path.extname(file).toLowerCase();
@@ -1426,6 +1564,10 @@ Read before each job; append after each job. The user can edit or clear this.
   }
 
   if (req.method === 'POST' && url.pathname === '/api/chat') return handleChat(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/calls/status') return handleCallStatus(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/calls') return handleCallList(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/calls') return handleCallCreate(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/calls/end') return handleCallEnd(req, res);
   if (req.method === 'POST' && url.pathname === '/api/fetch') return handleFetch(req, res);
   if (req.method === 'POST' && url.pathname === '/api/proxy') return handleProxy(req, res);
   if (req.method === 'POST' && url.pathname === '/api/search') return handleSearch(req, res);
@@ -1468,11 +1610,13 @@ Read before each job; append after each job. The user can edit or clear this.
   return sendJson(res, 405, { error: 'Method not allowed' });
 });
 
-server.listen(PORT, process.env.HOST || '127.0.0.1', () => {
+const HOST = process.env.HOST || (process.env.CODESPACES ? '0.0.0.0' : '127.0.0.1');
+server.listen(PORT, HOST, () => {
   console.log(`Pixel Arts prototype running at http://localhost:${PORT}`);
   console.log('AhmadGPT: /AhmadGPT/   NorthD: /NorthD/');
   console.log('Providers:', Object.entries(PROVIDERS)
-    .filter(([, p]) => p.key)
+    .filter(([, p]) => p.key || p.optionalKey)
     .map(([k]) => k)
     .join(', ') || 'none configured');
+  console.log('Outbound calls:', CallCore.publicStatus(process.env).configured ? 'ready (Twilio)' : 'not configured');
 });

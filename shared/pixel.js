@@ -68,7 +68,7 @@
     },
     {
       id: 'pollinations-free', name: 'Free (Pollinations)', short: 'Free', family: 'External', provider: 'Free',
-      providerId: 'openai', upstream: 'openai', kind: 'external',
+      providerId: 'pollinations', upstream: 'openai', kind: 'external',
       capabilities: ['chat', 'write', 'code', 'research'],
       description: 'Free no-key model via Pollinations. Rate-limited (1 reply/45s) and capped near 16k prompt chars.',
     },
