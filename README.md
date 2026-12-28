@@ -368,7 +368,7 @@ isolated workspace. `call_core.test.mjs` mocks Twilio's REST API and
 emails or credentials are needed. `cloud_core.test.mjs` exercises the saved
 cloud computer registry and workspace files in a temp directory.
 `veyra_ops_core.test.mjs` covers routines, skills and approvals. CI runs the
-same ten suites (742 checks).
+same ten suites (745 checks).
 
 ## Verification performed
 

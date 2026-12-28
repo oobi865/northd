@@ -35,6 +35,13 @@
     `server_endpoints` (123 → 191, with a mock model + mock Twilio server for
     routine runs, skills-in-prompt and approval flows), +35 in `ui`
     (152 → 187) → 742 checks across ten suites (557 before this wave).
+- Bug fix: the Schedules tab "New schedule" / "Edit" dialog threw a
+  TypeError because `openScheduleModal` looked up `#schTimeWrap` in markup
+  that had no such element; the time field is now wrapped in
+  `#schTimeWrap`. Removed a duplicate `mulberry32` definition in
+  `NorthD/app.js`, and added three UI regression checks (schedule modal
+  markup, every `querySelector('#id')` resolving to rendered markup, single
+  `mulberry32`) → 745 checks.
 - Twilio billing / account problems are now diagnosed and shown instead of a
   bare "Twilio needed": `server/call-core.js` adds `classifyTwilioError`
   (error codes 10001, 20005, 21472, 30002, 10002, 21404, 21422, 21421, 20003,

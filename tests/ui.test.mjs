@@ -184,5 +184,15 @@ ok(serverSrc.includes("'/api/veyra/routines'") && serverSrc.includes("'/api/veyr
 ok(serverSrc.includes('ApprovalCore.needsApproval(DATA_DIR, ') && serverSrc.includes("queueApproval(res, 'call'") && serverSrc.includes("queueApproval(res, 'mail'") && serverSrc.includes("queueApproval(res, 'whatsapp'") && serverSrc.includes("queueApproval(res, 'buy_number'") && serverSrc.includes("queueApproval(res, 'release_number'") && serverSrc.includes("queueApproval(res, 'shell'"), 'every side-effect action passes through the approval gate');
 ok(serverSrc.includes('const chatAgent = typeof body.agent') && serverSrc.includes('veyraSystemPromptFor(chatAgent)'), '/api/chat can run as a specific agent');
 ok(routineCoreSrc.includes('function due(') && routineCoreSrc.includes('function markRun(') && routineCoreSrc.includes('function nextRun(') && skillCoreSrc.includes('function promptFor(') && approvalCoreSrc.includes('function needsApproval(') && approvalCoreSrc.includes('PENDING_TTL_MS'), 'new server cores export their key functions');
+// Schedule modal regression: #schTimeWrap must exist in the modal markup and
+// every querySelector('#id') in app.js must resolve to an id rendered somewhere.
+ok(app.includes("'<div id=\"schTimeWrap\"><label class=\"label\">Time</label>"), 'schedule modal wraps the time input in #schTimeWrap');
+const allIds = new Set();
+for (const mm of (html + '\n' + app + '\n' + veyraUi + '\n' + polishJs).matchAll(/id="([A-Za-z0-9_-]+)"/g)) allIds.add(mm[1]);
+const qRefs = [...app.matchAll(/querySelector\('#([A-Za-z0-9_-]+)'\)/g)].map((x) => x[1]);
+const missingIds = [...new Set(qRefs)].filter((id) => !allIds.has(id));
+ok(missingIds.length === 0, `every querySelector('#id') resolves to markup (missing: ${missingIds.join(', ') || 'none'})`);
+const mulberryDefs = (app.match(/function mulberry32\(/g) || []).length;
+ok(mulberryDefs === 1, `mulberry32 is defined exactly once (got ${mulberryDefs})`);
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

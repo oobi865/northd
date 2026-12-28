@@ -3519,15 +3519,6 @@ function openProfiles() {
 
   let heroTexture = null;
 
-  // Deterministic PRNG so the painting is stable frame to frame (no shimmer)
-  function mulberry32(a) {
-    return function () {
-      a |= 0; a = (a + 0x6D2B79F5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
 
   function makeBrushTexture(w, h, pal) {
     const c = document.createElement('canvas');
@@ -4501,7 +4492,10 @@ async function cloudSendVm(data) {
     return `${year}-W${String(week).padStart(2, '0')}`;
   }
 
-  // Deterministic PRNG so the same week always yields the same buddy.
+
+  // Deterministic PRNG (shared by the hero painting and the weekly buddy):
+  // same seed -> same output, so the painting is stable frame to frame (no shimmer)
+  // and the same ISO week always yields the same buddy.
   function mulberry32(a) {
     return function () {
       a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -4510,7 +4504,6 @@ async function cloudSendVm(data) {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-
   const BUDDY_NAMES = ['Pip', 'Moss', 'Clover', 'Barnaby', 'Thistle', 'Pep', 'Wren', 'Doodle'];
   const BUDDY_LINES = [
     'hatched out of a very committed egg.',
@@ -4915,7 +4908,7 @@ function openScheduleModal(s) {
       '<div class="grow"><label class="label">Repeat</label><select class="input" id="schFreq">' +
       ['manual', 'daily', 'weekly', 'once'].map((f) => '<option value="' + f + '"' + (sch.freq === f ? ' selected' : '') + '>' + SCHEDULE_FREQS[f] + '</option>').join('') +
       '</select></div>' +
-      '<div><label class="label">Time</label><input type="time" class="input" id="schTime" value="' + esc(sch.time || '09:00') + '"></div>' +
+      '<div id="schTimeWrap"><label class="label">Time</label><input type="time" class="input" id="schTime" value="' + esc(sch.time || '09:00') + '"></div>' +
       '<div class="grow" id="schWeekdayWrap" style="display:none"><label class="label">Weekday</label><select class="input" id="schWeekday">' +
       Array.from({ length: 7 }, (_, i) => '<option value="' + i + '"' + (Number(sch.weekday) === i ? ' selected' : '') + '>' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i] + '</option>').join('') +
       '</select></div>' +
