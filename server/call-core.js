@@ -12,9 +12,27 @@
  */
 const E164 = /^\+[1-9]\d{7,14}$/;
 const MAX_MESSAGE = 1500;
-const DEFAULT_VOICE = 'alice';
+// Twilio retired the old "alice" voice in 2023; Polly.Joanna is a current
+// standard voice for en-US and Polly.Zeina is the standard Arabic voice.
+const DEFAULT_VOICE = 'Polly.Joanna';
 const DEFAULT_LANGUAGE = 'en-US';
+const ARABIC_LANGUAGE = 'arb';
 const DEFAULT_API_BASE = 'https://api.twilio.com';
+const LIVE_STATUSES = new Set(['queued', 'initiated', 'ringing', 'in-progress']);
+const VOICE_PRESETS = [
+  { id: 'auto', label: 'Auto (match the message language)', language: '', voice: '' },
+  { id: 'en-joanna', label: 'English · Joanna', language: 'en-US', voice: 'Polly.Joanna' },
+  { id: 'en-matthew', label: 'English · Matthew', language: 'en-US', voice: 'Polly.Matthew' },
+  { id: 'ar-zeina', label: 'العربية · Zeina', language: 'arb', voice: 'Polly.Zeina' },
+  { id: 'ar-hala', label: 'العربية الخليجية · Hala', language: 'ar-AE', voice: 'Polly.Hala-Neural' },
+  { id: 'ar-zayd', label: 'العربية الخليجية · Zayd', language: 'ar-AE', voice: 'Polly.Zayd-Neural' },
+];
+function detectLanguage(message) {
+  return /[\u0600-\u06FF]/.test(String(message || '')) ? ARABIC_LANGUAGE : DEFAULT_LANGUAGE;
+}
+function defaultVoiceFor(language) {
+  return /^ar/i.test(String(language || '')) ? 'Polly.Zeina' : DEFAULT_VOICE;
+}
 
 function normalizePhone(value) {
   let s = String(value == null ? '' : value).trim();
@@ -37,19 +55,19 @@ function escapeXml(value) {
 }
 
 function buildTwiml({ message, voice, language }) {
-  const v = sanitizeVoice(voice);
   const l = sanitizeLanguage(language);
+  const v = sanitizeVoice(voice, l);
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="${escapeXml(v)}" language="${escapeXml(l)}">${escapeXml(message)}</Say></Response>`;
-}
-
-function sanitizeVoice(value) {
-  const v = String(value || '').trim();
-  return /^[A-Za-z0-9._-]{1,40}$/.test(v) ? v : DEFAULT_VOICE;
 }
 
 function sanitizeLanguage(value) {
   const l = String(value || '').trim();
   return /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(l) ? l : DEFAULT_LANGUAGE;
+}
+
+function sanitizeVoice(value, language) {
+  const v = String(value || '').trim();
+  return /^[A-Za-z0-9._-]{1,40}$/.test(v) ? v : defaultVoiceFor(language || DEFAULT_LANGUAGE);
 }
 
 function sanitizeAgent(value) {
@@ -71,13 +89,16 @@ function validateCall(input) {
     return { ok: false, status: 400, code: 'message_too_long', error: `Keep the spoken message under ${MAX_MESSAGE} characters.` };
   }
   const mode = body.mode === 'webhook' ? 'webhook' : 'message';
+  const rawLanguage = String(body.language || '').trim();
+  const language = rawLanguage ? sanitizeLanguage(rawLanguage) : detectLanguage(message);
+  const voice = sanitizeVoice(body.voice, language);
   return {
     ok: true,
     value: {
       to,
       message,
-      voice: sanitizeVoice(body.voice),
-      language: sanitizeLanguage(body.language),
+      voice,
+      language,
       agent: sanitizeAgent(body.agent),
       mode,
     },
@@ -124,6 +145,9 @@ function publicStatus(env = process.env) {
     features: {
       voiceMessage: true,
       interactive: Boolean(cfg.twimlUrl),
+      autoLanguage: true,
+      voices: VOICE_PRESETS.map((v) => ({ id: v.id, label: v.label, language: v.language, voice: v.voice })),
+      languages: ['en-US', ARABIC_LANGUAGE, 'ar-AE'],
     },
     note: cfg.configured
       ? 'Outbound calls are ready. Every call asks for confirmation before dialing.'
@@ -288,17 +312,56 @@ async function endCall(sid, { env = process.env, fetchImpl = fetch, timeoutMs = 
   return { ok: true, sid: id, status: d.status || 'completed' };
 }
 
+async function fetchCallStatus(sid, { env = process.env, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  const id = String(sid || '').trim();
+  if (!/^CA[A-Za-z0-9]{10,40}$/.test(id)) {
+    return { ok: false, status: 400, code: 'invalid_call_sid', error: 'A valid Twilio call SID is required.' };
+  }
+  const cfg = getConfig(env);
+  if (!cfg.configured) {
+    return { ok: false, status: 503, code: 'calls_not_configured', error: 'Outbound calling is not configured on the server.' };
+  }
+  const r = await twilioRequest(cfg, `/Calls/${encodeURIComponent(id)}.json`, { method: 'GET', timeoutMs, fetchImpl });
+  if (!r.ok) {
+    return {
+      ok: false,
+      status: 502,
+      code: 'provider_error',
+      error: `Twilio could not report the call status: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400),
+      providerStatus: r.status || 0,
+    };
+  }
+  const d = r.data || {};
+  return {
+    ok: true,
+    sid: id,
+    status: d.status || 'unknown',
+    duration: Number.isFinite(Number(d.duration)) ? Number(d.duration) : null,
+    answeredBy: d.answered_by || null,
+    price: d.price || null,
+  };
+}
+
 module.exports = {
   E164,
   MAX_MESSAGE,
+  DEFAULT_VOICE,
+  DEFAULT_LANGUAGE,
+  LIVE_STATUSES,
+  VOICE_PRESETS,
   normalizePhone,
   maskPhone,
   escapeXml,
   buildTwiml,
+  sanitizeVoice,
+  sanitizeLanguage,
+  detectLanguage,
+  defaultVoiceFor,
   validateCall,
   getConfig,
   publicStatus,
   previewCall,
   placeCall,
   endCall,
+  fetchCallStatus,
 };

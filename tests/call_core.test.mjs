@@ -21,13 +21,19 @@ ok(!noMsg.ok && noMsg.code === 'invalid_message', 'empty message rejected', noMs
 const tooLong = CallCore.validateCall({ to: '+966501234567', message: 'x'.repeat(1501) });
 ok(!tooLong.ok && tooLong.code === 'message_too_long', 'message over 1500 chars rejected', tooLong);
 const good = CallCore.validateCall({ to: '+966 50 123 4567', message: 'Hello <there> & "welcome"', voice: 'bad voice!', language: 'en-US', agent: 'Tutor' });
-ok(good.ok && good.value.to === '+966501234567' && good.value.voice === 'alice' && good.value.agent === 'tutor', 'valid input normalized + sanitized', good);
+ok(good.ok && good.value.to === '+966501234567' && good.value.voice === 'Polly.Joanna' && good.value.agent === 'tutor' && good.value.language === 'en-US', 'valid input normalized + sanitized', good);
+const arabic = CallCore.validateCall({ to: '+966501234567', message: 'مرحبا، تذكير أن الحصة تبدأ الخامسة.' });
+ok(arabic.ok && arabic.value.language === 'arb' && arabic.value.voice === 'Polly.Zeina', 'Arabic message auto-selects Arabic language + voice', arabic);
+const forced = CallCore.validateCall({ to: '+966501234567', message: 'Hello', voice: 'Polly.Hala-Neural', language: 'ar-AE' });
+ok(forced.ok && forced.value.language === 'ar-AE' && forced.value.voice === 'Polly.Hala-Neural', 'explicit voice/language preset is kept', forced);
 
 // TwiML escaping
 const twiml = CallCore.buildTwiml({ message: 'Hi <A&B> "x"', voice: 'Polly.Maja', language: 'ar-SA' });
 ok(twiml.includes('<Say voice="Polly.Maja" language="ar-SA">Hi &lt;A&amp;B&gt; &quot;x&quot;</Say>'), 'TwiML escapes XML and keeps voice/language', twiml);
 const twimlBad = CallCore.buildTwiml({ message: 'ok', voice: '"><script>', language: 'not a lang' });
-ok(twimlBad.includes('voice="alice"') && twimlBad.includes('language="en-US"'), 'unsafe voice/language fall back to defaults', twimlBad);
+ok(twimlBad.includes('voice="Polly.Joanna"') && twimlBad.includes('language="en-US"'), 'unsafe voice/language fall back to defaults', twimlBad);
+const twimlAr = CallCore.buildTwiml({ message: 'مرحبا', language: 'ar-AE' });
+ok(twimlAr.includes('voice="Polly.Zeina"') && twimlAr.includes('language="ar-AE"'), 'Arabic language falls back to the Arabic voice', twimlAr);
 
 // Status when unconfigured
 const status0 = CallCore.publicStatus({});
@@ -43,6 +49,7 @@ const env = {
 };
 const status1 = CallCore.publicStatus(env);
 ok(status1.configured === true && status1.from === '+15••••••1111' && status1.features.interactive === false, 'publicStatus configured masks from number', status1);
+ok(Array.isArray(status1.features.voices) && status1.features.voices.some((v) => v.id === 'ar-zeina') && status1.features.autoLanguage === true, 'publicStatus exposes voice presets + auto language', status1.features);
 
 // Preview without confirm
 const prev = CallCore.previewCall({ to: '+966501234567', message: 'Reminder: class at 5.' }, env);
@@ -85,6 +92,15 @@ ok(ended.ok && ended.status === 'completed' && /\/Calls\/CA1234567890abcdef12345
 ok(new URLSearchParams(seenOpts.body).get('Status') === 'completed', 'endCall sends Status=completed form field', seenOpts.body);
 const badSid = await CallCore.endCall('not-a-sid', { env, fetchImpl: okFetch });
 ok(!badSid.ok && badSid.status === 400, 'endCall rejects invalid SID', badSid);
+
+// fetchCallStatus
+const statusFetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify({ sid: 'CA1234567890abcdef1234567890', status: 'completed', duration: '12', answered_by: 'human' }) });
+const live = await CallCore.fetchCallStatus('CA1234567890abcdef1234567890', { env, fetchImpl: statusFetch });
+ok(live.ok && live.status === 'completed' && live.duration === 12 && live.answeredBy === 'human', 'fetchCallStatus reports status + duration', live);
+const liveBad = await CallCore.fetchCallStatus('nope', { env, fetchImpl: statusFetch });
+ok(!liveBad.ok && liveBad.status === 400 && liveBad.code === 'invalid_call_sid', 'fetchCallStatus rejects invalid SID', liveBad);
+const liveUnconf = await CallCore.fetchCallStatus('CA1234567890abcdef1234567890', { env: {}, fetchImpl: statusFetch });
+ok(!liveUnconf.ok && liveUnconf.status === 503 && liveUnconf.code === 'calls_not_configured', 'fetchCallStatus reports unconfigured', liveUnconf);
 
 console.log(`call core: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

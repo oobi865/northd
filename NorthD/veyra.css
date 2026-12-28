@@ -96,5 +96,12 @@
 .vx-call-item .st.err { color: #ff9b9b; }
 .vx-call-item button { all: unset; cursor: pointer; color: var(--faint); font-size: 11px; text-decoration: underline; }
 .vx-call-item button:hover { color: var(--text); }
+.vx-calls-tools { display: flex; gap: 6px; align-items: center; }
+.vx-calls-tools select { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 12px; }
+.vx-calls-tools select:focus { outline: none; border-color: var(--border-strong); }
+.vx-calls-tools button { white-space: nowrap; }
+.vx-calls-foot { display: flex; gap: 6px; justify-content: flex-end; }
+.vx-calls-foot button { all: unset; cursor: pointer; font-size: 11px; color: var(--faint); text-decoration: underline; }
+.vx-calls-foot button:hover { color: var(--text); }
 
 @media (prefers-reduced-motion: reduce) { #panel-veyra.vx * { transition: none !important; animation: none !important; } }

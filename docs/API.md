@@ -18,13 +18,27 @@ starting the server. Without them every call endpoint returns `503
 calls_not_configured` and nothing is dialed or stored.
 
 - `GET /api/calls/status` — `{configured, provider, from, missing, features, note}`.
-- `GET /api/calls` — recent call history (masked numbers, status).
+  `features.voices` lists the voice presets (`auto`, `en-joanna`, `en-matthew`,
+  `ar-zeina`, `ar-hala`, `ar-zayd`) and `features.autoLanguage` is `true`.
+- `GET /api/calls` — recent call history (masked numbers, status, `duration`,
+  `answeredBy` once known).
 - `POST /api/calls` — `{to, message, voice?, language?, agent?, preview?, confirm?}`.
   - `preview: true` validates and returns `{plan, needsConfirm}` without dialing.
   - Without `confirm: true` returns `428 confirmation_required` (never dials).
   - With `confirm: true` places a Twilio call with inline TwiML `<Say>` and returns `{call}`.
   - Validation: E.164 phone (`+` + 8–15 digits), message 1–1500 chars.
+  - When `language` is omitted it is detected from the message: Arabic text
+    (`\u0600–\u06FF`) → `arb` with `Polly.Zeina`; otherwise `en-US` with
+    `Polly.Joanna` (Twilio retired the old `alice` voice). Pass `voice` and/or
+    `language` to override. Arabic dialects: `arb` (Zeina) or `ar-AE` with
+    `Polly.Hala-Neural` / `Polly.Zayd-Neural`.
 - `POST /api/calls/end` — `{sid}` ends an in-progress call.
+- `POST /api/calls/refresh` — `{sid}` fetches the live Twilio status and updates
+  the stored record (`status`, `duration`, `answeredBy`, `endedAt`); returns
+  `{ok, sid, status, duration, answeredBy, call}`. `503` when unconfigured,
+  `400` on an invalid SID, `502 provider_error` if Twilio fails.
+- `POST /api/calls/clear` — `{}` clears stored call history and returns
+  `{ok: true, calls: []}`.
 
 Optional env: `TWILIO_TWIML_URL` (webhook mode for an interactive conversation),
 `TWILIO_STATUS_CALLBACK_URL` (delivery/status webhook).

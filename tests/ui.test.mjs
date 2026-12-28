@@ -77,7 +77,7 @@ ok(_svg.startsWith('<svg') && _svg.includes('viewBox="0 0 24 24"') && (_svg.matc
 ok(_svg.includes('#7b5cff') && _svg.includes('#3fd6c0'), 'veyra-logo.svg has purple V + cyan wing pixels');
 
 // Veyra outgoing calls UI + wiring
-for (const id of ['veyraCall', 'veyraCallState', 'veyraCallTo', 'veyraCallBtn', 'veyraCallMessage', 'veyraCallNote', 'veyraCallLog']) {
+for (const id of ['veyraCall', 'veyraCallState', 'veyraCallTo', 'veyraCallBtn', 'veyraCallMessage', 'veyraCallNote', 'veyraCallLog', 'veyraCallVoice', 'veyraCallDraft', 'veyraCallRefresh', 'veyraCallClear']) {
   ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
 }
 ok(app.includes('function placeVeyraCall') && app.includes("fetch('/api/calls'") && app.includes("fetch('/api/calls/status')") && app.includes("'/api/calls/end'"), 'app.js wires Veyra call API');
@@ -85,7 +85,9 @@ ok(app.includes('function parseCallCommand') && app.includes('callStatus') && ap
 ok(app.includes('initVeyraCalls()'), 'app.js initializes Veyra call controls');
 ok(html.includes('type="tel"') && html.includes('+966 50 123 4567'), 'call UI uses tel input with E.164 hint');
 const css = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra.css'), 'utf8');
-ok(css.includes('.vx-calls') && css.includes('.vx-call-item'), 'veyra.css styles call block');
+ok(css.includes('.vx-calls') && css.includes('.vx-call-item') && css.includes('.vx-calls-tools') && css.includes('.vx-calls-foot'), 'veyra.css styles call block + tools/footer');
+ok(app.includes('function draftCallMessage') && app.includes('function renderCallVoices') && app.includes('function syncLiveCalls') && app.includes("fetch('/api/calls/refresh'") && app.includes("fetch('/api/calls/clear'"), 'app.js wires voice presets, AI draft, live refresh + clear');
+ok(html.includes('id="veyraCallVoice"') && html.includes('ar-zeina'), 'call UI has voice/language selector');
 ok(fs.existsSync(path.join(__dirname, '..', 'server', 'call-core.js')), 'server/call-core.js exists');
 ok(!/<button[^>]*data-icon="[a-z]+"<\//.test(html), 'no malformed icon buttons in index.html');
 const pix = fs.readFileSync(path.join(__dirname, '..', 'shared', 'pixel.js'), 'utf8');

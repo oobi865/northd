@@ -79,11 +79,16 @@ Implemented:
 - Veyra: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController, and cloud-computer command execution (see below). When the Cloud computer permission is on and the task contains a code block or a `run:`/`execute:`/`cmd:` command, Veyra runs it on the server host and folds the output into its answer.
 - Veyra outgoing calls: an **Outgoing call** card in the Veyra panel (phone in
   international format + message) and `/call +966501234567 <message>` in the
-  task box. Every call shows a confirmation with the number, caller ID and
-  exact message before dialing. Real calls go through Twilio when
-  `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` are set;
-  otherwise the UI says it is not configured and nothing is dialed. Call
-  history stores masked numbers only. See `docs/API.md`.
+  task box. Pick a voice preset (Auto, English Joanna/Matthew, Arabic Zeina,
+  Gulf Arabic Hala/Zayd); Arabic messages are detected automatically and use
+  `Polly.Zeina`. **Draft with Veyra** writes the spoken message from your
+  notes, **Refresh** and live polling pull status/duration from Twilio, and
+  **Clear history** empties the log. Every call shows a confirmation with the
+  number, caller ID, voice and exact message before dialing. Real calls go
+  through Twilio when `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
+  `TWILIO_FROM_NUMBER` are set; otherwise the UI says it is not configured and
+  nothing is dialed. Call history stores masked numbers only. See
+  `docs/API.md`.
 - Split screen with its own address bar.
 - Theme presets (Liquid Blue, Midnight, Galaxy, Aqua, Gold, Cyber), custom accent, font, wallpaper upload (Pro/Ultra), animations, sidebar position, AI-generated themes (provider required).
 - Settings, profile switching, extension registry (UI only), export/clear data, limitations list.
@@ -183,7 +188,8 @@ node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.tes
 
 `server_endpoints.test.mjs` spawns a temporary server on port 8799 with an
 isolated workspace. `call_core.test.mjs` mocks Twilio's REST API, so no real
-calls or credentials are needed. CI runs the same set.
+calls or credentials are needed. CI runs the same set (189 checks across six
+suites).
 
 ## Verification performed
 

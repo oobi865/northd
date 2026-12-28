@@ -1719,8 +1719,12 @@
 
   /* ---------- Veyra outgoing calls ---------- */
   let callStatus = { configured: false, from: '', missing: [], checked: false };
+  let callVoices = [];
   let callHistory = [];
   let callBusy = false;
+  let callPollTimer = null;
+  let callPollCount = 0;
+  const CALL_LIVE = ['queued', 'initiated', 'ringing', 'in-progress'];
 
   function normalizeCallPhone(value) {
     let s = String(value || '').trim().replace(/[\s().\-\u00a0]+/g, '');
@@ -1780,7 +1784,54 @@
           ? `Add ${(callStatus.missing || []).join(', ') || 'Twilio credentials'} on the server to enable real calls.`
           : '');
     }
+    renderCallVoices();
     syncCallButton();
+  }
+
+  function renderCallVoices() {
+    const sel = $('#veyraCallVoice');
+    if (!sel || !callVoices.length) return;
+    const current = sel.value || 'auto';
+    sel.innerHTML = callVoices.map((v) => `<option value="${esc(v.id)}">${esc(v.label || v.id)}</option>`).join('');
+    sel.value = callVoices.some((v) => v.id === current) ? current : 'auto';
+  }
+
+  function selectedCallVoice() {
+    const sel = $('#veyraCallVoice');
+    const id = sel ? sel.value : 'auto';
+    if (!id || id === 'auto') return {};
+    const preset = callVoices.find((v) => v.id === id);
+    if (!preset) return {};
+    const out = {};
+    if (preset.voice) out.voice = preset.voice;
+    if (preset.language) out.language = preset.language;
+    return out;
+  }
+
+  async function draftCallMessage() {
+    if (!can('veyra')) { openTiers(); return; }
+    const msgEl = $('#veyraCallMessage'), noteEl = $('#veyraCallNote');
+    const seed = ((msgEl && msgEl.value) || '').trim() || (($('#veyraTask') || {}).value || '').trim();
+    if (!seed) {
+      P.toast('Type what the call is about first, then Draft.', 'warn');
+      return;
+    }
+    const btn = $('#veyraCallDraft');
+    if (btn) { btn.disabled = true; btn.textContent = 'Drafting…'; }
+    try {
+      const text = await P.chat({ model: clickModel(), messages: [
+        { role: 'system', content: 'You write short spoken messages for an outgoing phone call made by Veyra, an AI assistant. Reply with only the words to say: one to three natural sentences, no stage directions, no quotes, no markdown. Match the language of the request.' },
+        { role: 'user', content: seed },
+      ] });
+      const clean = String(text || '').replace(/^["'\s]+|["'\s]+$/g, '').slice(0, 1500);
+      if (!clean) throw new Error('Empty draft');
+      if (msgEl) { msgEl.value = clean; msgEl.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (noteEl) noteEl.textContent = 'Draft ready. Review it, then press Call.';
+    } catch (err) {
+      P.toast('Could not draft a message: ' + errorText(err), 'warn');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Draft with Veyra'; }
+    }
   }
 
   async function refreshCallStatus(force = false) {
@@ -1794,6 +1845,7 @@
         missing: Array.isArray(data.missing) ? data.missing : [],
         checked: true,
       };
+      callVoices = Array.isArray(data.features?.voices) ? data.features.voices : [];
     } catch {
       callStatus = { configured: false, from: '', missing: [], checked: true };
     }
@@ -1805,14 +1857,42 @@
     const box = $('#veyraCallLog');
     if (!box) return;
     box.innerHTML = callHistory.slice(0, 8).map((c) => {
-      const live = c.sid && ['queued', 'ringing', 'in-progress', 'initiated'].includes(c.status);
+      const live = c.sid && CALL_LIVE.includes(c.status);
       const stClass = ['completed'].includes(c.status) ? 'ok' : ['failed', 'busy', 'no-answer', 'canceled'].includes(c.status) ? 'err' : '';
+      const dur = Number.isFinite(c.duration) && c.duration !== null ? ` · ${c.duration}s` : '';
       return `<div class="vx-call-item">
-        <span>${esc(c.toMasked || 'call')} · ${esc(c.messagePreview || '')}</span>
+        <span>${esc(c.toMasked || 'call')} · ${esc(c.messagePreview || '')}${dur}</span>
         <span class="st ${stClass}">${esc(c.status || 'queued')}</span>
         ${live ? `<button type="button" data-call-end="${esc(c.sid)}">End</button>` : ''}
       </div>`;
     }).join('');
+    scheduleCallPoll();
+  }
+
+  function scheduleCallPoll() {
+    const anyLive = callHistory.some((c) => c.sid && CALL_LIVE.includes(c.status));
+    if (!anyLive || callPollCount >= 24) { if (callPollTimer) { clearTimeout(callPollTimer); callPollTimer = null; } return; }
+    if (callPollTimer) return;
+    callPollTimer = setTimeout(async () => {
+      callPollTimer = null;
+      callPollCount += 1;
+      await syncLiveCalls();
+    }, 5000);
+  }
+
+  async function syncLiveCalls() {
+    const live = callHistory.filter((c) => c.sid && CALL_LIVE.includes(c.status)).slice(0, 3);
+    for (const c of live) {
+      try {
+        const res = await fetch('/api/calls/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid: c.sid }) });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.call) {
+          const idx = callHistory.findIndex((x) => x.id === data.call.id);
+          if (idx >= 0) callHistory[idx] = data.call;
+        }
+      } catch { /* keep the last known status */ }
+    }
+    renderCallHistory();
   }
 
   async function refreshCallHistory() {
@@ -1823,7 +1903,19 @@
     renderCallHistory();
   }
 
-  async function placeVeyraCall({ to, message, agent } = {}) {
+  async function clearCallHistory() {
+    try {
+      const res = await fetch('/api/calls/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!res.ok) throw new Error('Could not clear history.');
+      callHistory = [];
+      callPollCount = 0;
+      renderCallHistory();
+      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = 'Call history cleared.';
+      P.toast('Call history cleared.', 'ok');
+    } catch (err) { P.toast(err.message || 'Could not clear history.', 'error'); }
+  }
+
+  async function placeVeyraCall({ to, message, agent, voice, language } = {}) {
     if (!can('veyra')) { openTiers(); return { ok: false }; }
     const phone = normalizeCallPhone(to);
     const text = String(message || '').trim();
@@ -1851,7 +1943,11 @@
       P.toast('Outbound calling is not configured on the server.', 'warn');
       return { ok: false, error: err };
     }
-    const payload = { to: phone, message: text, agent: agent || currentAgent || 'veyra' };
+    const voiceOpts = selectedCallVoice();
+    const payload = {
+      to: phone, message: text, agent: agent || currentAgent || 'veyra',
+      voice: voice || voiceOpts.voice, language: language || voiceOpts.language,
+    };
     let preview;
     try {
       const res = await fetch('/api/calls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, preview: true }) });
@@ -1869,6 +1965,7 @@
       '',
       `To: ${phone}`,
       `From: ${preview.fromMasked || callStatus.from || 'Twilio number'}`,
+      `Voice: ${preview.voice || 'Polly.Joanna'} (${preview.language || 'en-US'})`,
       `Veyra will say: "${text}"`,
       '',
       'This dials a real phone number.',
@@ -1883,6 +1980,7 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw Object.assign(new Error(data.error || 'Call failed.'), { code: data.code, status: res.status, payload: data });
       const call = data.call || {};
+      callPollCount = 0;
       addActivity('Call', `Placed a call to ${call.toMasked || phone} · ${call.status || 'queued'}`, 'done');
       P.toast('Call placed.', 'ok');
       if ($('#veyraCallNote')) $('#veyraCallNote').textContent = `Call ${call.status || 'queued'} · ${call.toMasked || phone}`;
@@ -1922,11 +2020,19 @@
     });
     const toEl = $('#veyraCallTo');
     if (toEl) toEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } });
+    const msgEl = $('#veyraCallMessage');
+    if (msgEl) msgEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); btn.click(); } });
     const logEl = $('#veyraCallLog');
     if (logEl) logEl.addEventListener('click', (e) => {
       const end = e.target.closest('[data-call-end]');
       if (end) endVeyraCall(end.dataset.callEnd);
     });
+    const draftBtn = $('#veyraCallDraft');
+    if (draftBtn) draftBtn.addEventListener('click', draftCallMessage);
+    const refreshBtn = $('#veyraCallRefresh');
+    if (refreshBtn) refreshBtn.addEventListener('click', async () => { await syncLiveCalls(); await refreshCallHistory(); });
+    const clearBtn = $('#veyraCallClear');
+    if (clearBtn) clearBtn.addEventListener('click', clearCallHistory);
     refreshCallStatus();
     refreshCallHistory();
   }

@@ -232,8 +232,20 @@
                               <button class="btn btn-sm btn-primary" id="veyraCallBtn" type="button">Call</button>
                             </div>
                             <textarea class="input" id="veyraCallMessage" rows="2" placeholder="What should Veyra say on the call?" aria-label="Message Veyra will say"></textarea>
+                            <div class="vx-calls-tools">
+                              <select class="input" id="veyraCallVoice" aria-label="Voice and language">
+                                <option value="auto">Voice · Auto</option>
+                                <option value="en-joanna">English · Joanna</option>
+                                <option value="ar-zeina">العربية · Zeina</option>
+                              </select>
+                              <button class="btn btn-sm" id="veyraCallDraft" type="button" title="Ask Veyra to write a short message">Draft with Veyra</button>
+                            </div>
                             <div class="vx-calls-note" id="veyraCallNote"></div>
                             <div class="vx-calls-log" id="veyraCallLog"></div>
+                            <div class="vx-calls-foot">
+                              <button class="btn btn-sm" id="veyraCallRefresh" type="button">Refresh</button>
+                              <button class="btn btn-sm" id="veyraCallClear" type="button">Clear history</button>
+                            </div>
                           </div>
 
                           <div class="nd-quick-actions">

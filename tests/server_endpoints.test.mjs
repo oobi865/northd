@@ -147,6 +147,14 @@ try {
   eq(cend.status === 400 && cend.json.code === 'invalid_call_sid', 'calls/end rejects invalid sid', cend.json);
   const cl1 = await get('/api/calls');
   eq(cl1.json.calls.length === 0, 'no call history written when no call was placed', cl1.json);
+  const cref = await post('/api/calls/refresh', { sid: 'CA1234567890abcdef1234567890' });
+  eq(cref.status === 503 && cref.json.code === 'calls_not_configured', 'calls/refresh honest 503 when unconfigured', cref.json);
+  const crefBad = await post('/api/calls/refresh', { sid: 'bad' });
+  eq(crefBad.status === 400 && crefBad.json.code === 'invalid_call_sid', 'calls/refresh rejects invalid sid', crefBad.json);
+  const cclear = await post('/api/calls/clear', {});
+  eq(cclear.status === 200 && cclear.json.ok === true && Array.isArray(cclear.json.calls) && cclear.json.calls.length === 0, 'calls/clear empties history', cclear.json);
+  const cs2 = await get('/api/calls/status');
+  eq(Array.isArray(cs2.json.features.voices) && cs2.json.features.autoLanguage === true, 'calls/status exposes voice presets + auto language', cs2.json.features);
 
   // SSRF checks for fetch / view / title
   const fPriv = await post('/api/fetch', { url: 'http://127.0.0.1:8787/api/status' });

@@ -17,7 +17,9 @@ possible, a minimal reproduction.
 - Outgoing calls (`/api/calls`) keep Twilio credentials server-side, require
   `confirm: true` before dialing, rate-limit call placement, and store only
   masked phone numbers and a short message preview. Without Twilio credentials
-  the endpoints return 503 and never fake a call.
+  the endpoints return 503 and never fake a call. `/api/calls/refresh` and
+  `/api/calls/clear` are rate-limited, validate the SID format and never return
+  credentials or full phone numbers.
 
 ## Supported versions
 Security fixes are applied to the current `main` branch.

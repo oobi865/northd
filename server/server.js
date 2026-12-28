@@ -1290,6 +1290,8 @@ function publicCall(record) {
     language: record.language || '',
     agent: record.agent || 'veyra',
     provider: record.provider || 'twilio',
+    duration: Number.isFinite(Number(record.duration)) && record.duration !== null ? Number(record.duration) : null,
+    answeredBy: record.answeredBy || null,
     createdAt: record.createdAt || 0,
     endedAt: record.endedAt || null,
   };
@@ -1307,6 +1309,8 @@ function rememberCall(call) {
     language: call.language || '',
     agent: call.agent || 'veyra',
     provider: call.provider || 'twilio',
+    duration: null,
+    answeredBy: null,
     createdAt: call.createdAt || Date.now(),
     endedAt: null,
   };
@@ -1352,6 +1356,41 @@ async function handleCallEnd(req, res) {
   const idx = list.findIndex((c) => c.sid === sid);
   if (idx >= 0) { list[idx] = Object.assign({}, list[idx], { status: result.status, endedAt: Date.now() }); saveCalls(list); }
   return sendJson(res, 200, { ok: true, sid, status: result.status });
+}
+async function handleCallRefresh(req, res) {
+  if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  let body;
+  try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const sid = String((body && body.sid) || '');
+  const result = await CallCore.fetchCallStatus(sid, { env: process.env });
+  if (!result.ok) return sendJson(res, result.status, { error: result.error, code: result.code });
+  const list = loadCalls();
+  const idx = list.findIndex((c) => c.sid === sid);
+  let record = null;
+  if (idx >= 0) {
+    const terminal = !CallCore.LIVE_STATUSES.has(result.status);
+    record = Object.assign({}, list[idx], {
+      status: result.status,
+      duration: result.duration,
+      answeredBy: result.answeredBy,
+      endedAt: terminal ? (list[idx].endedAt || Date.now()) : null,
+    });
+    list[idx] = record;
+    saveCalls(list);
+  }
+  return sendJson(res, 200, {
+    ok: true,
+    sid,
+    status: result.status,
+    duration: result.duration,
+    answeredBy: result.answeredBy,
+    call: record ? publicCall(record) : undefined,
+  });
+}
+async function handleCallClear(req, res) {
+  if (!rateLimit(req, 10)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  saveCalls([]);
+  return sendJson(res, 200, { ok: true, calls: [] });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -1568,6 +1607,8 @@ Read before each job; append after each job. The user can edit or clear this.
   if (req.method === 'GET' && url.pathname === '/api/calls') return handleCallList(req, res);
   if (req.method === 'POST' && url.pathname === '/api/calls') return handleCallCreate(req, res);
   if (req.method === 'POST' && url.pathname === '/api/calls/end') return handleCallEnd(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/calls/refresh') return handleCallRefresh(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/calls/clear') return handleCallClear(req, res);
   if (req.method === 'POST' && url.pathname === '/api/fetch') return handleFetch(req, res);
   if (req.method === 'POST' && url.pathname === '/api/proxy') return handleProxy(req, res);
   if (req.method === 'POST' && url.pathname === '/api/search') return handleSearch(req, res);

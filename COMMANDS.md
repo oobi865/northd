@@ -108,6 +108,17 @@ Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` in
 /call +966501234567 Reminder: your class starts at 5 PM.
 ```
 
+In the card:
+- **Voice** picks a preset: Auto (matches the message language), English
+  Joanna/Matthew, Arabic Zeina (`arb`), or Gulf Arabic Hala/Zayd (`ar-AE`).
+  Arabic text is auto-detected and uses `Polly.Zeina` when left on Auto.
+- **Draft with Veyra** writes a short spoken message from what you typed (or
+  the task box), which you can edit before calling.
+- **Refresh** pulls the live Twilio status for active calls and fills in
+  duration; active calls also refresh themselves while they are ringing.
+- **Clear history** empties the stored call log.
+`Ctrl/⌘ + Enter` in the message box places the call (after confirmation).
+
 HTTP examples:
 
 ```bash
@@ -130,4 +141,12 @@ curl -s localhost:8787/api/calls
 # End an in-progress call by its Twilio SID
 curl -s -X POST localhost:8787/api/calls/end \
   -H 'Content-Type: application/json' -d '{"sid":"CA..."}'
+
+# Refresh one call's live status (duration, answeredBy)
+curl -s -X POST localhost:8787/api/calls/refresh \
+  -H 'Content-Type: application/json' -d '{"sid":"CA..."}'
+
+# Clear call history
+curl -s -X POST localhost:8787/api/calls/clear \
+  -H 'Content-Type: application/json' -d '{}'
 ```

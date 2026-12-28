@@ -8,6 +8,14 @@
   unconfigured servers return 503 and never fake a call. Every call requires
   confirmation; history masks numbers; optional webhook mode via
   `TWILIO_TWIML_URL`.
+- Veyra calls, smarter: Arabic messages are detected automatically and spoken
+  with `Polly.Zeina` (`arb`); default English voice moved from the retired
+  Twilio `alice` to `Polly.Joanna`. New voice picker with presets (English
+  Joanna/Matthew, Arabic Zeina, Gulf Arabic Hala/Zayd `ar-AE`). **Draft with
+  Veyra** writes a short spoken message from the task text. **Refresh** and
+  automatic polling update live status, duration and answeredBy
+  (`POST /api/calls/refresh`), and **Clear history** empties the log
+  (`POST /api/calls/clear`). `Ctrl/⌘+Enter` places a call.
 - Codespaces: devcontainer now uses Node 22, binds 0.0.0.0, forwards port 8787
   publicly, and waits for the server on attach. Server defaults to 0.0.0.0
   when `CODESPACES` is set.
