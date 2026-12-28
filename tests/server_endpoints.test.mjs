@@ -245,6 +245,9 @@ try {
   // Real numbers + WhatsApp: unconfigured paths are honest and structured.
   const ns = await get('/api/calls/numbers');
   eq(ns.status === 200 && ns.json.configured === false && ns.json.missing.includes('TWILIO_ACCOUNT_SID') && Array.isArray(ns.json.owned) && ns.json.whatsapp && ns.json.whatsapp.configured === false && ns.json.whatsapp.linkMode === true, 'numbers status reports unconfigured Twilio + WhatsApp link mode', ns.json);
+  eq(ns.json.health && ns.json.health.configured === false && ns.json.health.status === 'unconfigured' && ns.json.health.healthy === false && ns.json.health.issue && ns.json.health.issue.kind === 'missing' && ns.json.health.issue.title === 'Twilio needed' && /TWILIO_ACCOUNT_SID/.test(ns.json.health.issue.fix) && /TWILIO_AUTH_TOKEN/.test(ns.json.health.issue.fix), 'numbers status explains Twilio needed with the missing keys', ns.json.health);
+  const cst = await get('/api/calls/status');
+  eq(cst.json.configured === false && cst.json.health && cst.json.health.issue && cst.json.health.issue.title === 'Twilio needed' && cst.json.healthy === false && cst.json.problem && cst.json.problem.kind === 'missing', 'calls status reports the Twilio needed problem', { healthy: cst.json.healthy, problem: cst.json.problem });
   const nsearch = await post('/api/calls/numbers/search', { country: 'US' });
   eq(nsearch.status === 503 && nsearch.json.code === 'calls_not_configured', 'number search 503 without Twilio', nsearch.json);
   const nbuy = await post('/api/calls/numbers/buy', { number: '+14155550101', confirm: true });
@@ -341,6 +344,104 @@ try {
   eq(trav.status === 403 || trav.status === 404, 'encoded path traversal blocked', trav.status);
   const st = await get('/api/status');
   eq(st.status === 200 && st.json.calls && st.json.mail && st.json.mail.address === 'veyra@northd.email' && st.json.providers && st.json.providers.pollinations && st.json.providers.pollinations.configured === true, 'status exposes pollinations + calls + mail', st.json);
+
+
+  // ---- Twilio billing diagnostics end-to-end against a local mock Twilio API ----
+  const MOCK_SID = 'AC' + '9'.repeat(32);
+  const MOCK_FROM = '+15550009999';
+  let mockMode = 'suspended';
+  const mockCalls = [];
+  const mock = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const u = req.url || '';
+      const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+      const authed = req.headers.authorization === 'Basic ' + Buffer.from(MOCK_SID + ':tok').toString('base64');
+      if (!authed) return json(401, { code: 20003, message: 'Authenticate', status: 401 });
+      if (/\/Accounts\/[^/]+\.json$/.test(u)) {
+        if (mockMode === 'badauth') return json(401, { code: 20003, message: 'Authenticate' });
+        if (mockMode === 'trial') return json(200, { sid: MOCK_SID, status: 'active', type: 'Trial' });
+        if (mockMode === 'suspended') return json(200, { sid: MOCK_SID, status: 'suspended', type: 'Full' });
+        return json(200, { sid: MOCK_SID, status: 'active', type: 'Full' });
+      }
+      if (/\/Balance\.json$/.test(u)) {
+        const bal = mockMode === 'suspended' ? '-1.50' : mockMode === 'trial' ? '4.25' : mockMode === 'low' ? '0.75' : '12.29';
+        return json(200, { account_sid: MOCK_SID, currency: 'USD', balance: bal });
+      }
+      if (/\/AvailablePhoneNumbers\//.test(u)) return json(200, { available_phone_numbers: [{ phone_number: '+14155550123', friendly_name: '(415) 555-0123', locality: 'San Francisco', region: 'CA', iso_country: 'US' }] });
+      if (/\/IncomingPhoneNumbers\.json$/.test(u) && req.method === 'POST') {
+        mockCalls.push({ path: u, body });
+        if (mockMode === 'trial') return json(400, { code: 21404, message: 'Trial account cannot purchase phone numbers' });
+        return json(201, { sid: 'PN' + '7'.repeat(32), phone_number: '+14155550123', friendly_name: '(415) 555-0123' });
+      }
+      if (/\/Calls\.json$/.test(u) && req.method === 'POST') {
+        mockCalls.push({ path: u, body });
+        if (mockMode === 'suspended' || mockMode === 'zero') return json(400, { code: 20005, message: 'Account not active' });
+        return json(201, { sid: 'CA' + '8'.repeat(32), status: 'queued', to: '+966501234567', from: MOCK_FROM });
+      }
+      return json(404, { code: 20404, message: 'Not found: ' + u });
+    });
+  });
+  await new Promise((resolve) => mock.listen(0, '127.0.0.1', resolve));
+  const MOCK_PORT = mock.address().port;
+  const PORT2 = 8798, BASE2 = `http://127.0.0.1:${PORT2}`;
+  const proc2 = spawn(process.execPath, [server], {
+    env: { ...process.env, PORT: String(PORT2), NORTHD_WORKSPACE: WORKSPACE, NORTHD_DATA_DIR: path.join(WORKSPACE, 'data2'),
+      TWILIO_ACCOUNT_SID: MOCK_SID, TWILIO_AUTH_TOKEN: 'tok', TWILIO_FROM_NUMBER: MOCK_FROM, TWILIO_API_BASE: `http://127.0.0.1:${MOCK_PORT}`,
+      TWILIO_API_KEY: '', TWILIO_API_SECRET: '', RESEND_API_KEY: '', SMTP_HOST: '', WHATSAPP_TOKEN: '', WHATSAPP_PHONE_NUMBER_ID: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let proc2Err = '';
+  proc2.stderr.on('data', (d) => { proc2Err += d; });
+  try {
+    await new Promise((resolve, reject) => {
+      const t0 = Date.now();
+      (function attempt() {
+        const req = http.get(`${BASE2}/api/cloud/types`, (res) => { res.resume(); resolve(); });
+        req.on('error', () => { if (Date.now() - t0 > 8000) reject(new Error('server2 did not start: ' + proc2Err)); else setTimeout(attempt, 100); });
+      })();
+    });
+    const jget = (p) => new Promise((resolve, reject) => { http.get(BASE2 + p, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(t); } catch {} resolve({ status: res.statusCode, json: j, text: t }); }); }).on('error', reject); });
+    const jpost = (p, payload) => new Promise((resolve, reject) => { const data = JSON.stringify(payload); const req = http.request(BASE2 + p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(t); } catch {} resolve({ status: res.statusCode, json: j, text: t }); }); }); req.on('error', reject); req.end(data); });
+    // suspended account (balance -1.50) → billing problem everywhere
+    const s1 = await jget('/api/calls/numbers?refresh=1');
+    eq(s1.status === 200 && s1.json.configured === true && s1.json.health && s1.json.health.status === 'suspended' && s1.json.health.healthy === false && s1.json.health.balance === -1.5 && s1.json.health.issue && s1.json.health.issue.kind === 'billing' && s1.json.health.issue.title === 'Twilio account is suspended' && s1.json.health.issue.link === 'https://console.twilio.com/us1/account/billing' && /reactivation/i.test(s1.json.health.issue.fix), 'mock Twilio suspended account → numbers health shows billing problem + billing link', s1.json.health);
+    const c1 = await jget('/api/calls/status');
+    eq(c1.status === 200 && c1.json.configured === true && c1.json.healthy === false && c1.json.problem && c1.json.problem.kind === 'billing' && c1.json.problem.title === 'Twilio account is suspended' && c1.json.health && c1.json.health.status === 'suspended', 'mock Twilio suspended account → calls status not ready, problem attached', { healthy: c1.json.healthy, problem: c1.json.problem });
+    const callFail = await jpost('/api/calls', { to: '+966501234567', message: 'Hello there', confirm: true });
+    eq(callFail.status === 502 && callFail.json.code === 'provider_error' && callFail.json.billing && callFail.json.billing.kind === 'billing' && callFail.json.billing.title === 'Twilio account is not active' && callFail.json.providerCode === 20005 && /Account not active/.test(callFail.json.error), 'mock Twilio 20005 on call → 502 with billing diagnosis', callFail.json);
+    // cached health invalidated after the billing failure, refresh shows current state
+    mockMode = 'active';
+    const s2 = await jget('/api/calls/numbers?refresh=1');
+    eq(s2.json.health.status === 'active' && s2.json.health.healthy === true && s2.json.health.issue === null && s2.json.health.balance === 12.29 && s2.json.health.currency === 'USD' && s2.json.health.type === 'Full', 'mock Twilio active Full account → healthy with balance', s2.json.health);
+    const c2 = await jget('/api/calls/status');
+    eq(c2.json.healthy === true && !c2.json.problem, 'mock Twilio active account → calls status ready', { healthy: c2.json.healthy, problem: c2.json.problem });
+    const callOk = await jpost('/api/calls', { to: '+966501234567', message: 'Hello there', confirm: true });
+    eq(callOk.status === 200 && callOk.json.ok === true && callOk.json.call && /^CA8+$/.test(callOk.json.call.sid) && callOk.json.call.fromMasked && callOk.json.call.toMasked, 'mock Twilio active account places a call', callOk.json);
+    // trial account → warning, buying a number surfaces 21404 trial diagnosis
+    mockMode = 'trial';
+    const s3 = await jget('/api/calls/numbers?refresh=1');
+    eq(s3.json.health.status === 'active' && s3.json.health.type === 'Trial' && s3.json.health.healthy === true && s3.json.health.issue && s3.json.health.issue.kind === 'trial' && s3.json.health.issue.warning === true && s3.json.health.issue.title === 'Trial account' && /Upgrade/.test(s3.json.health.issue.fix), 'mock Twilio Trial → warning issue with upgrade fix', s3.json.health);
+    const searchOk = await jpost('/api/calls/numbers/search', { country: 'US' });
+    eq(searchOk.status === 200 && searchOk.json.ok === true && Array.isArray(searchOk.json.numbers) && searchOk.json.numbers.length === 1, 'mock Twilio search returns available numbers', searchOk.json);
+    const buyTrial = await jpost('/api/calls/numbers/buy', { number: '+14155550123', confirm: true });
+    eq(buyTrial.status === 502 && buyTrial.json.code === 'provider_error' && buyTrial.json.billing && buyTrial.json.billing.kind === 'trial' && buyTrial.json.billing.title === 'Trial accounts cannot buy numbers' && buyTrial.json.providerCode === 21404 && /Upgrade/.test(buyTrial.json.billing.fix), 'mock Twilio trial buy → 502 with trial upgrade diagnosis', buyTrial.json);
+    // low balance → warning
+    mockMode = 'low';
+    const s4 = await jget('/api/calls/numbers?refresh=1');
+    eq(s4.json.health.healthy === true && s4.json.health.issue && s4.json.health.issue.kind === 'low_balance' && s4.json.health.issue.warning === true && /USD 0\.75/.test(s4.json.health.issue.fix), 'mock Twilio low balance → warning', s4.json.health.issue);
+    // bad credentials → auth problem, not a generic failure
+    mockMode = 'badauth';
+    const s5 = await jget('/api/calls/numbers?refresh=1');
+    eq(s5.json.health.ok === false && s5.json.health.status === 'error' && s5.json.health.healthy === false && s5.json.health.issue && s5.json.health.issue.kind === 'auth' && /credentials/.test(s5.json.health.issue.title) && s5.json.health.providerStatus === 401, 'mock Twilio 401 → bad credentials problem', s5.json.health);
+    const c5 = await jget('/api/calls/status');
+    eq(c5.json.healthy === false && c5.json.problem && c5.json.problem.kind === 'auth', 'mock Twilio 401 → calls status reports auth problem', c5.json.problem);
+    eq(mockCalls.filter((c) => /Calls\.json/.test(c.path)).length === 2 && mockCalls.filter((c) => /IncomingPhoneNumbers\.json/.test(c.path)).length === 1, 'mock Twilio received the expected call + buy requests', mockCalls.map((c) => c.path));
+  } finally {
+    try { proc2.kill('SIGTERM'); } catch {}
+    try { mock.close(); } catch {}
+  }
 
 } catch (e) {
   fail++; console.log('FAIL harness', e.message);

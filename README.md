@@ -240,6 +240,26 @@ Setup for numbers: create a Twilio account, copy the Account SID and Auth
 Token into `.env` (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`), restart, and
 buy a number in the UI. Twilio may require a verified billing account and
 regulatory bundles for some countries (e.g. SA, AE).
+**Twilio billing and account problems are shown, not hidden.** The server
+checks the account itself (`GET Accounts/<SID>.json` + `Balance.json`, cached
+45 s, refreshed when the numbers section opens or after a failure) and the
+call card plus the numbers panel say exactly what is wrong and how to fix it:
+- **Twilio needed** — credentials are missing; the box lists the exact env
+  vars (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`).
+- **Twilio account is suspended** / **closed** — balance at $0, overdue
+  payment or a Twilio review; the box links straight to
+  `console.twilio.com/us1/account/billing` (reactivation can take 5–10 min).
+- **No balance left** / **Low balance** — shows the real balance (e.g.
+  `USD 0.00`, `USD 0.75`); zero balance blocks calls and number purchases.
+- **Trial account** — amber warning (not an error): calls only reach verified
+  numbers and numbers cannot be bought until the account is upgraded.
+- **Twilio rejected the credentials** — wrong or rotated SID/token/API key.
+- **Trial accounts cannot buy numbers**, **That number is no longer
+  available**, **Caller ID is not usable**, **Twilio rate limit**, **Twilio
+  did not answer** — every Twilio error code (20005, 10001, 21472, 30002,
+  10002, 21404, 21422, 21421, 20003, 20429, 21606, …) is classified into a
+  plain title + fix + link, both for the account status and for failed
+  calls/number purchases (API errors carry a `billing` object).
 ## Commands
 
 NorthD has a searchable **command palette** (`⌘K` / `Ctrl+K`) with 14 commands —
@@ -312,7 +332,7 @@ isolated workspace. `call_core.test.mjs` mocks Twilio's REST API and
 `mail_core.test.mjs` mocks Resend plus a local SMTP server, so no real calls,
 emails or credentials are needed. `cloud_core.test.mjs` exercises the saved
 cloud computer registry and workspace files in a temp directory. CI runs the
-same set plus `tests/agent_core.test.mjs` (501 checks across nine suites).
+same set plus `tests/agent_core.test.mjs` (557 checks across nine suites).
 
 ## Verification performed
 
@@ -323,6 +343,7 @@ same set plus `tests/agent_core.test.mjs` (501 checks across nine suites).
 - Persistent cloud computers: create/list/start (idempotent)/run/stop/delete, workspace file write/read/list, path-traversal rejection, and that computer shells are not listed as throwaway VMs — covered in `tests/server_endpoints.test.mjs` and `tests/cloud_core.test.mjs`.
 - Veyra agents: create/edit/delete, built-in protection, ownership, unique ids, path-traversal rejection — covered in `tests/agent_core.test.mjs`, `tests/server_endpoints.test.mjs`, `tests/commands.test.mjs` and `tests/ui.test.mjs`.
 - Real numbers + WhatsApp: Twilio inventory search, buy/release confirmation gates, `wa.me` links and Cloud API payloads — mocked in `tests/call_core.test.mjs` and `tests/server_endpoints.test.mjs`. Buying a number needs real Twilio credentials.
+- Twilio billing diagnostics: account-health checks (active Full with balance, Trial warning, suspended, closed, $0, low balance, 401 bad credentials, network failure, failed balance read), error-code classification, `providerFailure`/`billing` payloads, and an end-to-end mock Twilio server (suspended → 20005 on call; trial → 21404 on buy; active → call placed; 401 → auth problem) — covered in `tests/call_core.test.mjs`, `tests/server_endpoints.test.mjs`, `tests/ui.test.mjs`, and verified live in headless Chromium against the mock (22/22 browser checks, no JS console errors).
 - Veyra Mail: own-domain default `veyra@northd.email`, refusal of gmail.com/hotmail.com as sender domain, Resend request shape (mocked), real SMTP conversation against a local mock server, confirmation gate (`428` without `confirm:true`), inbound webhook + history clear — covered in `tests/mail_core.test.mjs` and `tests/server_endpoints.test.mjs`. Real delivery needs your own domain verified with Resend or an SMTP relay.
 
 The mock endpoints used for testing are not part of the runtime; `tests/` and CI use local mocks only.

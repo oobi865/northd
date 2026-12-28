@@ -1507,13 +1507,44 @@ function numbersEnv() {
   const owned = loadNumbers().find((n) => n && n.number);
   return Object.assign({}, process.env, { TWILIO_FROM_NUMBER: String(process.env.TWILIO_FROM_NUMBER || '').trim() || (owned ? owned.number : '') });
 }
+// Twilio account health (active / suspended / trial + balance), cached so the
+// status endpoints never hammer Twilio. force=true skips the cache.
+const HEALTH_TTL_MS = 45000;
+let healthCache = { key: '', at: 0, value: null, inflight: null };
+function healthCacheKey() {
+  const env = process.env;
+  return [env.TWILIO_ACCOUNT_SID || '', env.TWILIO_AUTH_TOKEN || '', env.TWILIO_API_KEY || '', env.TWILIO_API_SECRET || '', env.TWILIO_API_BASE || ''].join('|');
+}
+async function twilioHealth(force = false) {
+  const key = healthCacheKey();
+  if (!force && healthCache.value && healthCache.key === key && Date.now() - healthCache.at < HEALTH_TTL_MS) return healthCache.value;
+  if (healthCache.inflight && healthCache.key === key) return healthCache.inflight;
+  healthCache.key = key;
+  healthCache.inflight = CallCore.accountHealth({ env: process.env })
+    .catch(() => null)
+    .then((value) => { healthCache.inflight = null; if (value) { healthCache.value = value; healthCache.at = Date.now(); } return value || { ok: false, configured: false, status: 'error', healthy: false, issue: { kind: 'provider', title: 'Twilio did not answer', fix: 'The status check failed. Try again in a moment.', link: '' } }; });
+  return healthCache.inflight;
+}
+function invalidateHealth() { healthCache.at = 0; healthCache.value = null; healthCache.key = ''; }
+// Fields a provider failure adds to an error response (billing/auth diagnosis).
+function failureExtra(r) {
+  const out = {};
+  if (!r) return out;
+  if (r.billing) out.billing = r.billing;
+  if (r.providerCode != null) out.providerCode = r.providerCode;
+  if (r.providerStatus != null) out.providerStatus = r.providerStatus;
+  return out;
+}
 async function handleNumbersStatus(req, res) {
   const auth = CallCore.providerAuth(process.env);
   const waToken = String(process.env.WHATSAPP_TOKEN || '').trim(), waPhone = String(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+  const force = /[?&]refresh=1/.test(String(req.url || ''));
+  const health = auth.configured ? await twilioHealth(force) : await twilioHealth(false);
   return sendJson(res, 200, {
     configured: auth.configured,
     missing: auth.missing,
     owned: loadNumbers(),
+    health,
     whatsapp: { configured: Boolean(waToken && waPhone), missing: [!waToken && 'WHATSAPP_TOKEN', !waPhone && 'WHATSAPP_PHONE_NUMBER_ID'].filter(Boolean), linkMode: true },
   });
 }
@@ -1521,14 +1552,15 @@ async function handleNumbersSearch(req, res) {
   if (!rateLimit(req, 20, 'numbers-search')) return sendJson(res, 429, { error: 'Too many searches. Wait a minute and try again.' });
   let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   const r = await CallCore.searchAvailableNumbers(body, { env: process.env });
-  if (!r.ok) return sendJson(res, r.status || 502, { error: r.error, code: r.code, missing: r.missing });
+  if (!r.ok) return sendJson(res, r.status || 502, Object.assign({ error: r.error, code: r.code, missing: r.missing }, failureExtra(r)));
   return sendJson(res, 200, r);
 }
 async function handleNumbersBuy(req, res) {
   if (!rateLimit(req, 6, 'numbers-buy')) return sendJson(res, 429, { error: 'Too many number purchases. Wait a minute and try again.' });
   let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   const r = await CallCore.buyNumber(body, { env: process.env });
-  if (!r.ok) return sendJson(res, r.status || 502, { error: r.error, code: r.code, missing: r.missing, plan: r.plan });
+  if (!r.ok) return sendJson(res, r.status || 502, Object.assign({ error: r.error, code: r.code, missing: r.missing, plan: r.plan }, failureExtra(r)));
+  invalidateHealth();
   const list = loadNumbers();
   if (!list.some((n) => n.number === r.number.number)) list.unshift({ sid: r.number.sid, number: r.number.number, friendlyName: r.number.friendlyName, locality: r.number.locality, region: r.number.region, country: r.number.country, capabilities: r.number.capabilities, boughtAt: Date.now() });
   saveNumbers(list);
@@ -1538,7 +1570,8 @@ async function handleNumbersRelease(req, res) {
   if (!rateLimit(req, 10, 'numbers-release')) return sendJson(res, 429, { error: 'Too many requests. Wait a minute and try again.' });
   let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   const r = await CallCore.releaseNumber(body && body.sid, { env: process.env, confirm: body && body.confirm === true });
-  if (!r.ok) return sendJson(res, r.status || 502, { error: r.error, code: r.code, missing: r.missing });
+  if (!r.ok) return sendJson(res, r.status || 502, Object.assign({ error: r.error, code: r.code, missing: r.missing }, failureExtra(r)));
+  invalidateHealth();
   saveNumbers(loadNumbers().filter((n) => n.sid !== r.sid));
   return sendJson(res, 200, { ok: true, sid: r.sid, owned: loadNumbers() });
 }
@@ -1558,7 +1591,13 @@ async function handleWhatsAppSend(req, res) {
   return sendJson(res, 200, { ok: true, to: r.to, toMasked: r.toMasked, id: r.id, link: r.link });
 }
 async function handleCallStatus(req, res) {
-  return sendJson(res, 200, CallCore.publicStatus(numbersEnv()));
+  const status = CallCore.publicStatus(numbersEnv());
+  const force = /[?&]refresh=1/.test(String(req.url || ''));
+  const health = await twilioHealth(force);
+  status.health = health;
+  status.healthy = Boolean(health && health.healthy);
+  status.problem = (health && health.issue) || null;
+  return sendJson(res, 200, status);
 }
 async function handleCallList(req, res) {
   return sendJson(res, 200, { calls: loadCalls().map(publicCall) });
@@ -1574,12 +1613,13 @@ async function handleCallCreate(req, res) {
   }
   const result = await CallCore.placeCall(body, { env: numbersEnv() });
   if (!result.ok) {
-    return sendJson(res, result.status, {
+    if (result.billing) invalidateHealth();
+    return sendJson(res, result.status, Object.assign({
       error: result.error,
       code: result.code,
       missing: result.missing || undefined,
       plan: result.plan || undefined,
-    });
+    }, failureExtra(result)));
   }
   const record = rememberCall(result.call);
   return sendJson(res, 200, { ok: true, call: publicCall(record) });
@@ -1590,7 +1630,7 @@ async function handleCallEnd(req, res) {
   try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   const sid = String((body && body.sid) || '');
   const result = await CallCore.endCall(sid, { env: numbersEnv() });
-  if (!result.ok) return sendJson(res, result.status, { error: result.error, code: result.code });
+  if (!result.ok) return sendJson(res, result.status, Object.assign({ error: result.error, code: result.code }, failureExtra(result)));
   const list = loadCalls();
   const idx = list.findIndex((c) => c.sid === sid);
   if (idx >= 0) { list[idx] = Object.assign({}, list[idx], { status: result.status, endedAt: Date.now() }); saveCalls(list); }
@@ -1602,7 +1642,7 @@ async function handleCallRefresh(req, res) {
   try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   const sid = String((body && body.sid) || '');
   const result = await CallCore.fetchCallStatus(sid, { env: numbersEnv() });
-  if (!result.ok) return sendJson(res, result.status, { error: result.error, code: result.code });
+  if (!result.ok) return sendJson(res, result.status, Object.assign({ error: result.error, code: result.code }, failureExtra(result)));
   const list = loadCalls();
   const idx = list.findIndex((c) => c.sid === sid);
   let record = null;
@@ -1758,7 +1798,7 @@ const server = http.createServer(async (req, res) => {
         anthropic: { configured: Boolean(PROVIDERS.anthropic.key), model: PROVIDERS.anthropic.model },
         google: { configured: Boolean(PROVIDERS.google.key), model: PROVIDERS.google.model },
       },
-      calls: CallCore.publicStatus(process.env),
+      calls: CallCore.publicStatus(numbersEnv()),
       mail: MailCore.publicStatus(process.env),
       agpt: { deployed: false, note: 'AGPT is Pixel Arts\u2019 internal model family; deployment is not part of this prototype.' },
     });

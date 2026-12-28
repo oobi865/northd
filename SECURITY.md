@@ -51,7 +51,13 @@ Security fixes are applied to the current `main` branch.
   (60/min per IP).
 ## Real phone numbers + WhatsApp
 - Twilio credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` or
-  `TWILIO_API_KEY`/`TWILIO_API_SECRET`) stay server-side. Buying a number
+  `TWILIO_API_KEY`/`TWILIO_API_SECRET`) stay server-side. The health check
+  (`GET /api/calls/numbers`, `GET /api/calls/status`) only reports account
+  state, type and balance (numbers, no secrets, no SID/token), is cached 45 s
+  and never echoes Twilio's raw response. Error responses carry a classified
+  `billing` hint (title/fix/link) plus Twilio's HTTP status and error code —
+  never the credentials or the raw provider message beyond the existing
+  error text. Buying a number
   spends money on the account: it requires `confirm: true` (`428` otherwise)
   and is rate-limited (6/min). Releasing also requires `confirm: true`.
 - `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` stay server-side; the

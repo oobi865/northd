@@ -140,5 +140,18 @@ ok(pix.includes("providerId: 'pollinations'"), 'Free model routes to pollination
 // Wave 5 follow-ups: selected Veyra agent persists; Veyra's computer re-attaches the caret after a run clears the screen.
 ok(app.includes("localStorage.getItem('northd.veyraAgent')") && app.includes("localStorage.setItem('northd.veyraAgent', currentAgent)"), 'selected Veyra agent is remembered across reloads');
 ok(polishJs.includes("if (caret.parentNode !== screen) screen.appendChild(caret);"), 'computer screen re-attaches caret before inserting lines');
+
+// Wave 6: Twilio billing / account problems are shown, not just "Twilio needed".
+for (const id of ['veyraCallProblem', 'veyraNumHealth']) ok(html.includes(`id="${id}"`), `Twilio problem box #${id} exists`);
+ok(css.includes('.vx-calls-problem') && css.includes('.vx-num-health') && css.includes('.is-warning') && css.includes('Twilio billing / account problem box'), 'veyra.css styles Twilio problem boxes (error + warning)');
+ok(app.includes('function twilioIssueOf(') && app.includes('function twilioIssueText(') && app.includes('function twilioIssueHtml('), 'app.js has shared Twilio issue helpers');
+ok(app.includes('data.billing || (data.health && data.health.issue)') && app.includes('err?.payload || err'), 'Twilio issues are read from error payloads and health');
+ok(app.includes("status.health = health") === false && app.includes("health: data.health || null") && app.includes("problem: data.problem || null") && app.includes("healthy: data.healthy !== false"), 'call status captures health, problem and healthy');
+ok(app.includes("const res = force ? await fetch('/api/calls/numbers?refresh=1') : await fetch('/api/calls/numbers')") && app.includes('health: data.health || null'), 'numbers status refreshes health with ?refresh=1');
+ok(app.includes("probEl.className = 'vx-calls-problem'") && app.includes("healthEl.className = 'vx-num-health'"), 'renderCallStatus + renderNumbers paint the problem boxes');
+ok(app.includes("'Twilio needed'") && app.includes("issue.title") && app.includes("Open Twilio Console"), 'UI shows issue title, fix and console link');
+ok(app.includes("searchBtn.disabled = !usable") && app.includes("issue.warning !== true"), 'search is disabled for hard Twilio problems but allowed for trial/low-balance warnings');
+ok(app.includes("twilioIssueText(iss)") && app.includes('refreshNumbersStatus(true)') && app.includes('refreshCallStatus(true)'), 'provider errors show the diagnosis and refresh the banner');
+ok(app.includes("details.addEventListener('toggle'") , 'opening the numbers section refreshes Twilio health');
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

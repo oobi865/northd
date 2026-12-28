@@ -145,3 +145,10 @@
 .vx-num-owned { display: flex; flex-direction: column; gap: 4px; }
 .vx-num-owned:empty { display: none; }
 .vx-num-empty { font-size: 11.5px; color: var(--faint); }
+/* Twilio billing / account problem box (calls + numbers) */
+.vx-calls-problem, .vx-num-health { display: block; margin: 6px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,120,120,.35); background: rgba(255,120,120,.08); color: var(--text); font-size: 11.5px; line-height: 1.5; }
+.vx-calls-problem[hidden], .vx-num-health[hidden] { display: none; }
+.vx-calls-problem.is-warning, .vx-num-health.is-warning { border-color: rgba(255,184,107,.4); background: rgba(255,184,107,.08); }
+.vx-calls-problem strong, .vx-num-health strong { color: #ffb4b4; font-weight: 600; }
+.vx-calls-problem.is-warning strong, .vx-num-health.is-warning strong { color: #ffcf99; }
+.vx-calls-problem a, .vx-num-health a, .vx-num-empty a { color: var(--accent, #8ab4ff); text-decoration: underline; white-space: nowrap; }

@@ -115,7 +115,11 @@ returns HTTP 409 with a clear message instead of silently failing.
 
 ## Veyra outgoing calls
 Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` in
-`.env` (or the server environment), then restart. In the Veyra panel use the
+`.env` (or the server environment), then restart. If Twilio is missing or
+has an account problem (suspended/closed, no balance, low balance, trial
+limits, bad credentials, rate limit), the call card and **Your Veyra number**
+show the exact problem, the fix and a link to the Twilio Console billing
+page; nothing is hidden behind a generic "Twilio needed". In the Veyra panel use the
 **Outgoing call** card, or type in the task box:
 
 ```

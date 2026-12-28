@@ -186,5 +186,61 @@ ok(waSent.ok && waSent.id === 'wamid.123' && waSent.to === '+966501234567', 'sen
 ok(/\/v21\.0\/123456\/messages$/.test(waSeen.url) && waSeen.opts.headers.Authorization === 'Bearer wa-tok' && JSON.parse(waSeen.opts.body).to === '966501234567' && JSON.parse(waSeen.opts.body).text.body === 'hi', 'sendWhatsApp posts Cloud API payload', waSeen.opts.body);
 const waErr = await CallCore.sendWhatsApp({ to: '+966501234567', message: 'hi', confirm: true }, { env: waEnv, fetchImpl: async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ error: { message: 'Recipient not on WhatsApp' } }) }) });
 ok(!waErr.ok && waErr.status === 502 && /Recipient not on WhatsApp/.test(waErr.error) && waErr.link.startsWith('https://wa.me/'), 'sendWhatsApp surfaces provider error + fallback link', waErr);
+
+// ---- Twilio billing / account diagnostics ----
+const tb_cls = (code, extra = {}, status = 400) => CallCore.classifyTwilioError({ code, message: 'x', ...extra }, status);
+ok(tb_cls(20005).kind === 'billing' && /balance is \$0/.test(tb_cls(20005).fix) && tb_cls(20005).link === CallCore.TWILIO_BILLING_URL, 'classify 20005 → billing + balance fix + billing link', tb_cls(20005));
+ok(tb_cls(10001).kind === 'billing' && tb_cls(21472).kind === 'billing' && tb_cls(30002).kind === 'billing' && /suspended/.test(tb_cls(30002).title), 'classify 10001/21472/30002 → billing/suspended');
+ok(tb_cls(10002).kind === 'trial' && tb_cls(21404).kind === 'trial' && /cannot buy numbers/i.test(tb_cls(21404).title), 'classify 10002/21404 → trial limits');
+ok(tb_cls(21422).kind === 'unavailable' && tb_cls(21421).kind === 'invalid' && tb_cls(21606).kind === 'from', 'classify 21422/21421/21606 → number/caller-id problems');
+ok(tb_cls(20003).kind === 'auth' && /credentials/.test(tb_cls(20003).title) && tb_cls(20003).link === CallCore.TWILIO_CONSOLE_URL, 'classify 20003 → bad credentials + console link');
+ok(tb_cls(20429).kind === 'rate_limit', 'classify 20429 → rate limit');
+ok(CallCore.classifyTwilioError({ message: 'Insufficient balance for this request' }, 400).kind === 'billing', 'message-only "Insufficient balance" → billing');
+ok(CallCore.classifyTwilioError({ message: 'Payment overdue; account suspended' }, 400).kind === 'billing', 'message-only "suspended" → billing');
+ok(CallCore.classifyTwilioError({ message: 'Trial account restriction' }, 400).kind === 'trial', 'message-only "trial" → trial');
+ok(CallCore.classifyTwilioError({ message: 'Authenticate' }, 401).kind === 'auth' && CallCore.classifyTwilioError({}, 403).kind === 'auth', 'HTTP 401/403 → auth');
+ok(CallCore.classifyTwilioError({}, 429).kind === 'rate_limit' && CallCore.classifyTwilioError({ message: 'Something odd' }, 400) === null, 'HTTP 429 → rate limit; unknown → null');
+const tb_pf = CallCore.providerFailure('Twilio could not place the call', { ok: false, status: 400, data: { code: 20005, message: 'Account not active' } });
+ok(tb_pf.ok === false && tb_pf.status === 502 && tb_pf.code === 'provider_error' && tb_pf.providerCode === 20005 && tb_pf.providerStatus === 400 && tb_pf.billing && tb_pf.billing.kind === 'billing' && /Twilio could not place the call: Account not active/.test(tb_pf.error), 'providerFailure attaches billing + provider code', tb_pf);
+const tb_pfPlain = CallCore.providerFailure('Twilio failed', { ok: false, status: 500, data: { message: 'boom' } });
+ok(tb_pfPlain.ok === false && tb_pfPlain.billing === undefined && /boom/.test(tb_pfPlain.error), 'providerFailure without a known code has no billing hint', tb_pfPlain);
+const tb_callBilling = await CallCore.placeCall({ to: '+966501234567', message: 'Hello', confirm: true }, { env, fetchImpl: async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ code: 20005, message: 'Account not active' }) }) });
+ok(!tb_callBilling.ok && tb_callBilling.status === 502 && tb_callBilling.billing && tb_callBilling.billing.kind === 'billing' && tb_callBilling.providerCode === 20005, 'placeCall Twilio 20005 carries billing diagnosis', tb_callBilling);
+const tb_buyTrial = await CallCore.buyNumber({ number: '+14155550101', confirm: true }, { env, fetchImpl: async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ code: 21404, message: 'Trial account cannot purchase' }) }) });
+ok(!tb_buyTrial.ok && tb_buyTrial.status === 502 && tb_buyTrial.billing && tb_buyTrial.billing.kind === 'trial' && /Upgrade/.test(tb_buyTrial.billing.fix), 'buyNumber trial 21404 carries trial upgrade fix', tb_buyTrial);
+const tb_searchBilling = await CallCore.searchAvailableNumbers({ country: 'US' }, { env, fetchImpl: async () => ({ ok: false, status: 401, text: async () => JSON.stringify({ code: 20003, message: 'Authenticate' }) }) });
+ok(!tb_searchBilling.ok && tb_searchBilling.billing && tb_searchBilling.billing.kind === 'auth', 'searchAvailableNumbers 20003 carries auth diagnosis', tb_searchBilling);
+// accountHealth
+const tb_unconf = await CallCore.accountHealth({ env: {}, fetchImpl: async () => { throw new Error('should not call'); } });
+ok(tb_unconf.ok === false && tb_unconf.configured === false && tb_unconf.status === 'unconfigured' && tb_unconf.healthy === false && tb_unconf.issue.kind === 'missing' && tb_unconf.issue.title === 'Twilio needed' && tb_unconf.missing.includes('TWILIO_ACCOUNT_SID') && tb_unconf.missing.includes('TWILIO_AUTH_TOKEN') && /Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN/.test(tb_unconf.issue.fix), 'accountHealth unconfigured → Twilio needed with missing keys', tb_unconf);
+const tb_healthFetch = (acc, bal, seen) => async (url, opts) => {
+  if (seen) seen.push({ url: String(url), auth: opts && opts.headers && opts.headers.Authorization });
+  if (/Balance\.json/.test(String(url))) {
+    if (bal && bal.__fail) return { ok: false, status: bal.__fail, text: async () => JSON.stringify({ message: 'nope' }) };
+    return { ok: true, status: 200, text: async () => JSON.stringify(bal || { balance: '12.29', currency: 'USD' }) };
+  }
+  if (acc && acc.__status) return { ok: false, status: acc.__status, text: async () => JSON.stringify(acc.body || { code: 20003, message: 'Authenticate' }) };
+  return { ok: true, status: 200, text: async () => JSON.stringify(acc || { sid: env.TWILIO_ACCOUNT_SID, status: 'active', type: 'Full' }) };
+};
+let tb_hSeen = [];
+const tb_hOk = await CallCore.accountHealth({ env, fetchImpl: tb_healthFetch({ status: 'active', type: 'Full' }, { balance: '12.29', currency: 'USD' }, tb_hSeen) });
+ok(tb_hOk.ok === true && tb_hOk.configured === true && tb_hOk.status === 'active' && tb_hOk.type === 'Full' && tb_hOk.balance === 12.29 && tb_hOk.currency === 'USD' && tb_hOk.healthy === true && tb_hOk.issue === null && typeof tb_hOk.checkedAt === 'number', 'accountHealth active Full with balance is healthy', tb_hOk);
+ok(tb_hSeen.length === 2 && tb_hSeen.some((x) => new RegExp('/2010-04-01/Accounts/' + env.TWILIO_ACCOUNT_SID + '\\.json$').test(x.url)) && tb_hSeen.some((x) => /\/Balance\.json$/.test(x.url)) && tb_hSeen.every((x) => x.auth === 'Basic ' + Buffer.from(env.TWILIO_ACCOUNT_SID + ':' + env.TWILIO_AUTH_TOKEN).toString('base64')), 'accountHealth reads account + balance with basic auth', tb_hSeen.map((x) => x.url));
+const tb_hTrial = await CallCore.accountHealth({ env, fetchImpl: tb_healthFetch({ status: 'active', type: 'Trial' }, { balance: '5.00', currency: 'USD' }) });
+ok(tb_hTrial.ok === true && tb_hTrial.issue && tb_hTrial.issue.kind === 'trial' && tb_hTrial.issue.warning === true && tb_hTrial.issue.title === 'Trial account' && tb_hTrial.healthy === true && /verified numbers/.test(tb_hTrial.issue.fix) && tb_hTrial.issue.link === CallCore.TWILIO_BILLING_URL, 'accountHealth Trial → warning with limits + upgrade fix', tb_hTrial.issue);
+const tb_hSusp = await CallCore.accountHealth({ env, fetchImpl: tb_healthFetch({ status: 'suspended', type: 'Full' }, { balance: '-1.50', currency: 'USD' }) });
+ok(tb_hSusp.ok === true && tb_hSusp.status === 'suspended' && tb_hSusp.healthy === false && tb_hSusp.issue.kind === 'billing' && tb_hSusp.issue.title === 'Twilio account is suspended' && !tb_hSusp.issue.warning && tb_hSusp.issue.link === CallCore.TWILIO_BILLING_URL && tb_hSusp.balance === -1.5, 'accountHealth suspended → billing problem', tb_hSusp);
+const tb_hClosed = await CallCore.accountHealth({ env, fetchImpl: tb_healthFetch({ status: 'closed', type: 'Full' }, { balance: '0', currency: 'USD' }) });
+ok(tb_hClosed.issue && tb_hClosed.issue.kind === 'closed' && /closed/.test(tb_hClosed.issue.title) && tb_hClosed.healthy === false, 'accountHealth closed → closed problem', tb_hClosed.issue);
+const tb_hZero = await CallCore.accountHealth({ env, fetchImpl: tb_healthFetch({ status: 'active', type: 'Full' }, { balance: '0.00', currency: 'USD' }) });
+ok(tb_hZero.healthy === false && tb_hZero.issue.kind === 'billing' && tb_hZero.issue.title === 'No balance left' && /USD 0\.00/.test(tb_hZero.issue.fix), 'accountHealth active with $0 → No balance left', tb_hZero.issue);
+const tb_hLow = await CallCore.accountHealth({ env, fetchImpl: tb_healthFetch({ status: 'active', type: 'Full' }, { balance: '0.50', currency: 'EUR' }) });
+ok(tb_hLow.healthy === true && tb_hLow.issue.kind === 'low_balance' && tb_hLow.issue.warning === true && /EUR 0\.50/.test(tb_hLow.issue.fix) && tb_hLow.currency === 'EUR', 'accountHealth low balance → warning', tb_hLow.issue);
+const tb_hAuth = await CallCore.accountHealth({ env, fetchImpl: tb_healthFetch({ __status: 401 }) });
+ok(tb_hAuth.ok === false && tb_hAuth.configured === true && tb_hAuth.status === 'error' && tb_hAuth.healthy === false && tb_hAuth.issue.kind === 'auth' && tb_hAuth.providerStatus === 401 && /credentials/.test(tb_hAuth.issue.title), 'accountHealth 401 → bad credentials problem', tb_hAuth);
+const tb_hNet = await CallCore.accountHealth({ env, fetchImpl: async () => { throw new Error('getaddrinfo ENOTFOUND api.twilio.com'); } });
+ok(tb_hNet.ok === false && tb_hNet.status === 'error' && tb_hNet.healthy === false && tb_hNet.issue.kind === 'provider' && tb_hNet.issue.title === 'Twilio did not answer' && /ENOTFOUND/.test(tb_hNet.issue.fix), 'accountHealth network failure → Twilio did not answer', tb_hNet);
+const tb_hNoBal = await CallCore.accountHealth({ env, fetchImpl: tb_healthFetch({ status: 'active', type: 'Full' }, { __fail: 500 }) });
+ok(tb_hNoBal.ok === true && tb_hNoBal.healthy === true && tb_hNoBal.balance === null && tb_hNoBal.issue === null && tb_hNoBal.currency === 'USD', 'accountHealth tolerates a failed balance read on an active account', tb_hNoBal);
 console.log(`call core: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

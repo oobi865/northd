@@ -357,6 +357,102 @@ function providerMessage(data, fallback) {
   if (data.error && typeof data.error.message === 'string' && data.error.message.trim()) return data.error.message.trim();
   return fallback;
 }
+// ---- Twilio billing / account diagnostics -------------------------------
+// Twilio answers with {code, message, more_info}. Turn the codes people hit
+// most (suspended account, zero balance, trial restrictions, bad keys) into
+// a plain title + fix + link, so the UI can say what is actually wrong.
+const TWILIO_CONSOLE_URL = 'https://console.twilio.com/';
+const TWILIO_BILLING_URL = 'https://console.twilio.com/us1/account/billing';
+const TWILIO_ERROR_HINTS = {
+  10001: { kind: 'billing', title: 'Twilio account is not active', fix: 'The account is suspended or closed. Add funds or resolve the billing issue in the Twilio Console, then try again.', link: TWILIO_BILLING_URL },
+  20005: { kind: 'billing', title: 'Twilio account is not active', fix: 'Your balance is $0 or below, so Twilio suspended the account. Add funds in the Twilio Console (reactivation can take 5–10 minutes) and try again.', link: TWILIO_BILLING_URL },
+  21472: { kind: 'billing', title: 'Twilio account is not active', fix: 'The account is suspended. Add funds or resolve the billing issue in the Twilio Console, then try again.', link: TWILIO_BILLING_URL },
+  30002: { kind: 'billing', title: 'Twilio account suspended', fix: 'Twilio suspended the account for a negative balance or overdue payment. Add funds in the Twilio Console and try again.', link: TWILIO_BILLING_URL },
+  10002: { kind: 'trial', title: 'Trial account limit', fix: 'Twilio trial accounts cannot use this feature. Upgrade the account to paid in the Twilio Console → Billing, then try again.', link: TWILIO_BILLING_URL },
+  21404: { kind: 'trial', title: 'Trial accounts cannot buy numbers', fix: 'Twilio only lets upgraded (paid) accounts buy phone numbers. Upgrade in the Twilio Console → Billing, then buy the number again.', link: TWILIO_BILLING_URL },
+  21422: { kind: 'unavailable', title: 'That number is no longer available', fix: 'Someone else took it. Search again and pick another number.', link: '' },
+  21421: { kind: 'invalid', title: 'Twilio rejected that number', fix: 'Pick a number from the search results.', link: '' },
+  20003: { kind: 'auth', title: 'Twilio rejected the credentials', fix: 'TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN (or the API key pair) on the server are wrong or were rotated. Copy them again from the Twilio Console and restart.', link: TWILIO_CONSOLE_URL },
+  20429: { kind: 'rate_limit', title: 'Twilio rate limit', fix: 'Twilio is throttling requests. Wait a minute and try again.', link: '' },
+  21606: { kind: 'from', title: 'Caller ID is not usable', fix: 'TWILIO_FROM_NUMBER is not a voice-capable number on this Twilio account. Buy a number in Veyra or set a number this account owns.', link: '' },
+};
+function classifyTwilioError(data, httpStatus) {
+  const d = data && typeof data === 'object' ? data : {};
+  const code = Number(d.code) || 0;
+  const status = Number(httpStatus) || 0;
+  let hit = code && TWILIO_ERROR_HINTS[code] ? Object.assign({ code }, TWILIO_ERROR_HINTS[code]) : null;
+  const msg = providerMessage(d, '');
+  if (!hit && msg) {
+    const m = msg.toLowerCase();
+    if (/insufficient|not enough funds|balance|billing|payment|overdue|suspend|not active/.test(m)) {
+      hit = { kind: 'billing', title: 'Twilio billing problem', fix: 'Twilio refused because of the account balance or billing status. Check the balance and payment method in the Twilio Console, add funds, then try again.', link: TWILIO_BILLING_URL };
+    } else if (/trial/.test(m)) {
+      hit = { kind: 'trial', title: 'Trial account limit', fix: 'Twilio trial accounts cannot use this feature. Upgrade the account to paid in the Twilio Console → Billing, then try again.', link: TWILIO_BILLING_URL };
+    } else if (/authenticate|unauthorized|permission denied|invalid api key/.test(m)) {
+      hit = { kind: 'auth', title: 'Twilio rejected the credentials', fix: 'TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN (or the API key pair) on the server are wrong or were rotated. Copy them again from the Twilio Console and restart.', link: TWILIO_CONSOLE_URL };
+    }
+  }
+  if (!hit && (status === 401 || status === 403)) hit = { kind: 'auth', title: 'Twilio rejected the credentials', fix: 'TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN (or the API key pair) on the server are wrong or were rotated. Copy them again from the Twilio Console and restart.', link: TWILIO_CONSOLE_URL };
+  if (!hit && status === 429) hit = { kind: 'rate_limit', title: 'Twilio rate limit', fix: 'Twilio is throttling requests. Wait a minute and try again.', link: '' };
+  return hit ? Object.assign({ code: code || null }, hit) : null;
+}
+// A failed Twilio request, with the billing/auth hint attached when we can tell what went wrong.
+function providerFailure(prefix, r, fallback) {
+  const billing = classifyTwilioError(r && r.data, r && r.status);
+  const out = {
+    ok: false,
+    status: 502,
+    code: 'provider_error',
+    error: `${prefix}: ${providerMessage(r && r.data, (r && r.error) || fallback || `HTTP ${r && r.status}`)}`.slice(0, 400),
+    providerStatus: (r && r.status) || 0,
+  };
+  if (r && r.data && r.data.code != null) out.providerCode = Number(r.data.code) || r.data.code;
+  if (billing) out.billing = billing;
+  return out;
+}
+// Check the Twilio account itself: active/suspended/closed, Trial/Full, balance.
+// Never throws; returns a structured diagnosis the UI can show.
+async function accountHealth({ env = process.env, fetchImpl = fetch, timeoutMs = 10000 } = {}) {
+  const auth = providerAuth(env);
+  if (!auth.configured) {
+    const missing = auth.missing;
+    return {
+      ok: false, configured: false, status: 'unconfigured', type: '', balance: null, currency: '', healthy: false, missing,
+      issue: { kind: 'missing', title: 'Twilio needed', fix: `Add ${missing.join(', ')} to the server's .env, restart it, then reload this page.`, link: '' },
+    };
+  }
+  const [acc, bal] = await Promise.all([
+    twilioRequest(auth, '.json', { method: 'GET', timeoutMs, fetchImpl }),
+    twilioRequest(auth, '/Balance.json', { method: 'GET', timeoutMs, fetchImpl }),
+  ]);
+  if (!acc.ok) {
+    const issue = classifyTwilioError(acc.data, acc.status) || { kind: 'provider', title: 'Twilio did not answer', fix: acc.error || `HTTP ${acc.status}`, link: '' };
+    return { ok: false, configured: true, status: 'error', type: '', balance: null, currency: '', healthy: false, issue, providerStatus: acc.status || 0 };
+  }
+  const a = acc.data || {};
+  const type = String(a.type || '').trim() || 'Full';
+  const status = String(a.status || 'active').trim().toLowerCase();
+  let balance = null, currency = '';
+  if (bal.ok && bal.data) {
+    const n = Number(bal.data.balance);
+    balance = Number.isFinite(n) ? n : null;
+    currency = String(bal.data.currency || '');
+  }
+  const money = `${currency || 'USD'} ${balance != null ? balance.toFixed(2) : '?'}`;
+  let issue = null;
+  if (status === 'closed') {
+    issue = { kind: 'closed', title: 'Twilio account is closed', fix: 'This Twilio account was closed and cannot be reopened. Use another Twilio account or contact Twilio Support.', link: TWILIO_BILLING_URL };
+  } else if (status !== 'active') {
+    issue = { kind: 'billing', title: 'Twilio account is suspended', fix: 'Twilio suspended this account (balance at $0, overdue payment, or a review). Add funds or resolve it in the Twilio Console; reactivation can take 5–10 minutes.', link: TWILIO_BILLING_URL };
+  } else if (/trial/i.test(type)) {
+    issue = { kind: 'trial', title: 'Trial account', warning: true, fix: `Calls only reach verified numbers and numbers cannot be bought on a trial. Upgrade the Twilio account to paid in the Console → Billing (balance ${money}).`, link: TWILIO_BILLING_URL };
+  } else if (balance != null && balance <= 0) {
+    issue = { kind: 'billing', title: 'No balance left', fix: `Your Twilio balance is ${money}, so calls and number purchases will fail. Add funds in the Twilio Console.`, link: TWILIO_BILLING_URL };
+  } else if (balance != null && balance < 2) {
+    issue = { kind: 'low_balance', title: 'Low balance', warning: true, fix: `Only ${money} left on Twilio. Add funds before it reaches $0, or the account is suspended.`, link: TWILIO_BILLING_URL };
+  }
+  return { ok: true, configured: true, status: status || 'active', type, balance, currency: currency || 'USD', healthy: !issue || issue.warning === true, issue, checkedAt: Date.now() };
+}
 
 async function twilioRequest(cfg, path, { method = 'GET', form, timeoutMs = 15000, fetchImpl = fetch } = {}) {
   const controller = new AbortController();
@@ -419,15 +515,7 @@ async function placeCall(input, { env = process.env, fetchImpl = fetch, timeoutM
   if (cfg.statusCallback) form.StatusCallback = cfg.statusCallback;
 
   const r = await twilioRequest(cfg, '/Calls.json', { method: 'POST', form, timeoutMs, fetchImpl });
-  if (!r.ok) {
-    return {
-      ok: false,
-      status: 502,
-      code: 'provider_error',
-      error: `Twilio could not place the call: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400),
-      providerStatus: r.status || 0,
-    };
-  }
+  if (!r.ok) return providerFailure('Twilio could not place the call', r);
   const d = r.data || {};
   return {
     ok: true,
@@ -462,15 +550,7 @@ async function endCall(sid, { env = process.env, fetchImpl = fetch, timeoutMs = 
     timeoutMs,
     fetchImpl,
   });
-  if (!r.ok) {
-    return {
-      ok: false,
-      status: 502,
-      code: 'provider_error',
-      error: `Twilio could not end the call: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400),
-      providerStatus: r.status || 0,
-    };
-  }
+  if (!r.ok) return providerFailure('Twilio could not end the call', r);
   const d = r.data || {};
   return { ok: true, sid: id, status: d.status || 'completed' };
 }
@@ -485,15 +565,7 @@ async function fetchCallStatus(sid, { env = process.env, fetchImpl = fetch, time
     return { ok: false, status: 503, code: 'calls_not_configured', error: 'Outbound calling is not configured on the server.' };
   }
   const r = await twilioRequest(cfg, `/Calls/${encodeURIComponent(id)}.json`, { method: 'GET', timeoutMs, fetchImpl });
-  if (!r.ok) {
-    return {
-      ok: false,
-      status: 502,
-      code: 'provider_error',
-      error: `Twilio could not report the call status: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400),
-      providerStatus: r.status || 0,
-    };
-  }
+  if (!r.ok) return providerFailure('Twilio could not report the call status', r);
   const d = r.data || {};
   return {
     ok: true,
@@ -560,7 +632,7 @@ async function searchAvailableNumbers(input, { env = process.env, fetchImpl = fe
   qs.set('VoiceEnabled', 'true');
   qs.set('PageSize', String(limit));
   const r = await twilioRequest(auth, `/AvailablePhoneNumbers/${country}/Local.json?${qs.toString()}`, { method: 'GET', timeoutMs, fetchImpl });
-  if (!r.ok) return { ok: false, status: 502, code: 'provider_error', error: `Twilio could not search numbers: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400) };
+  if (!r.ok) return providerFailure('Twilio could not search numbers', r);
   const list = Array.isArray(r.data && r.data.available_phone_numbers) ? r.data.available_phone_numbers : [];
   return { ok: true, country, areaCode: area, numbers: list.map(mapTwilioNumber).filter((n) => n.number && n.capabilities.voice) };
 }
@@ -569,7 +641,7 @@ async function listOwnedNumbers({ env = process.env, fetchImpl = fetch, timeoutM
   const auth = providerAuth(env);
   if (!auth.configured) return { ok: false, status: 503, code: 'calls_not_configured', error: 'Add Twilio credentials to see your numbers.', missing: auth.missing };
   const r = await twilioRequest(auth, '/IncomingPhoneNumbers.json?PageSize=50', { method: 'GET', timeoutMs, fetchImpl });
-  if (!r.ok) return { ok: false, status: 502, code: 'provider_error', error: `Twilio could not list numbers: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400) };
+  if (!r.ok) return providerFailure('Twilio could not list numbers', r);
   const list = Array.isArray(r.data && r.data.incoming_phone_numbers) ? r.data.incoming_phone_numbers : [];
   return { ok: true, numbers: list.map(mapTwilioNumber).filter((n) => n.number) };
 }
@@ -585,7 +657,7 @@ async function buyNumber(input, { env = process.env, fetchImpl = fetch, timeoutM
   const form = { PhoneNumber: number };
   if (input && input.friendlyName) form.FriendlyName = String(input.friendlyName).slice(0, 60);
   const r = await twilioRequest(auth, '/IncomingPhoneNumbers.json', { method: 'POST', form, timeoutMs, fetchImpl });
-  if (!r.ok) return { ok: false, status: 502, code: 'provider_error', error: `Twilio could not buy the number: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400) };
+  if (!r.ok) return providerFailure('Twilio could not buy the number', r);
   return { ok: true, number: mapTwilioNumber(r.data || { phone_number: number }) };
 }
 // Release a number so it stops billing.
@@ -596,7 +668,7 @@ async function releaseNumber(sid, { env = process.env, fetchImpl = fetch, timeou
   if (!auth.configured) return { ok: false, status: 503, code: 'calls_not_configured', error: 'Add Twilio credentials first.', missing: auth.missing };
   if (!(arguments[1] && arguments[1].confirm === true)) return { ok: false, status: 428, code: 'confirmation_required', error: 'Confirm releasing this number first.' };
   const r = await twilioRequest(auth, `/IncomingPhoneNumbers/${encodeURIComponent(id)}.json`, { method: 'DELETE', timeoutMs, fetchImpl });
-  if (!r.ok && r.status !== 404) return { ok: false, status: 502, code: 'provider_error', error: `Twilio could not release the number: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400) };
+  if (!r.ok && r.status !== 404) return providerFailure('Twilio could not release the number', r);
   return { ok: true, sid: id };
 }
 // WhatsApp: wa.me click-to-chat link with the message prefilled. Works for any
@@ -672,6 +744,12 @@ module.exports = {
   endCall,
   fetchCallStatus,
   providerAuth,
+  TWILIO_CONSOLE_URL,
+  TWILIO_BILLING_URL,
+  TWILIO_ERROR_HINTS,
+  classifyTwilioError,
+  providerFailure,
+  accountHealth,
   normalizeCountry,
   sanitizeAreaCode,
   searchAvailableNumbers,

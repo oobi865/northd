@@ -1107,7 +1107,7 @@
   function clickNumbersCommand(reply) {
     switchSidebarTab('veyra');
     try { if (typeof document !== 'undefined') { const d = document.getElementById('veyraNumbers'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } } } catch (e) {}
-    reply('Veyra numbers live in the Veyra tab under “Your Veyra number”. Search a country, buy a real Twilio number, and it becomes Veyra’s caller ID for calls.');
+    reply('Veyra numbers live in the Veyra tab under “Your Veyra number”. Search a country, buy a real Twilio number, and it becomes Veyra’s caller ID for calls. If Twilio needs setup or has a billing problem, the panel says exactly what to fix.');
   }
   // /whatsapp +966… <message> opens WhatsApp with the message ready to send.
   async function clickWhatsAppCommand(arg, reply) {
@@ -1833,7 +1833,7 @@
   }
 
   /* ---------- Veyra outgoing calls ---------- */
-  let callStatus = { configured: false, from: '', missing: [], checked: false };
+  let callStatus = { configured: false, from: '', missing: [], checked: false, health: null, problem: null, healthy: false };
   let callVoices = [];
   let callLanguages = [];
   let callHistory = [];
@@ -1900,7 +1900,24 @@
     }
     return null;
   }
+  // Plain-language Twilio billing / account problem → { title, fix, link, kind, warning }.
+  function twilioIssueOf(data) {
+    const b = data && (data.billing || (data.health && data.health.issue) || data.problem || data.issue);
+    if (!b || typeof b !== 'object') return null;
+    return { title: b.title || 'Twilio problem', fix: b.fix || '', link: b.link || '', kind: b.kind || 'billing', warning: b.warning === true };
+  }
+  function twilioIssueText(issue) {
+    if (!issue) return '';
+    return `${issue.title}${issue.fix ? ' — ' + issue.fix : ''}`;
+  }
+  function twilioIssueHtml(issue) {
+    if (!issue) return '';
+    const link = /^https:\/\//.test(issue.link || '') ? ` <a href="${esc(issue.link)}" target="_blank" rel="noopener">Open Twilio Console</a>` : '';
+    return `<strong>${esc(issue.title)}</strong>${issue.fix ? ' — ' + esc(issue.fix) : ''}${link}`;
+  }
   function callErrorText(err) {
+    const issue = twilioIssueOf(err?.payload || err);
+    if (issue) return twilioIssueText(issue);
     if (err?.code === 'calls_not_configured') {
       const miss = Array.isArray(err.payload?.missing) && err.payload.missing.length ? ` Missing: ${err.payload.missing.join(', ')}.` : '';
       return 'Outbound calling is not configured on the server. Add Twilio credentials (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER) to .env and restart.' + miss;
@@ -1920,19 +1937,29 @@
   }
 
   function renderCallStatus() {
-    const stateEl = $('#veyraCallState'), noteEl = $('#veyraCallNote');
+    const stateEl = $('#veyraCallState'), noteEl = $('#veyraCallNote'), probEl = $('#veyraCallProblem');
+    const health = callStatus.health || null;
+    const issue = callStatus.problem || (health && health.issue) || null;
+    const healthy = callStatus.configured && (!issue || issue.warning === true);
+    const blocked = Boolean(issue && issue.warning !== true);
     if (stateEl) {
-      stateEl.className = 'vx-calls-state' + (callStatus.configured ? ' ok' : ' warn');
-      stateEl.textContent = callStatus.configured
-        ? (callStatus.from ? `Ready · from ${callStatus.from}` : 'Ready')
-        : (callStatus.checked ? 'Not configured' : 'Checking…');
+      stateEl.className = 'vx-calls-state' + (healthy ? ' ok' : ' warn');
+      stateEl.textContent = !callStatus.checked ? 'Checking…'
+        : !callStatus.configured ? 'Twilio needed'
+        : blocked ? issue.title
+        : (callStatus.from ? `Ready · from ${callStatus.from}` : 'Ready');
     }
     if (noteEl) {
-      noteEl.textContent = callStatus.configured
-        ? 'Veyra will ask before dialing. Keep the message short and clear.'
-        : (callStatus.checked
-          ? `Add ${(callStatus.missing || []).join(', ') || 'Twilio credentials'} on the server to enable real calls.`
-          : '');
+      noteEl.textContent = !callStatus.checked ? ''
+        : !callStatus.configured ? `Twilio needed: add ${(callStatus.missing || []).join(', ') || 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN'} to the server's .env and restart.`
+        : blocked ? (issue.fix || 'Twilio refused this account.')
+        : 'Veyra will ask before dialing. Keep the message short and clear.';
+    }
+    if (probEl) {
+      const show = Boolean(issue && callStatus.checked && (callStatus.configured || issue.kind === 'missing'));
+      probEl.hidden = !show;
+      probEl.className = 'vx-calls-problem' + (issue && issue.warning ? ' is-warning' : '');
+      probEl.innerHTML = show ? twilioIssueHtml(issue) : '';
     }
     renderCallVoices();
     syncCallButton();
@@ -2008,18 +2035,21 @@
   async function refreshCallStatus(force = false) {
     if (callStatus.checked && !force) { renderCallStatus(); return callStatus; }
     try {
-      const res = await fetch('/api/calls/status');
+      const res = force ? await fetch('/api/calls/status?refresh=1') : await fetch('/api/calls/status');
       const data = await res.json();
       callStatus = {
         configured: !!data.configured,
         from: data.from || '',
         missing: Array.isArray(data.missing) ? data.missing : [],
         checked: true,
+        health: data.health || null,
+        problem: data.problem || null,
+        healthy: data.healthy !== false,
       };
       callVoices = Array.isArray(data.features?.voices) ? data.features.voices : [];
       callLanguages = Array.isArray(data.features?.languages) ? data.features.languages : [];
     } catch {
-      callStatus = { configured: false, from: '', missing: [], checked: true };
+      callStatus = { configured: false, from: '', missing: [], checked: true, health: null, problem: null, healthy: false };
     }
     renderCallStatus();
     return callStatus;
@@ -2212,42 +2242,63 @@
   }
 
   /* ---------- Real phone numbers + WhatsApp ---------- */
-  let numbersState = { configured: false, missing: [], owned: [], checked: false, whatsapp: { configured: false } };
+  let numbersState = { configured: false, missing: [], owned: [], checked: false, whatsapp: { configured: false }, health: null };
   async function refreshNumbersStatus(force = false) {
     if (numbersState.checked && !force) { renderNumbers(); return numbersState; }
     try {
-      const res = await fetch('/api/calls/numbers');
+      const res = force ? await fetch('/api/calls/numbers?refresh=1') : await fetch('/api/calls/numbers');
       const data = await res.json().catch(() => ({}));
-      numbersState = { configured: !!data.configured, missing: Array.isArray(data.missing) ? data.missing : [], owned: Array.isArray(data.owned) ? data.owned : [], checked: true, whatsapp: data.whatsapp || { configured: false } };
-    } catch { numbersState = { configured: false, missing: [], owned: [], checked: true, whatsapp: { configured: false } }; }
+      numbersState = { configured: !!data.configured, missing: Array.isArray(data.missing) ? data.missing : [], owned: Array.isArray(data.owned) ? data.owned : [], checked: true, whatsapp: data.whatsapp || { configured: false }, health: data.health || null };
+    } catch { numbersState = { configured: false, missing: [], owned: [], checked: true, whatsapp: { configured: false }, health: null }; }
     renderNumbers();
     return numbersState;
   }
   function renderNumbers() {
-    const stateEl = $('#veyraNumState'), noteEl = $('#veyraNumNote'), ownedEl = $('#veyraNumOwned'), searchBtn = $('#veyraNumSearch');
+    const stateEl = $('#veyraNumState'), noteEl = $('#veyraNumNote'), ownedEl = $('#veyraNumOwned'), searchBtn = $('#veyraNumSearch'), healthEl = $('#veyraNumHealth');
+    const health = numbersState.health || null;
+    const issue = (health && health.issue) || (numbersState.checked && !numbersState.configured ? { kind: 'missing', title: 'Twilio needed', fix: `Add ${(numbersState.missing || []).join(', ') || 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN'} to the server's .env and restart.` } : null);
+    const blocked = Boolean(issue && issue.warning !== true);
+    const usable = numbersState.configured && !blocked;
     if (stateEl) {
-      stateEl.className = 'vx-num-state' + (numbersState.owned.length ? ' ok' : numbersState.configured ? '' : ' warn');
-      stateEl.textContent = numbersState.owned.length ? numbersState.owned[0].number : (numbersState.checked ? (numbersState.configured ? 'None yet' : 'Twilio needed') : 'Checking…');
+      stateEl.className = 'vx-num-state' + (numbersState.owned.length && usable ? ' ok' : numbersState.checked ? ' warn' : '');
+      stateEl.textContent = !numbersState.checked ? 'Checking…'
+        : blocked ? issue.title
+        : numbersState.owned.length ? numbersState.owned[0].number
+        : numbersState.configured ? 'None yet' : 'Twilio needed';
     }
     if (noteEl) {
-      noteEl.textContent = numbersState.configured
-        ? (numbersState.owned.length ? 'Your number is Veyra’s caller ID for calls.' : 'Search below and buy a real number for Veyra to call from.')
-        : `Add ${(numbersState.missing || []).join(', ') || 'Twilio credentials'} on the server to buy a real number.`;
+      noteEl.textContent = !numbersState.checked ? 'Checking your Twilio account…'
+        : blocked ? (issue.fix || 'Twilio refused this account.')
+        : numbersState.owned.length ? 'Your number is Veyra’s caller ID for calls.'
+        : 'Search below and buy a real number for Veyra to call from.';
     }
-    if (searchBtn) searchBtn.disabled = !numbersState.configured;
+    if (healthEl) {
+      const show = Boolean(issue && numbersState.checked);
+      healthEl.hidden = !show;
+      healthEl.className = 'vx-num-health' + (issue && issue.warning ? ' is-warning' : '');
+      healthEl.innerHTML = show ? twilioIssueHtml(issue) : '';
+    }
+    if (searchBtn) searchBtn.disabled = !usable;
     if (ownedEl) ownedEl.innerHTML = numbersState.owned.map((n) => `<div class="vx-num-item"><span>${esc(n.number)}</span><span class="loc">${esc([n.locality, n.region, n.country].filter(Boolean).join(', '))}</span><button type="button" class="btn btn-sm" data-num-release="${esc(n.sid)}">Release</button></div>`).join('');
   }
   async function searchVeyraNumbers() {
     const listEl = $('#veyraNumList'); if (!listEl) return;
     await refreshNumbersStatus();
-    if (!numbersState.configured) { P.toast('Add Twilio credentials on the server to buy a real number.', 'warn'); return; }
+    if (!numbersState.configured) { const iss = numbersState.health && numbersState.health.issue; P.toast(iss ? twilioIssueText(iss) : 'Twilio needed: add TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN on the server to buy a real number.', 'warn'); return; }
+    const blockedIssue = numbersState.health && numbersState.health.issue && numbersState.health.issue.warning !== true ? numbersState.health.issue : null;
+    if (blockedIssue) { P.toast(twilioIssueText(blockedIssue), 'warn'); return; }
     const country = ($('#veyraNumCountry') || {}).value || 'US';
     const areaCode = (($('#veyraNumArea') || {}).value || '').trim();
     listEl.innerHTML = '<div class="vx-num-empty">Searching…</div>';
     try {
       const res = await fetch('/api/calls/numbers/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ country, areaCode }) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { listEl.innerHTML = `<div class="vx-num-empty">${esc(data.error || 'Search failed.')}</div>`; return; }
+      if (!res.ok || !data.ok) {
+        const iss = twilioIssueOf(data);
+        listEl.innerHTML = `<div class="vx-num-empty">${esc(iss ? twilioIssueText(iss) : (data.error || 'Search failed.'))}${iss && iss.link ? ` <a href="${esc(iss.link)}" target="_blank" rel="noopener">Open Twilio Console</a>` : ''}</div>`;
+        if (iss) { P.toast(twilioIssueText(iss), 'warn'); refreshNumbersStatus(true); }
+        return;
+      }
       if (!data.numbers || !data.numbers.length) { listEl.innerHTML = '<div class="vx-num-empty">No numbers available there. Try another country or clear the area code.</div>'; return; }
       listEl.innerHTML = data.numbers.map((n) => `<div class="vx-num-item"><span>${esc(n.number)}</span><span class="loc">${esc([n.locality, n.region].filter(Boolean).join(', '))}</span><button type="button" class="btn btn-sm btn-primary" data-num-buy="${esc(n.number)}">Buy</button></div>`).join('');
     } catch (err) { listEl.innerHTML = `<div class="vx-num-empty">${esc(err.message || 'Search failed.')}</div>`; }
@@ -2260,7 +2311,12 @@
     try {
       const res = await fetch('/api/calls/numbers/buy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number, confirm: true }) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { P.toast(data.error || 'Could not buy the number.', 'error'); return; }
+      if (!res.ok || !data.ok) {
+        const iss = twilioIssueOf(data);
+        P.toast(iss ? twilioIssueText(iss) : (data.error || 'Could not buy the number.'), 'error');
+        if (iss) { const listEl = $('#veyraNumList'); if (listEl) listEl.innerHTML = `<div class="vx-num-empty">${esc(twilioIssueText(iss))}</div>`; await refreshNumbersStatus(true); await refreshCallStatus(true); }
+        return;
+      }
       P.toast(`Bought ${data.number.number} — Veyra can call from it now.`, 'ok');
       const listEl = $('#veyraNumList'); if (listEl) listEl.innerHTML = '';
       await refreshNumbersStatus(true); await refreshCallStatus(true);
@@ -2274,7 +2330,7 @@
     try {
       const res = await fetch('/api/calls/numbers/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, confirm: true }) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) { P.toast(data.error || 'Could not release the number.', 'error'); return; }
+      if (!res.ok || !data.ok) { const iss = twilioIssueOf(data); P.toast(iss ? twilioIssueText(iss) : (data.error || 'Could not release the number.'), 'error'); return; }
       P.toast('Number released.', 'ok');
       await refreshNumbersStatus(true); await refreshCallStatus(true);
     } catch (err) { P.toast(err.message || 'Could not release the number.', 'error'); }
@@ -2327,6 +2383,8 @@
   function initVeyraNumbers() {
     const searchBtn = $('#veyraNumSearch'); if (!searchBtn) return;
     searchBtn.addEventListener('click', searchVeyraNumbers);
+    const details = $('#veyraNumbers');
+    if (details) details.addEventListener('toggle', () => { if (details.open) { refreshNumbersStatus(true); refreshCallStatus(true); } });
     const listEl = $('#veyraNumList');
     if (listEl) listEl.addEventListener('click', (e) => { const b = e.target.closest('[data-num-buy]'); if (b) buyVeyraNumber(b.dataset.numBuy); });
     const ownedEl = $('#veyraNumOwned');

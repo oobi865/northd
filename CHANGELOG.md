@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- Twilio billing / account problems are now diagnosed and shown instead of a
+  bare "Twilio needed": `server/call-core.js` adds `classifyTwilioError`
+  (error codes 10001, 20005, 21472, 30002, 10002, 21404, 21422, 21421, 20003,
+  20429, 21606 + message/HTTP fallbacks), `providerFailure` (every Twilio
+  failure now returns `billing: {kind, title, fix, link}` + `providerCode`)
+  and `accountHealth` (reads `Accounts/<SID>.json` + `Balance.json` →
+  active/suspended/closed, Full/Trial, balance, and an `issue` with title,
+  fix and billing link). `server/server.js` caches health 45 s, exposes it on
+  `GET /api/calls/numbers` and `GET /api/calls/status` (`health`, `healthy`,
+  `problem`), spreads `billing` onto error responses and invalidates the
+  cache after a billing failure. UI: the call card and **Your Veyra number**
+  show an error/warning box (`#veyraCallProblem`, `#veyraNumHealth`) with the
+  exact problem, the fix and an "Open Twilio Console" link; states are
+  "Twilio needed", "Twilio account is suspended", "No balance left", "Trial
+  account", "Low balance", "Twilio rejected the credentials", "Twilio did
+  not answer"; search is disabled only for hard problems (missing,
+  suspended/closed, zero balance, bad credentials) and stays enabled for
+  Trial/low-balance warnings; failed buys/calls show the diagnosis inline.
+  Tests: +27 in `call_core`, +15 in `server_endpoints` (including an
+  end-to-end mock Twilio server), +12 in `ui` → 557 checks across nine
+  suites. Verified in headless Chromium against the mock (22/22 checks, no
+  JS console errors).
 - Veyra agents anyone can create (and Veyra can create too): new
   `server/agent-core.js` stores agents in `DATA_DIR/veyra/agents/<id>/`
   (seeded with built-ins Veyra, Scout, Scribe; never written into the repo).

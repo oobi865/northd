@@ -73,10 +73,26 @@ seeded on first read from `NorthD/veyra/`.
 - `POST /api/veyra/agents/:id/update` — `{name?, description?, token?}` → `{ok:true, agent}`.
 - `DELETE /api/veyra/agents/:id` — `{token?}` → `{ok:true, id}`. Built-ins return `403 {code:"builtin_agent"}`; another user's agent `403 forbidden`; missing `404`.
 ## Real phone numbers
-- `GET /api/calls/numbers` → `{configured, missing, owned:[{sid, number, friendlyName, locality, region, country, capabilities}], whatsapp:{configured, missing, linkMode:true}}`.
+- `GET /api/calls/numbers` → `{configured, missing, owned:[{sid, number, friendlyName, locality, region, country, capabilities}], health, whatsapp:{configured, missing, linkMode:true}}`. `health` is the Twilio account diagnosis (see below); add `?refresh=1` to bypass the 45 s cache.
+- `GET /api/calls/status` now also returns `health` (the same diagnosis), `healthy` (boolean) and `problem` (`health.issue` or `null`). `?refresh=1` forces a fresh check.
 - `POST /api/calls/numbers/search` — `{country?: "US"|"GB"|"SA"|…, areaCode?, limit?}` → `{ok, country, areaCode, numbers:[…]}` (voice-capable Twilio inventory). `503 calls_not_configured` without Twilio credentials.
 - `POST /api/calls/numbers/buy` — `{number, confirm?: true, friendlyName?}`. Without `confirm:true` returns `428 confirmation_required` with a plan; with it, buys the number on Twilio, stores it in `DATA_DIR/numbers.json`, and uses it as the caller ID when `TWILIO_FROM_NUMBER` is unset.
 - `POST /api/calls/numbers/release` — `{sid, confirm: true}` releases the number (stops billing); `428` without confirmation, `400 invalid_number_sid` for a bad SID.
+### Twilio account health + billing diagnosis
+`health` = `{ok, configured, status, type, balance, currency, healthy, issue, checkedAt}` (plus `missing` when unconfigured, `providerStatus` on an HTTP error).
+- `status`: `active` | `suspended` | `closed` | `unconfigured` | `error`; `type`: `Full` | `Trial`; `balance`: number or `null`; `currency`: e.g. `USD`.
+- `issue`: `null` when healthy, otherwise `{kind, title, fix, link, warning?}`:
+  - `missing` — "Twilio needed" + the exact env vars to add.
+  - `billing` — "Twilio account is suspended" (status not active), "No balance left" (balance ≤ 0), or "Twilio account is not active" (Twilio error 20005/10001/21472/30002). Links to `https://console.twilio.com/us1/account/billing`.
+  - `closed` — "Twilio account is closed".
+  - `trial` — "Trial account" (`warning: true`; calls only to verified numbers, can't buy numbers, upgrade fix) or "Trial accounts cannot buy numbers" (error 21404).
+  - `low_balance` — "Low balance" (`warning: true`, shows the real balance).
+  - `auth` — "Twilio rejected the credentials" (20003 / HTTP 401/403).
+  - `rate_limit` (20429 / 429), `unavailable` (21422), `invalid` (21421), `from` (21606), `provider` ("Twilio did not answer").
+  - `warning: true` means the account still works for calls (Trial, low balance); everything else blocks calls and number purchases.
+- Every Twilio-backed endpoint (`/api/calls`, `/api/calls/end`, `/api/calls/refresh`, `/api/calls/numbers/search|buy|release`) returns `502 provider_error` with `{error, providerStatus, providerCode, billing}` when Twilio refuses; `billing` is the same `{kind, title, fix, link}` object.
+- `call-core.js` exports `TWILIO_CONSOLE_URL`, `TWILIO_BILLING_URL`, `TWILIO_ERROR_HINTS`, `classifyTwilioError(data, httpStatus)`, `providerFailure(prefix, result, fallback)` and `accountHealth({env, fetchImpl, timeoutMs})`.
+- `TWILIO_API_BASE` overrides `https://api.twilio.com` (used by tests with a local mock).
 ## WhatsApp
 - `POST /api/whatsapp/preview` — `{to, message?}` → `{ok, to, toMasked, message, link, apiConfigured}`. `link` is `https://wa.me/<digits>?text=<message>`; `400 invalid_phone`.
 - `POST /api/whatsapp/send` — `{to, message, confirm: true}`. Without `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` returns `503 whatsapp_not_configured` with the `wa.me` link. Without `confirm:true` returns `428 confirmation_required`. With both, sends through the WhatsApp Cloud API (`v21.0/<phone-number-id>/messages`) and returns `{ok, id, link}`.
