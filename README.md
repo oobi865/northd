@@ -94,6 +94,34 @@ Implemented:
   `TWILIO_FROM_NUMBER` are set; otherwise the UI says it is not configured and
   nothing is dialed. Call history stores masked numbers only. See
   `docs/API.md`.
+- Veyra routines (Grok Bot / Hermes parity): scheduled prompts that run on the
+  **server** — `server/routine-core.js` stores them in
+  `DATA_DIR/veyra/routines.json` and a 20-second background runner
+  (`startRoutineRunner`, off with `NORTHD_ROUTINE_RUNNER=0`) fires them while
+  NorthD is closed. Frequencies: manual, once at a date/time, daily, weekly,
+  every N minutes. Each routine names an agent (its identity, soul, memory and
+  skills become the system prompt), can attach a saved skill, and can email
+  the result through Veyra Mail. The Veyra panel's **Routines** card lists
+  them with next run, last output/error, **Run now**, Edit, Pause and Delete.
+  Results are appended to the agent's `memory.md`.
+- Veyra skills: saved procedures per agent (`server/skill-core.js`,
+  `DATA_DIR/veyra/skills.json`, unique slug ids, 60-char names, 8,000-char
+  steps). Added/deleted in the agent editor, and injected into the prompt of
+  `POST /api/chat` when it carries `agent`, into the Veyra run prompt, and
+  into routines that run as that agent.
+- Veyra approvals: per-action rules — **Phone calls, Email, WhatsApp
+  messages, Buying a number, Releasing a number, Shell commands** — each set
+  to *Allow automatically* (the default) or *Ask first*. With *Ask first* the
+  action endpoint returns `428 {code:"approval_required", approval}` instead
+  of acting, the request waits in the **Approvals** card (30-minute expiry,
+  secrets stripped from the stored payload), and **Approve** runs it exactly
+  once through the same core the direct endpoint uses, reporting the real
+  result (including Twilio/mail diagnoses); **Deny** discards it. A second
+  decision on the same request returns `409 already_decided`. The UI hands
+  every 428 (call, mail, WhatsApp, number buy/release, cloud run, cloud
+  computer) to the approval queue automatically.
+- **Read aloud** for Veyra's answer (`#veyraReadAloud`) uses the browser's
+  speech synthesis in the device language and stops when a new run starts.
 - Split screen with its own address bar.
 - Theme presets (Liquid Blue, Midnight, Galaxy, Aqua, Gold, Cyber), custom accent, font, wallpaper upload (Pro/Ultra), animations, sidebar position, AI-generated themes (provider required).
 - Settings, profile switching, extension registry (UI only), export/clear data, limitations list.
@@ -313,6 +341,12 @@ benchmarks; no latency, accuracy or cost numbers are implied.
 - `GET /api/calls/numbers` — owned Veyra numbers + WhatsApp status.
 - `POST /api/calls/numbers/search` / `buy` / `release` — Twilio inventory, purchase (confirm), release (confirm).
 - `POST /api/whatsapp/preview` / `send` — wa.me link + optional Cloud API send (confirm).
+- `GET /api/veyra/routines` — `{routines:[{id, name, prompt, freq, time, weekday, everyMinutes, runAt, enabled, agent, skill, deliver, deliverTo, lastRun, lastOutput, lastError, lastStatus, runCount, nextRun}], running}`.
+- `POST /api/veyra/routines` — create (`201`); `POST /api/veyra/routines/:id/update`; `DELETE /api/veyra/routines/:id`; `POST /api/veyra/routines/:id/run` runs it now (`502 provider_error` when the model fails).
+- `GET /api/veyra/skills?agent=<id>` — `{skills, agents}`; `POST /api/veyra/skills`; `POST /api/veyra/skills/:id/update`; `DELETE /api/veyra/skills/:id`.
+- `GET /api/veyra/approvals` — `{rules, actions, pending}`; `POST /api/veyra/approvals/rules` — `{call:"ask"|"auto", …}`; `POST /api/veyra/approvals/:id/approve` / `deny`; `POST /api/veyra/approvals/clear`.
+- `POST /api/chat` also accepts `agent` — the server prepends that agent's identity, soul, memory and skills as a system message.
+- Any gated action (`/api/calls`, `/api/mail`, `/api/whatsapp/send`, `/api/calls/numbers/buy|release`, `/api/cloud/run`, `/api/cloud/computers/:id/run`) answers `428 {ok:false, code:"approval_required", error:"Waiting for your approval: …", approval}` when its rule is *Ask first*.
 
 Security notes: the server blocks localhost/link-local targets for fetch/view, caps body/page sizes, applies per-IP rate limits, and does not log keys. `/api/view` is an open proxy for public http(s) pages by design; restrict it before any public deployment.
 
@@ -323,7 +357,8 @@ Run the whole suite with Node 20+ (no dependencies):
 ```bash
 node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.test.mjs \
   && node tests/call_core.test.mjs && node tests/mail_core.test.mjs \
-  && node tests/cloud_core.test.mjs && node tests/server_endpoints.test.mjs \
+  && node tests/cloud_core.test.mjs && node tests/agent_core.test.mjs \
+  && node tests/veyra_ops_core.test.mjs && node tests/server_endpoints.test.mjs \
   && node tests/ui.test.mjs
 ```
 
@@ -331,8 +366,9 @@ node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.tes
 isolated workspace. `call_core.test.mjs` mocks Twilio's REST API and
 `mail_core.test.mjs` mocks Resend plus a local SMTP server, so no real calls,
 emails or credentials are needed. `cloud_core.test.mjs` exercises the saved
-cloud computer registry and workspace files in a temp directory. CI runs the
-same set plus `tests/agent_core.test.mjs` (557 checks across nine suites).
+cloud computer registry and workspace files in a temp directory.
+`veyra_ops_core.test.mjs` covers routines, skills and approvals. CI runs the
+same ten suites (742 checks).
 
 ## Verification performed
 

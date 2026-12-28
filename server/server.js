@@ -26,6 +26,9 @@ const CallCore = require('./call-core');
 const CloudCore = require('./cloud-core');
 const MailCore = require('./mail-core');
 const AgentCore = require('./agent-core');
+const RoutineCore = require('./routine-core');
+const SkillCore = require('./skill-core');
+const ApprovalCore = require('./approval-core');
 const ROOT = path.resolve(__dirname, '..');
 const ARTIFACTS = path.join(ROOT, 'NorthD', 'Apple', 'dist');
 const DATA_DIR = process.env.NORTHD_DATA_DIR || path.join(__dirname, 'data');
@@ -220,6 +223,13 @@ async function handleChat(req, res) {
 
   const messages = cleanMessages(body.messages);
   if (!messages) return sendJson(res, 400, { error: 'messages must be a non-empty array' });
+  // Optional agent id: prepend the agent's identity, soul, memory and saved skills.
+  let chatMessages = messages;
+  const chatAgent = typeof body.agent === 'string' ? body.agent.trim() : '';
+  if (chatAgent && AgentCore.validId(chatAgent)) {
+    const agentBlock = veyraSystemPromptFor(chatAgent);
+    if (agentBlock) chatMessages = [{ role: 'system', content: agentBlock }].concat(messages);
+  }
 
   const modelId = String(body.model || '');
   if (AGPT_IDS.has(modelId)) {
@@ -248,10 +258,10 @@ async function handleChat(req, res) {
 
   try {
     const content = await (providerId === 'openai' || providerId === 'pollinations'
-      ? callOpenAI(provider, messages, upstreamModel, controller.signal)
+      ? callOpenAI(provider, chatMessages, upstreamModel, controller.signal)
       : providerId === 'anthropic'
-        ? callAnthropic(provider, messages, upstreamModel, controller.signal)
-        : callGoogle(provider, messages, upstreamModel, controller.signal));
+        ? callAnthropic(provider, chatMessages, upstreamModel, controller.signal)
+        : callGoogle(provider, chatMessages, upstreamModel, controller.signal));
     clearTimeout(timeout);
     return sendJson(res, 200, { content, model: upstreamModel, provider: providerId });
   } catch (err) {
@@ -911,6 +921,9 @@ function handleCloudRun(req, res) {
           message: 'This command looks destructive. Re-send with { "confirm": true } to run it.',
         });
       }
+      if (ApprovalCore.needsApproval(DATA_DIR, 'shell')) {
+        return queueApproval(res, 'shell', { command, shell, timeoutMs, via: body.via });
+      }
       return runCloudCommand(command, { shell, timeoutMs }).then((r) => sendJson(res, 200, r));
     })
     .catch((err) => sendJson(res, 400, { error: err.message }));
@@ -1201,6 +1214,9 @@ function handleComputerRun(req, res, url) {
     const timeoutMs = Math.max(1000, Math.min(120000, Number(body.timeoutMs) || 15000));
     if (looksDestructive(command) && body.confirm !== true) {
       return sendJson(res, 200, { dangerous: true, command, message: 'This command looks destructive. Re-send with { "confirm": true } to run it in this cloud computer.' });
+    }
+    if (ApprovalCore.needsApproval(DATA_DIR, 'shell')) {
+      return queueApproval(res, 'shell', { command, computerId: c.id, timeoutMs, via: body.via });
     }
     const workspace = CloudCore.ensureWorkspace(DATA_DIR, c.id);
     const env = { ...process.env, NORTHD_HOME: workspace, HOME: workspace };
@@ -1558,6 +1574,7 @@ async function handleNumbersSearch(req, res) {
 async function handleNumbersBuy(req, res) {
   if (!rateLimit(req, 6, 'numbers-buy')) return sendJson(res, 429, { error: 'Too many number purchases. Wait a minute and try again.' });
   let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  if (ApprovalCore.needsApproval(DATA_DIR, 'buy_number')) return queueApproval(res, 'buy_number', body);
   const r = await CallCore.buyNumber(body, { env: process.env });
   if (!r.ok) return sendJson(res, r.status || 502, Object.assign({ error: r.error, code: r.code, missing: r.missing, plan: r.plan }, failureExtra(r)));
   invalidateHealth();
@@ -1569,6 +1586,7 @@ async function handleNumbersBuy(req, res) {
 async function handleNumbersRelease(req, res) {
   if (!rateLimit(req, 10, 'numbers-release')) return sendJson(res, 429, { error: 'Too many requests. Wait a minute and try again.' });
   let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  if (ApprovalCore.needsApproval(DATA_DIR, 'release_number')) return queueApproval(res, 'release_number', body);
   const r = await CallCore.releaseNumber(body && body.sid, { env: process.env, confirm: body && body.confirm === true });
   if (!r.ok) return sendJson(res, r.status || 502, Object.assign({ error: r.error, code: r.code, missing: r.missing }, failureExtra(r)));
   invalidateHealth();
@@ -1586,6 +1604,7 @@ async function handleWhatsAppPreview(req, res) {
 async function handleWhatsAppSend(req, res) {
   if (!rateLimit(req, 10, 'whatsapp-send')) return sendJson(res, 429, { error: 'Too many WhatsApp messages. Wait a minute and try again.' });
   let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  if (ApprovalCore.needsApproval(DATA_DIR, 'whatsapp')) return queueApproval(res, 'whatsapp', body);
   const r = await CallCore.sendWhatsApp(body, { env: process.env });
   if (!r.ok) return sendJson(res, r.status || 502, { error: r.error, code: r.code, missing: r.missing, plan: r.plan, link: r.link });
   return sendJson(res, 200, { ok: true, to: r.to, toMasked: r.toMasked, id: r.id, link: r.link });
@@ -1611,6 +1630,7 @@ async function handleCallCreate(req, res) {
     if (!preview.ok) return sendJson(res, preview.status, { error: preview.error, code: preview.code, missing: preview.missing || undefined, plan: preview.plan || undefined });
     return sendJson(res, 200, { ok: true, preview: true, needsConfirm: true, plan: preview.plan });
   }
+  if (ApprovalCore.needsApproval(DATA_DIR, 'call')) return queueApproval(res, 'call', body);
   const result = await CallCore.placeCall(body, { env: numbersEnv() });
   if (!result.ok) {
     if (result.billing) invalidateHealth();
@@ -1733,6 +1753,7 @@ async function handleMailCreate(req, res) {
     if (!preview.ok) return sendJson(res, preview.status, { error: preview.error, code: preview.code, missing: preview.missing || undefined, domainError: preview.domainError || undefined, plan: preview.plan || undefined });
     return sendJson(res, 200, { ok: true, preview: true, needsConfirm: true, plan: preview.plan });
   }
+  if (ApprovalCore.needsApproval(DATA_DIR, 'mail')) return queueApproval(res, 'mail', body);
   const result = await MailCore.sendMail(body, { env: process.env });
   if (!result.ok) {
     return sendJson(res, result.status, { error: result.error, code: result.code, missing: result.missing || undefined, domainError: result.domainError || undefined, plan: result.plan || undefined });
@@ -1777,6 +1798,198 @@ async function handleMailClear(req, res) {
   return sendJson(res, 200, { ok: true, sent: [], inbox: [] });
 }
 
+/* ---------- Veyra: agents, skills, routines, approvals ---------- */
+// One shared agent store for the whole server (the request handler uses it for
+// /api/veyra/agent, and the routine runner + /api/chat read the same files).
+const AGENT_STORE = AgentCore.createAgentStore({
+  dataDir: DATA_DIR,
+  seedDir: path.join(ROOT, 'NorthD', 'veyra', 'agents'),
+  veyraDir: path.join(ROOT, 'NorthD', 'veyra'),
+});
+// System prompt for an agent: identity, soul, memory and its saved skills.
+function veyraSystemPromptFor(agentId, { memoryMax = 4000 } = {}) {
+  const id = AgentCore.validId(agentId) ? agentId : 'veyra';
+  const agent = AGENT_STORE.get(id) || AGENT_STORE.get('veyra');
+  if (!agent) return '';
+  const memory = String(agent.memory || '').trim();
+  const skills = SkillCore.promptFor(DATA_DIR, id);
+  return [
+    `You are ${agent.name || 'Veyra'}, a NorthD agent.`,
+    String(agent.identity || '').trim(),
+    String(agent.soul || '').trim(),
+    memory ? 'Persistent memory (carry across jobs):\n' + (memory.length > memoryMax ? memory.slice(0, memoryMax) + '\n…' : memory) : '',
+    skills,
+  ].filter((s) => s && String(s).trim()).join('\n\n');
+}
+// One chat completion against a server-side provider (default: the free
+// Pollinations model). Used by routines and by any server-side Veyra task.
+async function chatComplete(messages, { providerId, upstreamModel } = {}) {
+  const wanted = String(providerId || process.env.NORTHD_ROUTINE_PROVIDER || 'pollinations');
+  const id = PROVIDERS[wanted] ? wanted : 'pollinations';
+  const provider = PROVIDERS[id];
+  if (!provider.key && !provider.optionalKey) {
+    const err = new Error(`No ${id} API key is configured on the server.`);
+    err.code = 'no_provider_key';
+    throw err;
+  }
+  const model = String(upstreamModel || provider.model || '');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 90000);
+  try {
+    return await (id === 'openai' || id === 'pollinations'
+      ? callOpenAI(provider, messages, model, controller.signal)
+      : id === 'anthropic'
+        ? callAnthropic(provider, messages, model, controller.signal)
+        : callGoogle(provider, messages, model, controller.signal));
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+// When a side-effect action is set to "ask first", queue it and reply 428.
+function queueApproval(res, action, body) {
+  const payload = Object.assign({}, body && typeof body === 'object' ? body : {});
+  delete payload.token;
+  delete payload.approvalId;
+  const wantedAgent = String(payload.agent || '').trim();
+  const agent = AgentCore.validId(wantedAgent) ? wantedAgent : 'veyra';
+  const approval = ApprovalCore.request(DATA_DIR, {
+    action,
+    summary: ApprovalCore.summaryFor(action, payload),
+    payload,
+    agent,
+    source: payload.via === 'veyra' ? 'veyra' : 'ui',
+  });
+  if (!approval) return sendJson(res, 400, { error: 'Unknown approval action', code: 'bad_action' });
+  return sendJson(res, 428, { ok: false, code: 'approval_required', error: `Waiting for your approval: ${approval.summary}`, approval });
+}
+// Run an approved action once and return the same payload the direct endpoint would.
+async function executeApproval(action, payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  if (action === 'call') {
+    const result = await CallCore.placeCall(Object.assign({}, p, { confirm: true }), { env: numbersEnv() });
+    if (!result.ok) {
+      if (result.billing) invalidateHealth();
+      return { status: result.status || 502, json: Object.assign({ ok: false, error: result.error, code: result.code, missing: result.missing || undefined, plan: result.plan || undefined }, failureExtra(result)) };
+    }
+    const record = rememberCall(result.call);
+    return { status: 200, json: { ok: true, call: publicCall(record) } };
+  }
+  if (action === 'mail') {
+    const result = await MailCore.sendMail(Object.assign({}, p, { confirm: true }), { env: process.env });
+    if (!result.ok) {
+      return { status: result.status || 502, json: { ok: false, error: result.error, code: result.code, missing: result.missing || undefined, domainError: result.domainError || undefined, plan: result.plan || undefined } };
+    }
+    const record = rememberSent(result.message);
+    return { status: 200, json: { ok: true, message: publicMailRecord(record) } };
+  }
+  if (action === 'whatsapp') {
+    const r = await CallCore.sendWhatsApp(Object.assign({}, p, { confirm: true }), { env: process.env });
+    if (!r.ok) return { status: r.status || 502, json: { ok: false, error: r.error, code: r.code, missing: r.missing, plan: r.plan, link: r.link } };
+    return { status: 200, json: { ok: true, to: r.to, toMasked: r.toMasked, id: r.id, link: r.link } };
+  }
+  if (action === 'buy_number') {
+    const r = await CallCore.buyNumber(Object.assign({}, p, { confirm: true }), { env: process.env });
+    if (!r.ok) return { status: r.status || 502, json: Object.assign({ ok: false, error: r.error, code: r.code, missing: r.missing, plan: r.plan }, failureExtra(r)) };
+    invalidateHealth();
+    const list = loadNumbers();
+    if (!list.some((n) => n.number === r.number.number)) list.unshift({ sid: r.number.sid, number: r.number.number, friendlyName: r.number.friendlyName, locality: r.number.locality, region: r.number.region, country: r.number.country, capabilities: r.number.capabilities, boughtAt: Date.now() });
+    saveNumbers(list);
+    return { status: 200, json: { ok: true, number: r.number, owned: loadNumbers(), callerId: numbersEnv().TWILIO_FROM_NUMBER === r.number.number } };
+  }
+  if (action === 'release_number') {
+    const r = await CallCore.releaseNumber(p.sid, { env: process.env, confirm: true });
+    if (!r.ok) return { status: r.status || 502, json: Object.assign({ ok: false, error: r.error, code: r.code, missing: r.missing }, failureExtra(r)) };
+    invalidateHealth();
+    saveNumbers(loadNumbers().filter((n) => n.sid !== r.sid));
+    return { status: 200, json: { ok: true, sid: r.sid, owned: loadNumbers() } };
+  }
+  if (action === 'shell') {
+    const command = String(p.command || '').trim();
+    if (!command) return { status: 400, json: { ok: false, error: 'command must be a non-empty string' } };
+    const timeoutMs = Math.max(1000, Math.min(120000, Number(p.timeoutMs) || 15000));
+    if (p.computerId) {
+      const c = CloudCore.getComputer(DATA_DIR, String(p.computerId));
+      if (!c) return { status: 404, json: { ok: false, error: 'Unknown cloud computer' } };
+      const meta = CloudCore.COMPUTER_TYPES[c.type] || CloudCore.COMPUTER_TYPES.linux;
+      if (!shellExists(meta.shell)) return { status: 409, json: { ok: false, error: `No ${meta.shell} on this host, so a ${meta.label} computer cannot run commands here.` } };
+      const workspace = CloudCore.ensureWorkspace(DATA_DIR, c.id);
+      const env = { ...process.env, NORTHD_HOME: workspace, HOME: workspace };
+      const r = await runCloudCommand(command, { shell: meta.shell, timeoutMs, cwd: workspace, env });
+      return { status: 200, json: Object.assign({}, r, { computerId: c.id, workspace: c.workspace || `computers/${c.id}/workspace`, cwd: workspace }) };
+    }
+    const shell = ['bash', 'zsh', 'sh'].includes(p.shell) ? p.shell : 'bash';
+    const r = await runCloudCommand(command, { shell, timeoutMs });
+    return { status: 200, json: r };
+  }
+  return { status: 400, json: { ok: false, error: 'Unknown approval action' } };
+}
+// Server-side routine runner: runs in the background while the server is up,
+// so routines fire even when no browser has NorthD open.
+const routineRunning = new Set();
+async function runVeyraRoutine(id, { trigger = 'manual' } = {}) {
+  if (routineRunning.has(id)) return { ok: false, status: 409, error: 'This routine is already running.', code: 'already_running' };
+  const routine = RoutineCore.load(DATA_DIR).find((r) => r.id === id);
+  if (!routine) return { ok: false, status: 404, error: 'routine not found', code: 'not_found' };
+  routineRunning.add(id);
+  try {
+    const agentId = RoutineCore.sanitizeAgent(routine.agent);
+    let skillBlock = '';
+    if (routine.skill) {
+      const sk = SkillCore.get(DATA_DIR, routine.skill);
+      if (sk) skillBlock = `Follow this saved skill:\n### ${sk.name}${sk.description ? ' — ' + sk.description : ''}\n${sk.steps}`;
+    }
+    const system = [
+      veyraSystemPromptFor(agentId),
+      skillBlock,
+      `This is a scheduled routine named "${routine.name}". Do the work and reply with the result the person should see. Today is ${new Date().toISOString().slice(0, 10)}.`,
+    ].filter((x) => x && String(x).trim()).join('\n\n');
+    let output = '';
+    try {
+      output = String(await chatComplete([{ role: 'system', content: system }, { role: 'user', content: routine.prompt }]) || '').trim();
+    } catch (err) {
+      const msg = err && err.name === 'AbortError' ? 'The model request timed out.' : ((err && err.message) || 'Model request failed');
+      const failed = RoutineCore.markRun(DATA_DIR, id, { ok: false, error: msg });
+      return { ok: false, status: 502, error: msg, code: 'provider_error', routine: failed };
+    }
+    if (!output) output = '(the model returned an empty answer)';
+    let delivered = false, deliveryError = '';
+    if (routine.deliver === 'mail' && routine.deliverTo) {
+      try {
+        const sent = await MailCore.sendMail({ to: routine.deliverTo, subject: `Veyra routine: ${routine.name}`, body: output, agent: agentId, confirm: true }, { env: process.env });
+        if (sent.ok) { rememberSent(sent.message); delivered = true; }
+        else deliveryError = 'Email delivery failed: ' + (sent.error || 'unknown error');
+      } catch (err) { deliveryError = 'Email delivery failed: ' + ((err && err.message) || 'unknown error'); }
+    }
+    const updated = RoutineCore.markRun(DATA_DIR, id, { ok: true, output, note: deliveryError ? `Email delivery failed: ${deliveryError}` : '' });
+    // Remember the run in the agent's memory.md (best-effort, bounded).
+    try {
+      const cur = AGENT_STORE.get(agentId);
+      if (cur) {
+        const entry = `\n\n## ${new Date().toISOString().slice(0, 10)} — routine: ${routine.name}\n${output.replace(/\s+/g, ' ').slice(0, 300)}`;
+        const nextMemory = String(cur.memory || '') + entry;
+        AGENT_STORE.saveFile(agentId, 'memory', nextMemory.length > 200000 ? nextMemory.slice(-200000) : nextMemory);
+      }
+    } catch { /* memory is best-effort */ }
+    return { ok: true, status: 200, routine: updated, delivered, deliveryError: deliveryError || undefined, trigger };
+  } finally {
+    routineRunning.delete(id);
+  }
+}
+let routineTimer = null;
+function startRoutineRunner() {
+  if (routineTimer) return;
+  if (String(process.env.NORTHD_ROUTINE_RUNNER || '') === '0') return;
+  routineTimer = setInterval(async () => {
+    let due = [];
+    try { due = RoutineCore.due(DATA_DIR); } catch { due = []; }
+    for (const r of due) {
+      if (routineRunning.has(r.id)) continue;
+      try { await runVeyraRoutine(r.id, { trigger: 'schedule' }); } catch { /* keep the timer alive */ }
+    }
+  }, 20000);
+  if (routineTimer.unref) routineTimer.unref();
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
@@ -1800,6 +2013,12 @@ const server = http.createServer(async (req, res) => {
       },
       calls: CallCore.publicStatus(numbersEnv()),
       mail: MailCore.publicStatus(process.env),
+      veyra: {
+        routines: RoutineCore.load(DATA_DIR).length,
+        skills: SkillCore.list(DATA_DIR).length,
+        pendingApprovals: ApprovalCore.load(DATA_DIR).pending.filter((p) => p.status === 'pending').length,
+        approvalRules: ApprovalCore.getRules(DATA_DIR),
+      },
       agpt: { deployed: false, note: 'AGPT is Pixel Arts\u2019 internal model family; deployment is not part of this prototype.' },
     });
   }
@@ -1847,11 +2066,7 @@ const server = http.createServer(async (req, res) => {
   // Veyra agents: per-deployment store in DATA_DIR, seeded from NorthD/veyra.
   // People create their own agents from the UI, ClickGPT commands, or by
   // asking Veyra; agents remember who created them and built-ins can't be deleted.
-  const VEYRA_STORE = AgentCore.createAgentStore({
-    dataDir: DATA_DIR,
-    seedDir: path.join(ROOT, 'NorthD', 'veyra', 'agents'),
-    veyraDir: path.join(ROOT, 'NorthD', 'veyra'),
-  });
+  const VEYRA_STORE = AGENT_STORE;
   function veOwner(data, urlObj) {
     const token = String((data && data.token) || (urlObj && urlObj.searchParams.get('token')) || '').trim();
     if (!token) return 'local';
@@ -1909,6 +2124,107 @@ const server = http.createServer(async (req, res) => {
     const r = VEYRA_STORE.remove(id, { owner: veOwner(data, url) });
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, id: r.id });
+  }
+  // ---- Veyra routines: server-side schedules that run while the app is closed ----
+  if (req.method === 'GET' && url.pathname === '/api/veyra/routines') {
+    const now = Date.now();
+    return sendJson(res, 200, { routines: RoutineCore.load(DATA_DIR).map((r) => RoutineCore.publicRoutine(r, now)), running: Array.from(routineRunning) });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/veyra/routines') {
+    if (!rateLimit(req, 30, 'routines')) return sendJson(res, 429, { error: 'Too many routine changes. Wait a minute and try again.', code: 'rate_limited' });
+    let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    if (data && data.agent != null && !VEYRA_STORE.get(RoutineCore.sanitizeAgent(data.agent))) return sendJson(res, 404, { error: 'unknown agent', code: 'not_found' });
+    if (data && data.skill) {
+      const sk = SkillCore.get(DATA_DIR, String(data.skill));
+      if (!sk) return sendJson(res, 400, { error: 'unknown skill', code: 'unknown_skill' });
+    }
+    const r = RoutineCore.create(DATA_DIR, data || {});
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 201, { ok: true, routine: r.routine });
+  }
+  if (req.method === 'POST' && /^\/api\/veyra\/routines\/[^/]+\/update$/.test(url.pathname)) {
+    if (!rateLimit(req, 60, 'routines-update')) return sendJson(res, 429, { error: 'Too many routine changes. Wait a minute and try again.', code: 'rate_limited' });
+    const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+    let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    if (data && data.skill) {
+      const sk = SkillCore.get(DATA_DIR, String(data.skill));
+      if (!sk) return sendJson(res, 400, { error: 'unknown skill', code: 'unknown_skill' });
+    }
+    const r = RoutineCore.update(DATA_DIR, id, data || {});
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 200, { ok: true, routine: r.routine });
+  }
+  if (req.method === 'DELETE' && /^\/api\/veyra\/routines\/[^/]+$/.test(url.pathname)) {
+    if (!rateLimit(req, 60, 'routines-delete')) return sendJson(res, 429, { error: 'Too many routine changes. Wait a minute and try again.', code: 'rate_limited' });
+    const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+    const r = RoutineCore.remove(DATA_DIR, id);
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 200, { ok: true, id: r.id });
+  }
+  if (req.method === 'POST' && /^\/api\/veyra\/routines\/[^/]+\/run$/.test(url.pathname)) {
+    if (!rateLimit(req, 20, 'routines-run')) return sendJson(res, 429, { error: 'Too many routine runs. Wait a minute and try again.', code: 'rate_limited' });
+    const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+    if (!RoutineCore.validId(id)) return sendJson(res, 400, { error: 'bad routine id', code: 'bad_id' });
+    try { await readBody(req); } catch (e) { /* body is optional for run-now */ }
+    const r = await runVeyraRoutine(id, { trigger: 'manual' });
+    if (!r.ok) return sendJson(res, r.status || 502, { ok: false, error: r.error, code: r.code, routine: r.routine });
+    return sendJson(res, 200, { ok: true, routine: r.routine, delivered: r.delivered, deliveryError: r.deliveryError });
+  }
+  // ---- Veyra skills: saved procedures an agent follows when they apply ----
+  if (req.method === 'GET' && url.pathname === '/api/veyra/skills') {
+    const agent = url.searchParams.get('agent') || '';
+    return sendJson(res, 200, { skills: SkillCore.list(DATA_DIR, agent || undefined), agents: VEYRA_STORE.list().map((a) => ({ id: a.id, name: a.name })) });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/veyra/skills') {
+    if (!rateLimit(req, 60, 'skills')) return sendJson(res, 429, { error: 'Too many skill changes. Wait a minute and try again.', code: 'rate_limited' });
+    let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const agent = SkillCore.sanitizeAgent(data && data.agent);
+    if (!VEYRA_STORE.get(agent)) return sendJson(res, 404, { error: 'unknown agent', code: 'not_found' });
+    const r = SkillCore.create(DATA_DIR, Object.assign({}, data || {}, { agent }));
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 201, { ok: true, skill: r.skill });
+  }
+  if (req.method === 'POST' && /^\/api\/veyra\/skills\/[^/]+\/update$/.test(url.pathname)) {
+    if (!rateLimit(req, 60, 'skills-update')) return sendJson(res, 429, { error: 'Too many skill changes. Wait a minute and try again.', code: 'rate_limited' });
+    const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+    let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const r = SkillCore.update(DATA_DIR, id, data || {});
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 200, { ok: true, skill: r.skill });
+  }
+  if (req.method === 'DELETE' && /^\/api\/veyra\/skills\/[^/]+$/.test(url.pathname)) {
+    if (!rateLimit(req, 60, 'skills-delete')) return sendJson(res, 429, { error: 'Too many skill changes. Wait a minute and try again.', code: 'rate_limited' });
+    const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+    const r = SkillCore.remove(DATA_DIR, id);
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 200, { ok: true, id: r.id });
+  }
+  // ---- Veyra approvals: ask-first rules and the queue of actions waiting ----
+  if (req.method === 'GET' && url.pathname === '/api/veyra/approvals') {
+    return sendJson(res, 200, { rules: ApprovalCore.getRules(DATA_DIR), actions: ApprovalCore.ACTIONS, pending: ApprovalCore.listPending(DATA_DIR) });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/veyra/approvals/rules') {
+    if (!rateLimit(req, 60, 'approval-rules')) return sendJson(res, 429, { error: 'Too many changes. Wait a minute and try again.', code: 'rate_limited' });
+    let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const r = ApprovalCore.setRules(DATA_DIR, data || {});
+    return sendJson(res, 200, { ok: true, rules: r.rules });
+  }
+  if (req.method === 'POST' && /^\/api\/veyra\/approvals\/[^/]+\/(approve|deny)$/.test(url.pathname)) {
+    if (!rateLimit(req, 60, 'approvals')) return sendJson(res, 429, { error: 'Too many approval actions. Wait a minute and try again.', code: 'rate_limited' });
+    const parts = url.pathname.split('/');
+    const id = decodeURIComponent(parts[4] || '');
+    const decision = parts[5];
+    const d = ApprovalCore.decide(DATA_DIR, id, decision);
+    if (!d.ok) return sendJson(res, d.status || 400, { ok: false, error: d.error, code: d.code, approval: d.approval });
+    if (decision === 'deny') return sendJson(res, 200, { ok: true, approval: d.approval });
+    let result;
+    try { result = await executeApproval(d.approval.action, d.approval.payload); }
+    catch (err) { result = { status: 502, json: { ok: false, error: (err && err.message) || 'The approved action failed.', code: 'action_failed' } }; }
+    return sendJson(res, 200, { ok: true, approval: d.approval, result: result.json, resultStatus: result.status });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/veyra/approvals/clear') {
+    const r = ApprovalCore.clearDecided(DATA_DIR);
+    return sendJson(res, 200, { ok: true, removed: r.removed, pending: r.pending });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/auth/register') {
@@ -2077,3 +2393,4 @@ server.listen(PORT, HOST, () => {
     .join(', ') || 'none configured');
   console.log('Outbound calls:', CallCore.publicStatus(process.env).configured ? 'ready (Twilio)' : 'not configured');
 });
+startRoutineRunner();

@@ -64,3 +64,19 @@ Security fixes are applied to the current `main` branch.
   preview endpoint never returns them. Sending requires `confirm: true`
   (`428` otherwise). The `wa.me` link contains only the recipient number and
   the message the user typed.
+## Veyra routines, skills and approvals
+- Routines live in `DATA_DIR/veyra/routines.json` and skills in
+  `DATA_DIR/veyra/skills.json`; names/prompts/steps are length-capped and
+  control characters stripped. Routine prompts run as the named agent with
+  that agent's identity, memory and skills; they never receive credentials.
+  The runner is disabled with `NORTHD_ROUTINE_RUNNER=0`.
+- Approval rules live in `DATA_DIR/veyra/approvals.json`. Defaults are
+  `auto` (the existing confirmations still apply); `ask` makes the action
+  endpoint return `428 approval_required` and queue the request instead of
+  acting. Queued payloads drop `token` and `approvalId`, pending requests
+  expire after 30 minutes, and each request can be decided exactly once
+  (`409 already_decided` afterwards). Approving executes the queued payload
+  through the same core as the direct endpoint; the result is returned as-is
+  and never includes credentials.
+- Read aloud runs entirely in the browser (`speechSynthesis`); nothing about
+  the answer is sent to a third party by the server.

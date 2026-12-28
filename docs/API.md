@@ -3,7 +3,7 @@
 Base: `http://localhost:8787` (override with `PORT`).
 
 ## Chat / fetch / view
-- `POST /api/chat` — `{messages, model, provider?, upstreamModel?}` → `{answer, ...}`.
+- `POST /api/chat` — `{messages, model, provider?, upstreamModel?, agent?}` → `{answer, ...}`. With `agent` (a valid agent id) the server prepends that agent's identity, soul, memory and saved skills as a system message.
 - `POST /api/fetch` — `{url}` → `{title, text}`.
 - `GET /api/view?url=...` — sandboxed HTML document for the iframe.
 - `GET /api/title?url=...` — `{title}`.
@@ -72,6 +72,34 @@ seeded on first read from `NorthD/veyra/`.
 - `POST /api/veyra/agent` — `{agent, name: "identity"|"soul"|"memory", content, token?}` → `{ok:true, agent, name}`. `404 unknown agent`, `403 forbidden` for another user's agent, `413 too_large`.
 - `POST /api/veyra/agents/:id/update` — `{name?, description?, token?}` → `{ok:true, agent}`.
 - `DELETE /api/veyra/agents/:id` — `{token?}` → `{ok:true, id}`. Built-ins return `403 {code:"builtin_agent"}`; another user's agent `403 forbidden`; missing `404`.
+## Veyra routines
+Routines are server-side scheduled prompts stored in `DATA_DIR/veyra/routines.json`.
+A 20-second background runner fires due routines while the server is up (even
+with no browser open); set `NORTHD_ROUTINE_RUNNER=0` to disable it. The model
+call uses `NORTHD_ROUTINE_PROVIDER` (default `pollinations`), or the selected
+provider's key. Results are appended to the agent's `memory.md`.
+- `GET /api/veyra/routines` → `{routines:[{id, name, prompt, freq, time, weekday, everyMinutes, runAt, enabled, agent, skill, deliver, deliverTo, createdAt, updatedAt, lastRun, lastOutput, lastError, lastStatus, runCount, nextRun}], running}`.
+- `POST /api/veyra/routines` — `{name (≤80), prompt (≤4000), freq: "manual"|"once"|"daily"|"weekly"|"interval", time "HH:MM", weekday 0–6, everyMinutes 5–10080, runAt (ms) or minutesFromNow (for once), agent, skill, deliver: "none"|"mail", deliverTo, enabled}` → `201 {ok:true, routine}`.
+  - `400 name_required` / `prompt_required` / `run_at_required` / `run_at_past` / `deliver_to_required` / `unknown_skill`, `404 unknown agent`, `429 rate_limited`.
+  - `once` disables itself after it runs; re-enabling a finished one-time routine without a new `runAt` needs a fresh time.
+- `POST /api/veyra/routines/:id/update` — any of the same fields (omitted fields keep their values) → `{ok:true, routine}`.
+- `DELETE /api/veyra/routines/:id` → `{ok:true, id}`.
+- `POST /api/veyra/routines/:id/run` — runs it now → `{ok:true, routine, delivered, deliveryError}`; a model failure returns `502 {ok:false, code:"provider_error", routine}` and is recorded in `lastError`.
+## Veyra skills
+- `GET /api/veyra/skills?agent=<id>` → `{skills:[{id, agent, name, description, steps, createdAt, updatedAt}], agents:[{id, name}]}`.
+- `POST /api/veyra/skills` — `{agent, name (≤60), description (≤240), steps (≤8000), id?}` → `201 {ok:true, skill}`. The id is a unique slug (`-2`, `-3` on collision); an explicit duplicate returns `409 {code:"exists"}`. `400 name_required` / `steps_required` / `bad_id`, `404 unknown agent`.
+- `POST /api/veyra/skills/:id/update` — `{name?, description?, steps?}` → `{ok:true, skill}`; `DELETE /api/veyra/skills/:id` → `{ok:true, id}`.
+- Skills are injected into `POST /api/chat` (with `agent`), the Veyra run prompt, and routines that run as that agent (or attach a skill).
+## Veyra approvals
+Per-action rules decide whether a side-effect action runs immediately or waits
+for a click. Actions: `call`, `mail`, `whatsapp`, `buy_number`,
+`release_number`, `shell`. Defaults are `auto`; set any to `ask`.
+- `GET /api/veyra/approvals` → `{rules:{call:"auto"|"ask", …}, actions:[…], pending:[{id, action, summary, payload, agent, source, status, createdAt, decidedAt}]}`.
+- `POST /api/veyra/approvals/rules` — `{call:"ask", …}` → `{ok:true, rules}`.
+- When a rule is `ask`, the action endpoint answers `428 {ok:false, code:"approval_required", error:"Waiting for your approval: …", approval}` and does **not** act. The stored payload drops `token` and `approvalId`; pending requests expire after 30 minutes.
+- `POST /api/veyra/approvals/:id/approve` → `{ok:true, approval, result, resultStatus}` — executes the action once through the same core as the direct endpoint and returns its real result (`result.ok === false` with the provider error, e.g. `mail_not_configured`, when it fails).
+- `POST /api/veyra/approvals/:id/deny` → `{ok:true, approval}`. A second decision returns `409 already_decided`; unknown id `404 not_found`.
+- `POST /api/veyra/approvals/clear` → `{ok:true, removed, pending}` removes decided history.
 ## Real phone numbers
 - `GET /api/calls/numbers` → `{configured, missing, owned:[{sid, number, friendlyName, locality, region, country, capabilities}], health, whatsapp:{configured, missing, linkMode:true}}`. `health` is the Twilio account diagnosis (see below); add `?refresh=1` to bypass the 45 s cache.
 - `GET /api/calls/status` now also returns `health` (the same diagnosis), `healthy` (boolean) and `problem` (`health.issue` or `null`). `?refresh=1` forces a fresh check.
@@ -193,3 +221,9 @@ See `COMMANDS.md` for ready-to-run `curl` examples.
   (path traversal is rejected with `400`); `/api/cloud/computers/:id/run`
   executes as the server user, with the same destructive-command guard as
   `/api/cloud/run`.
+- Approval rules are a convenience on top of the existing confirmations, not a
+  substitute for them: destructive shell commands and paid actions still ask
+  for `confirm: true`, and an approval only ever runs the exact payload that
+  was queued, once, before its 30-minute expiry. Queued payloads never contain
+  tokens. Anyone who can reach the server can change rules or approve queued
+  actions, so keep the server on a machine you control or behind auth.

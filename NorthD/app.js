@@ -1613,6 +1613,7 @@
     }
     const { res, data, blocked } = await runCloudExecuted(command);
     if (blocked) return { output: data.message || 'Cancelled.', exitCode: 1 };
+    if (res.status === 428 && data && data.code === 'approval_required') { noteApprovalQueued(data); return { output: (data.error || 'Waiting for your approval.') + ' Approve it under Veyra → Approvals and it runs once.', exitCode: 1 }; }
     if (!res.ok) return { output: 'Command failed: ' + (data.error || res.status), exitCode: 1 };
     return { output: data.output || '', exitCode: 0 };
   }
@@ -1749,6 +1750,7 @@
     if (!useRequest()) return;
     if ($('#veyraComputerUse') && $('#veyraComputerUse').checked) { await runVeyraComputerUse(task); return; }
 
+    stopVeyraSpeech();
     $('#veyraActivity').innerHTML = '';
     $('#veyraOutput').innerHTML = '';
     $('#veyraStop').hidden = false;
@@ -1791,12 +1793,14 @@
       await loadAgents();
       refreshAgentSelect();
       const agent = await loadVeyraAgent(currentAgent);
+      const veyraSkillsText = await veyraSkillsPrompt(currentAgent);
       const veyraSystemPrompt = [
         'You are Veyra, NorthD’s browser agent.',
         (agent.identity || '').trim(),
         (agent.soul || '').trim(),
         'Persistent memory (carry across jobs):',
         trimMemory(agent.memory, 8000) || '(empty)',
+        veyraSkillsText,
         'Answer the task using only the page text. Be concise, cite the URL when useful, and say plainly when the page does not contain the answer.',
       ].filter((s) => s && s.trim()).join('\n\n');
       const answer = await P.chat({
@@ -1923,6 +1927,7 @@
       return 'Outbound calling is not configured on the server. Add Twilio credentials (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER) to .env and restart.' + miss;
     }
     if (err?.code === 'confirmation_required') return 'Confirm the call before it is placed.';
+    if (err?.code === 'approval_required') return err.message || 'Waiting for your approval.';
     if (err?.code === 'invalid_phone') return err.message || 'Enter a phone number in international format, e.g. +966501234567.';
     if (err?.code === 'invalid_message') return err.message || 'What should Veyra say on the call?';
     if (err?.status === 429) return 'Too many calls in a short time. Wait a minute and try again.';
@@ -2189,6 +2194,11 @@
       await refreshCallHistory();
       return { ok: true, call };
     } catch (err) {
+      if (err && err.code === 'approval_required') {
+        const queued = noteApprovalQueued(err.payload || { code: 'approval_required', error: err.message, approval: err.payload && err.payload.approval });
+        if ($('#veyraCallNote')) $('#veyraCallNote').textContent = queued.error;
+        return queued;
+      }
       const msg = callErrorText(err);
       addActivity('Call', msg, 'error');
       if ($('#veyraCallNote')) $('#veyraCallNote').textContent = msg;
@@ -2311,6 +2321,7 @@
     try {
       const res = await fetch('/api/calls/numbers/buy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number, confirm: true }) });
       const data = await res.json().catch(() => ({}));
+      if (data.code === 'approval_required') { noteApprovalQueued(data); return; }
       if (!res.ok || !data.ok) {
         const iss = twilioIssueOf(data);
         P.toast(iss ? twilioIssueText(iss) : (data.error || 'Could not buy the number.'), 'error');
@@ -2330,6 +2341,7 @@
     try {
       const res = await fetch('/api/calls/numbers/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, confirm: true }) });
       const data = await res.json().catch(() => ({}));
+      if (data.code === 'approval_required') { noteApprovalQueued(data); return; }
       if (!res.ok || !data.ok) { const iss = twilioIssueOf(data); P.toast(iss ? twilioIssueText(iss) : (data.error || 'Could not release the number.'), 'error'); return; }
       P.toast('Number released.', 'ok');
       await refreshNumbersStatus(true); await refreshCallStatus(true);
@@ -2365,6 +2377,10 @@
       try {
         const res = await fetch('/api/whatsapp/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: phone, message: text, confirm: true }) });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 428 && data.code === 'approval_required') {
+          if (note) note.textContent = data.error || 'Waiting for your approval.';
+          return noteApprovalQueued(data);
+        }
         if (res.ok && data.ok) {
           addActivity('WhatsApp', `Sent to ${data.toMasked || preview.toMasked || phone}`, 'done');
           if (note) note.textContent = `Sent on WhatsApp · ${data.toMasked || preview.toMasked || phone}`;
@@ -2614,6 +2630,11 @@
       await refreshMailHistory();
       return { ok: true, message: data.message };
     } catch (err) {
+      if (err && err.code === 'approval_required') {
+        const queued = noteApprovalQueued(err.payload || { code: 'approval_required', error: err.message, approval: err.payload && err.payload.approval });
+        if (noteEl) { delete noteEl.dataset.keep; noteEl.textContent = queued.error; }
+        return { ok: false, pending: true, error: queued.error, approval: queued.approval };
+      }
       const msg = mailErrorText(err);
       addActivity('Mail', msg, 'error');
       return fail(msg, 'error');
@@ -2787,12 +2808,23 @@
         <textarea class="input" data-ve="soul" rows="6">${esc(al.soul || '')}</textarea>
         <label class="tiny faint">Persistent memory (memory.md)</label>
         <textarea class="input" data-ve="memory" rows="10">${esc(al.memory || '')}</textarea>
+        <div class="vx-skills" id="veSkills">
+          <div class="tiny faint">Skills — saved procedures this agent follows when they apply (used in chat and routines)</div>
+          <div class="vx-skill-list" id="veSkillList"></div>
+          <div class="vx-skill-form">
+            <input class="input" id="veSkillName" maxlength="60" placeholder="Skill name, e.g. Weekly report">
+            <input class="input" id="veSkillDesc" maxlength="240" placeholder="When to use it (optional)">
+            <textarea class="input" id="veSkillSteps" rows="3" maxlength="8000" placeholder="Steps: 1) … 2) … 3) …"></textarea>
+            <button class="btn btn-sm" type="button" id="veSkillAdd">+ Add skill</button>
+          </div>
+        </div>
         <div class="row between"><span class="tiny faint">${builtin ? 'Built-in — edit freely, can\'t be deleted.' : 'Yours — edit or delete anytime.'}</span>
           <span class="row">${builtin ? '' : '<button class="btn btn-sm" data-ve-delete>Delete</button>'}<button class="btn btn-sm" data-ve-new>New agent</button><button class="btn btn-sm" data-ve-reload>Reload</button><button class="btn btn-sm btn-primary" data-ve-save>Save all</button></span>
         </div>
       </div>`;
     const backdrop = P.showModal({ title: `Veyra agents — ${al.name || currentAgent}`, body, foot: `<button class="btn" data-close>Close</button>` });
     const get = (k) => backdrop.querySelector(`[data-ve="${k}"]`).value;
+    bindAgentSkills(backdrop);
     backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
     backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadAgents(); await loadVeyraAgent(currentAgent); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
     backdrop.querySelector('[data-ve-new]').addEventListener('click', () => { P.closeModal(); createVeyraAgent(); });
@@ -4240,6 +4272,7 @@ function openProfiles() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 428 && data.code === 'approval_required') { noteApprovalQueued(data); if (out) out.textContent = `${data.error || 'Waiting for your approval.'}\nApprove it under Veyra → Approvals and it runs once.`; return; }
       if (!res.ok) { if (out) out.textContent = `Error: ${data.error || res.status}`; return; }
       if (data.dangerous) {
         const ok = window.confirm('This command looks destructive:\n\n' + command + '\n\nRun it in this cloud computer anyway?');
@@ -4248,6 +4281,7 @@ function openProfiles() {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command, confirm: true }),
         });
         const data2 = await res2.json().catch(() => ({}));
+        if (res2.status === 428 && data2.code === 'approval_required') { noteApprovalQueued(data2); if (out) out.textContent = `${data2.error || 'Waiting for your approval.'}\nApprove it under Veyra → Approvals and it runs once.`; return; }
         if (out) out.textContent = data2.output || data2.error || '(no output)';
         return;
       }
@@ -4374,6 +4408,7 @@ async function cloudRunCommand(command) {
     try {
       const { res, data, blocked } = await runCloudExecuted(command);
       if (blocked) { if (out) out.textContent = data.message || 'Cancelled.'; return; }
+      if (res.status === 428 && data && data.code === 'approval_required') { noteApprovalQueued(data); if (out) out.textContent = `${data.error || 'Waiting for your approval.'}\nApprove it under Veyra → Approvals and it runs once.`; return; }
       if (!res.ok) { if (out) out.textContent = `Error: ${data.error || res.status}`; return; }
       if (data && data.dangerous) { if (out) out.textContent = data.message || 'Destructive command cancelled.'; return; }
       if (out) out.textContent = renderCloudText(data);
@@ -5297,6 +5332,7 @@ function bind() {
     initVeyraCalls();
     initVeyraNumbers();
     initVeyraMail();
+    initVeyraOps();
     $('#veyraTask').addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
@@ -5570,6 +5606,502 @@ function bind() {
     state.t0 = performance.now();
     initPlane();
     render();
+  }
+
+  /* ---------- Veyra ops: read aloud, approvals, routines, skills ---------- */
+  const APPROVAL_LABELS = { call: 'Phone calls', mail: 'Email', whatsapp: 'WhatsApp messages', buy_number: 'Buying a number', release_number: 'Releasing a number', shell: 'Shell commands' };
+  const ROUTINE_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  let approvalsState = { rules: {}, actions: [], pending: [], loaded: false, busy: false };
+  let routinesState = { routines: [], running: [], loaded: false };
+  let veyraSpeaking = false;
+
+  function vxAgo(ts) {
+    const t = Number(ts) || 0;
+    if (!t) return '';
+    const diff = Date.now() - t;
+    if (diff < 0) return 'in ' + Math.max(1, Math.round(-diff / 60000)) + ' min';
+    if (diff < 60000) return 'just now';
+    if (diff < 3600000) return Math.round(diff / 60000) + ' min ago';
+    if (diff < 86400000) return Math.round(diff / 3600000) + ' h ago';
+    return new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  // ---- Read aloud (browser speech synthesis) ----
+  function veyraSpeakableText() {
+    const out = $('#veyraOutput');
+    if (!out) return '';
+    return String(out.innerText || out.textContent || '').replace(/\s+\n/g, '\n').trim();
+  }
+  function stopVeyraSpeech() {
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    veyraSpeaking = false;
+    const btn = $('#veyraReadAloud');
+    if (btn) { btn.textContent = 'Read aloud'; btn.classList.remove('is-speaking'); }
+  }
+  function speakVeyra(text) {
+    const synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') { P.toast('Read aloud is not supported in this browser.', 'warn'); return false; }
+    if (veyraSpeaking || synth.speaking) { stopVeyraSpeech(); return true; }
+    const clean = String(text || '').replace(/[#*`>_|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 6000);
+    if (!clean) { P.toast('Nothing to read yet — run Veyra first.', 'warn'); return false; }
+    try {
+      const u = new SpeechSynthesisUtterance(clean);
+      const lang = (navigator.language || 'en-US');
+      u.lang = lang;
+      const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+      const voice = voices.find((v) => v.lang === lang) || voices.find((v) => v.lang && v.lang.slice(0, 2) === lang.slice(0, 2)) || voices.find((v) => /^en/i.test(v.lang || '')) || null;
+      if (voice) u.voice = voice;
+      u.rate = 1;
+      const btn = $('#veyraReadAloud');
+      u.onstart = () => { veyraSpeaking = true; if (btn) { btn.textContent = 'Stop reading'; btn.classList.add('is-speaking'); } };
+      u.onend = () => stopVeyraSpeech();
+      u.onerror = () => stopVeyraSpeech();
+      synth.speak(u);
+      return true;
+    } catch (e) { stopVeyraSpeech(); P.toast('Could not start read aloud.', 'warn'); return false; }
+  }
+
+  // ---- Approvals: ask-first rules + queue of actions waiting for a decision ----
+  async function refreshApprovals() {
+    try {
+      const r = await fetch('/api/veyra/approvals');
+      if (r.ok) {
+        const d = await r.json().catch(() => ({}));
+        approvalsState.rules = d.rules && typeof d.rules === 'object' ? d.rules : {};
+        approvalsState.actions = Array.isArray(d.actions) ? d.actions : Object.keys(APPROVAL_LABELS);
+        approvalsState.pending = Array.isArray(d.pending) ? d.pending : [];
+        approvalsState.loaded = true;
+        renderApprovals();
+      }
+    } catch (e) { /* the panel keeps its last state */ }
+    return approvalsState;
+  }
+  function renderApprovals() {
+    const stateEl = $('#veyraApprovalState'), rulesEl = $('#veyraApprovalRules'), listEl = $('#veyraApprovalList');
+    if (!stateEl && !rulesEl && !listEl) return;
+    const pending = approvalsState.pending || [];
+    if (stateEl) {
+      stateEl.className = 'vx-calls-state' + (pending.length ? ' warn' : (approvalsState.loaded ? ' ok' : ''));
+      stateEl.textContent = !approvalsState.loaded ? '…' : (pending.length ? `${pending.length} waiting` : 'None waiting');
+    }
+    if (rulesEl) {
+      const actions = (approvalsState.actions && approvalsState.actions.length) ? approvalsState.actions : Object.keys(APPROVAL_LABELS);
+      rulesEl.innerHTML = actions.map((a) => {
+        const v = approvalsState.rules[a] === 'auto' ? 'auto' : 'ask';
+        return `<div class="vx-approval-rule"><label for="apr-${esc(a)}">${esc(APPROVAL_LABELS[a] || a)}</label><select id="apr-${esc(a)}" data-approval-rule="${esc(a)}" class="${v === 'ask' ? 'is-ask' : ''}"><option value="ask"${v === 'ask' ? ' selected' : ''}>Ask first</option><option value="auto"${v === 'auto' ? ' selected' : ''}>Allow automatically</option></select></div>`;
+      }).join('');
+    }
+    if (listEl) {
+      listEl.innerHTML = pending.map((p) => `
+        <div class="vx-approval-item" data-approval-id="${esc(p.id)}">
+          <div class="vx-approval-top"><span class="vx-approval-badge">${esc(APPROVAL_LABELS[p.action] || p.action)}</span><span class="vx-approval-when">${esc(vxAgo(p.createdAt))}</span></div>
+          <div class="vx-approval-summary">${esc(p.summary || '')}</div>
+          <div class="vx-approval-meta">${esc(agentMeta(p.agent).name || p.agent || 'Veyra')}${p.source === 'veyra' ? ' · asked by Veyra' : ''}</div>
+          <div class="vx-approval-actions"><button class="btn btn-sm" type="button" data-approval-deny="${esc(p.id)}">Deny</button><button class="btn btn-sm btn-primary" type="button" data-approval-approve="${esc(p.id)}">Approve</button></div>
+        </div>`).join('');
+    }
+  }
+  // Called whenever a Veyra action comes back 428 approval_required.
+  function noteApprovalQueued(data) {
+    const msg = (data && data.error) || 'Waiting for your approval.';
+    P.toast(msg, 'warn');
+    addActivity('Approval', msg, 'run');
+    refreshApprovals().then(() => {
+      const box = $('#veyraApprovals');
+      if (box && typeof box.scrollIntoView === 'function') { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    });
+    return { ok: false, pending: true, approval: data && data.approval, error: msg };
+  }
+  async function setApprovalRule(action, value) {
+    try {
+      const r = await fetch('/api/veyra/approvals/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [action]: value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) { P.toast(d.error || 'Could not save the rule.', 'error'); return; }
+      approvalsState.rules = d.rules || approvalsState.rules;
+      renderApprovals();
+      P.toast(`${APPROVAL_LABELS[action] || action}: ${value === 'ask' ? 'ask me first' : 'allow automatically'}`, 'ok');
+    } catch (e) { P.toast('Could not save the rule.', 'error'); }
+  }
+  function approvalDoneText(action, res) {
+    const r = res || {};
+    if (action === 'call') return `Call placed${r.call && r.call.toMasked ? ' to ' + r.call.toMasked : ''}${r.call && r.call.status ? ' · ' + r.call.status : ''}.`;
+    if (action === 'mail') return `Email sent${r.message && r.message.to ? ' to ' + r.message.to : ''}.`;
+    if (action === 'whatsapp') return `WhatsApp message sent${r.toMasked ? ' to ' + r.toMasked : ''}.`;
+    if (action === 'buy_number') return `Bought ${(r.number && r.number.number) || 'the number'} — Veyra can call from it now.`;
+    if (action === 'release_number') return 'Number released.';
+    if (action === 'shell') return `Command finished${r.exitCode !== null && r.exitCode !== undefined ? ' · exit ' + r.exitCode : ''}.`;
+    return 'Approved and done.';
+  }
+  function approvalFailText(action, res, status) {
+    const r = res || {};
+    if (action === 'call') return callErrorText({ code: r.code, status: status || 502, payload: r, message: r.error });
+    if (action === 'mail') return mailErrorText({ code: r.code, status: status || 502, payload: r, message: r.error });
+    if (action === 'buy_number' || action === 'release_number') {
+      const iss = twilioIssueOf(r);
+      if (iss) return twilioIssueText(iss);
+      return r.error || 'Twilio did not complete the number change.';
+    }
+    return r.error || 'The approved action did not complete.';
+  }
+  async function decideApproval(id, decision) {
+    if (!id || approvalsState.busy) return;
+    approvalsState.busy = true;
+    try {
+      const r = await fetch(`/api/veyra/approvals/${encodeURIComponent(id)}/${decision}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) {
+        P.toast(d.code === 'already_decided' ? 'That request was already handled.' : (d.error || 'Could not update the approval.'), 'error');
+        await refreshApprovals();
+        return;
+      }
+      if (decision === 'deny') {
+        P.toast('Denied — nothing was run.', '');
+        addActivity('Approval', 'Denied — nothing was run.', 'stopped');
+        await refreshApprovals();
+        return;
+      }
+      const action = d.approval && d.approval.action;
+      const okRun = d.resultStatus >= 200 && d.resultStatus < 300 && !(d.result && d.result.ok === false);
+      const text = okRun ? approvalDoneText(action, d.result) : approvalFailText(action, d.result, d.resultStatus);
+      P.toast(text, okRun ? 'ok' : 'error');
+      addActivity('Approval', text, okRun ? 'done' : 'error');
+      await refreshApprovals();
+      try { if (action === 'call' || action === 'buy_number' || action === 'release_number') { await refreshNumbersStatus(true); await refreshCallStatus(true); } } catch (e) {}
+      try { if (action === 'call') await refreshCallHistory(); } catch (e) {}
+      try { if (action === 'mail') await refreshMailHistory(); } catch (e) {}
+    } catch (e) {
+      P.toast('Could not update the approval.', 'error');
+    } finally { approvalsState.busy = false; }
+  }
+
+  // ---- Routines: scheduled prompts that run on the server, even when NorthD is closed ----
+  async function refreshRoutines() {
+    try {
+      const r = await fetch('/api/veyra/routines');
+      if (r.ok) {
+        const d = await r.json().catch(() => ({}));
+        routinesState.routines = Array.isArray(d.routines) ? d.routines : [];
+        routinesState.running = Array.isArray(d.running) ? d.running : [];
+        routinesState.loaded = true;
+        renderRoutines();
+      }
+    } catch (e) { /* keep the last list */ }
+    return routinesState;
+  }
+  function routineScheduleText(r) {
+    if (!r) return '';
+    if (r.freq === 'manual') return 'Manual';
+    if (r.freq === 'once') return r.runAt ? 'Once · ' + new Date(r.runAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Once · no date';
+    if (r.freq === 'daily') return `Daily at ${r.time || '09:00'}`;
+    if (r.freq === 'weekly') return `Every ${ROUTINE_DAYS[r.weekday == null ? 1 : r.weekday] || 'Monday'} at ${r.time || '09:00'}`;
+    if (r.freq === 'interval') return `Every ${Number(r.everyMinutes) || 60} min`;
+    return String(r.freq || '');
+  }
+  function renderRoutines() {
+    const stateEl = $('#veyraRoutineState'), listEl = $('#veyraRoutineList');
+    if (!stateEl && !listEl) return;
+    const list = routinesState.routines || [];
+    const active = list.filter((r) => r.enabled && r.freq !== 'manual').length;
+    const running = routinesState.running || [];
+    if (stateEl) {
+      stateEl.className = 'vx-calls-state' + (running.length ? ' warn' : (active ? ' ok' : ''));
+      stateEl.textContent = !routinesState.loaded ? '…' : (running.length ? 'Running…' : (list.length ? `${active} scheduled` : 'None yet'));
+    }
+    if (!listEl) return;
+    if (!list.length) {
+      listEl.innerHTML = '<div class="vx-routine-empty">No routines yet. Make one for a morning brief, a weekly check-in, or anything Veyra should do on its own.</div>';
+      return;
+    }
+    listEl.innerHTML = list.map((r) => {
+      const busy = running.includes(r.id);
+      let last = '';
+      if (r.lastRun) {
+        const when = vxAgo(r.lastRun);
+        if (r.lastStatus === 'error') last = `<div class="vx-routine-out is-error">${esc(when)} · failed: ${esc(r.lastError || 'unknown error')}</div>`;
+        else last = `<div class="vx-routine-out">${esc(when)}${r.lastOutput ? ' · ' + esc(String(r.lastOutput).replace(/\s+/g, ' ').slice(0, 220)) : ''}${r.lastError ? ' · ' + esc(r.lastError) : ''}</div>`;
+      }
+      const meta = [
+        esc(agentMeta(r.agent).name || r.agent || 'Veyra'),
+        r.skill ? 'skill: ' + esc(r.skill) : '',
+        r.deliver === 'mail' ? 'emails ' + esc(r.deliverTo) : '',
+      ].filter(Boolean).join(' · ');
+      return `<div class="vx-routine-item${r.enabled ? '' : ' is-off'}" data-routine-id="${esc(r.id)}">
+        <div class="vx-routine-top"><span class="vx-routine-name">${esc(r.name)}</span><span class="vx-routine-when">${esc(routineScheduleText(r))}</span></div>
+        <div class="vx-routine-meta">${meta}</div>
+        ${last}
+        <div class="vx-routine-actions">
+          <button class="btn btn-sm" type="button" data-routine-run="${esc(r.id)}"${busy ? ' disabled' : ''}>${busy ? 'Running…' : 'Run now'}</button>
+          <button class="btn btn-sm" type="button" data-routine-edit="${esc(r.id)}">Edit</button>
+          <button class="btn btn-sm" type="button" data-routine-toggle="${esc(r.id)}">${r.enabled ? 'Pause' : 'Enable'}</button>
+          <button class="btn btn-sm" type="button" data-routine-del="${esc(r.id)}">Delete</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  function routineErrorText(d, status) {
+    const code = d && d.code;
+    if (code === 'name_required') return 'Give the routine a name.';
+    if (code === 'prompt_required') return 'Tell Veyra what to do.';
+    if (code === 'run_at_required') return 'Pick a date and time for the one-time run.';
+    if (code === 'run_at_past') return 'That time has already passed — pick a future time.';
+    if (code === 'deliver_to_required') return 'Add the email address that should receive the result.';
+    if (code === 'unknown_skill') return 'Pick a saved skill or None.';
+    if (code === 'not_found' || status === 404) return 'That agent or routine no longer exists.';
+    if (status === 429) return 'Too many changes in a short time. Wait a minute and try again.';
+    return (d && d.error) || 'Could not save the routine.';
+  }
+  function openRoutineModal(r) {
+    if (!can('veyra')) return openTiers();
+    const editing = !!r;
+    const cur = r || { name: '', prompt: '', freq: 'manual', time: '09:00', weekday: 1, everyMinutes: 60, runAt: null, enabled: true, agent: currentAgent || 'veyra', skill: '', deliver: 'none', deliverTo: '' };
+    const agentOpts = agents.map((x) => `<option value="${esc(x.id)}"${x.id === (cur.agent || 'veyra') ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+    const dayOpts = ROUTINE_DAYS.map((d, i) => `<option value="${i}"${i === (cur.weekday == null ? 1 : cur.weekday) ? ' selected' : ''}>${d}</option>`).join('');
+    const freqOpts = [['manual', 'Manual — only when I press Run'], ['once', 'Once — at a set date and time'], ['daily', 'Daily — at a set time'], ['weekly', 'Weekly — on a set day and time'], ['interval', 'Every N minutes']]
+      .map(([v, l]) => `<option value="${v}"${v === cur.freq ? ' selected' : ''}>${l}</option>`).join('');
+    const pad = (n) => String(n).padStart(2, '0');
+    const startAt = new Date(cur.freq === 'once' && cur.runAt ? cur.runAt : Date.now() + 3600000);
+    const runAtDefault = `${startAt.getFullYear()}-${pad(startAt.getMonth() + 1)}-${pad(startAt.getDate())}T${pad(startAt.getHours())}:${pad(startAt.getMinutes())}`;
+    const enabledDefault = cur.enabled || (cur.freq === 'once' && !!cur.lastRun);
+    const body = `
+      <div class="stack gap-sm">
+        <label class="tiny faint" for="rtName">Name</label>
+        <input class="input" id="rtName" maxlength="80" placeholder="e.g. Morning brief" value="${esc(cur.name || '')}">
+        <label class="tiny faint" for="rtPrompt">What should Veyra do?</label>
+        <textarea class="input" id="rtPrompt" rows="5" maxlength="4000" placeholder="e.g. Summarize today's top tech news in 5 bullets and save it to memory.">${esc(cur.prompt || '')}</textarea>
+        <div class="vx-rt-grid">
+          <label class="vx-rt-wide" for="rtFreq">Schedule<select class="input" id="rtFreq">${freqOpts}</select></label>
+          <label data-rt-when="once" for="rtRunAt">Run at<input class="input" id="rtRunAt" type="datetime-local" value="${runAtDefault}"></label>
+          <label data-rt-when="daily weekly" for="rtTime">Time<input class="input" id="rtTime" type="time" value="${esc(cur.time || '09:00')}"></label>
+          <label data-rt-when="weekly" for="rtWeekday">Day<select class="input" id="rtWeekday">${dayOpts}</select></label>
+          <label data-rt-when="interval" for="rtEvery">Every (minutes)<input class="input" id="rtEvery" type="number" min="5" max="10080" step="5" value="${Number(cur.everyMinutes) || 60}"></label>
+          <label for="rtAgent">Agent<select class="input" id="rtAgent">${agentOpts}</select></label>
+          <label for="rtSkill">Skill (optional)<select class="input" id="rtSkill"><option value="">None</option></select></label>
+          <label for="rtDeliver">Result<select class="input" id="rtDeliver"><option value="none"${cur.deliver !== 'mail' ? ' selected' : ''}>Keep in NorthD</option><option value="mail"${cur.deliver === 'mail' ? ' selected' : ''}>Email it to me</option></select></label>
+          <label data-rt-mail for="rtDeliverTo">Email to<input class="input" id="rtDeliverTo" type="email" placeholder="you@yourdomain.com" value="${esc(cur.deliverTo || '')}"></label>
+        </div>
+        <label class="vx-rt-check"><input type="checkbox" id="rtEnabled"${enabledDefault ? ' checked' : ''}> Enabled</label>
+        <div class="vx-rt-error" id="rtError"></div>
+      </div>`;
+    const foot = `<button class="btn" data-rt-cancel type="button">Cancel</button><button class="btn btn-primary" id="rtSave" type="button">${editing ? 'Save routine' : 'Create routine'}</button>`;
+    const backdrop = P.showModal({ title: editing ? `Edit routine — ${cur.name}` : 'New routine', body, foot });
+    const q = (sel) => backdrop.querySelector(sel);
+    const val = (id) => { const el = q('#' + id); return el ? el.value : ''; };
+    const sync = () => {
+      const f = val('rtFreq');
+      backdrop.querySelectorAll('[data-rt-when]').forEach((el) => { el.hidden = !el.dataset.rtWhen.split(' ').includes(f); });
+      const byMail = val('rtDeliver') === 'mail';
+      backdrop.querySelectorAll('[data-rt-mail]').forEach((el) => { el.hidden = !byMail; });
+    };
+    sync();
+    q('#rtFreq').addEventListener('change', sync);
+    q('#rtDeliver').addEventListener('change', sync);
+    q('[data-rt-cancel]').addEventListener('click', () => P.closeModal());
+    // Saved skills for the picker (best effort; the modal works without them).
+    fetch('/api/veyra/skills').then((r) => r.ok ? r.json() : null).then((d) => {
+      const sel = q('#rtSkill');
+      if (!d || !sel) return;
+      const list = Array.isArray(d.skills) ? d.skills : [];
+      sel.innerHTML = '<option value="">None</option>' + list.map((s) => `<option value="${esc(s.id)}"${s.id === cur.skill ? ' selected' : ''}>${esc(s.name)}${s.agent ? ' · ' + esc(agentMeta(s.agent).name || s.agent) : ''}</option>`).join('');
+    }).catch(() => {});
+    q('#rtSave').addEventListener('click', async () => {
+      const errEl = q('#rtError');
+      const saveBtn = q('#rtSave');
+      const freq = val('rtFreq');
+      const payload = {
+        name: val('rtName').trim(),
+        prompt: val('rtPrompt').trim(),
+        freq,
+        time: val('rtTime') || '09:00',
+        weekday: Number(val('rtWeekday') || 1),
+        everyMinutes: Number(val('rtEvery') || 60),
+        agent: val('rtAgent') || 'veyra',
+        skill: val('rtSkill') || '',
+        deliver: val('rtDeliver') || 'none',
+        deliverTo: val('rtDeliverTo').trim(),
+        enabled: !!(q('#rtEnabled') || {}).checked,
+      };
+      if (freq === 'once') {
+        const raw = val('rtRunAt');
+        const at = raw ? new Date(raw).getTime() : NaN;
+        if (!Number.isFinite(at)) { errEl.textContent = 'Pick a date and time for the one-time run.'; return; }
+        payload.runAt = at;
+      }
+      if (!payload.name) { errEl.textContent = 'Give the routine a name.'; return; }
+      if (!payload.prompt) { errEl.textContent = 'Tell Veyra what to do.'; return; }
+      if (payload.deliver === 'mail' && !payload.deliverTo) { errEl.textContent = 'Add the email address that should receive the result.'; return; }
+      errEl.textContent = '';
+      saveBtn.disabled = true;
+      try {
+        const url = editing ? `/api/veyra/routines/${encodeURIComponent(cur.id)}/update` : '/api/veyra/routines';
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) { const msg = routineErrorText(d, res.status); errEl.textContent = msg; P.toast(msg, 'error'); saveBtn.disabled = false; return; }
+        P.closeModal();
+        P.toast(editing ? 'Routine saved.' : 'Routine created.', 'ok');
+        addActivity('Routine', `${editing ? 'Updated' : 'Created'} “${payload.name}” · ${routineScheduleText(d.routine || payload)}`, 'done');
+        await refreshRoutines();
+      } catch (e) { errEl.textContent = 'Could not save the routine.'; saveBtn.disabled = false; }
+    });
+  }
+  async function runRoutineNow(id) {
+    const r = routinesState.routines.find((x) => x.id === id);
+    if (!r) return;
+    if (!can('veyra')) return openTiers();
+    if (!(routinesState.running || []).includes(id)) routinesState.running = (routinesState.running || []).concat(id);
+    renderRoutines();
+    P.toast(`Running “${r.name}”…`, '');
+    try {
+      const res = await fetch(`/api/veyra/routines/${encodeURIComponent(id)}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) {
+        const msg = (d && d.error) || 'The routine failed.';
+        P.toast(msg, 'error');
+        addActivity('Routine', `${r.name}: ${msg}`, 'error');
+      } else {
+        const out = (d.routine && d.routine.lastOutput) || '';
+        const note = d.deliveryError ? `Ran, but the email failed: ${d.deliveryError}` : (d.delivered ? `Routine ran and emailed the result to ${r.deliverTo}.` : 'Routine ran.');
+        P.toast(note, d.deliveryError ? 'warn' : 'ok');
+        addActivity('Routine', `${r.name} ran`, 'done');
+        const outEl = $('#veyraOutput');
+        if (outEl && out) outEl.innerHTML = `<div class="answer"><div class="tiny faint">Routine · ${esc(r.name)}</div>${P.md(out)}</div>`;
+      }
+    } catch (e) {
+      P.toast('Could not run the routine.', 'error');
+    } finally {
+      routinesState.running = (routinesState.running || []).filter((x) => x !== id);
+      await refreshRoutines();
+    }
+  }
+  async function toggleRoutine(id) {
+    const r = routinesState.routines.find((x) => x.id === id);
+    if (!r) return;
+    if (!r.enabled && r.freq === 'once' && r.lastRun) { P.toast('That one-time routine already ran — pick a new time to re-arm it.', 'warn'); openRoutineModal(r); return; }
+    try {
+      const res = await fetch(`/api/veyra/routines/${encodeURIComponent(id)}/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !r.enabled }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) { P.toast(routineErrorText(d, res.status), 'error'); return; }
+      P.toast(d.routine.enabled ? `“${d.routine.name}” is on.` : `“${d.routine.name}” is paused.`, 'ok');
+      await refreshRoutines();
+    } catch (e) { P.toast('Could not update the routine.', 'error'); }
+  }
+  async function deleteRoutine(id) {
+    const r = routinesState.routines.find((x) => x.id === id);
+    if (!r) return;
+    const ok = await P.confirmDialog({ title: 'Delete routine?', body: `“${esc(r.name)}” will stop running and be removed.`, confirmLabel: 'Delete', danger: true });
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/veyra/routines/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) { P.toast(routineErrorText(d, res.status), 'error'); return; }
+      P.toast('Routine deleted.', 'ok');
+      await refreshRoutines();
+    } catch (e) { P.toast('Could not delete the routine.', 'error'); }
+  }
+
+  // ---- Skills in the agent editor ----
+  function skillErrorText(d, status) {
+    const code = d && d.code;
+    if (code === 'name_required') return 'Give the skill a name.';
+    if (code === 'steps_required') return 'Write the steps for the skill.';
+    if (code === 'exists') return 'A skill with that id already exists — rename it.';
+    if (code === 'not_found' || status === 404) return 'That agent no longer exists.';
+    if (status === 429) return 'Too many changes in a short time. Wait a minute and try again.';
+    return (d && d.error) || 'Could not save the skill.';
+  }
+  async function loadAgentSkills(backdrop) {
+    const listEl = backdrop && backdrop.querySelector('#veSkillList');
+    if (!listEl) return;
+    try {
+      const r = await fetch('/api/veyra/skills?agent=' + encodeURIComponent(currentAgent));
+      const d = await r.json().catch(() => ({}));
+      const list = Array.isArray(d.skills) ? d.skills : [];
+      listEl.innerHTML = list.length ? list.map((s) => `<div class="vx-skill-item" data-skill-id="${esc(s.id)}">
+          <div class="vx-skill-top"><span class="vx-skill-name">${esc(s.name)}</span><button class="vx-skill-del" type="button" data-skill-del="${esc(s.id)}">Delete</button></div>
+          ${s.description ? `<div class="vx-skill-desc">${esc(s.description)}</div>` : ''}
+          <div class="vx-skill-steps">${esc(String(s.steps || '').slice(0, 240))}</div>
+        </div>`).join('') : '<div class="vx-skill-empty">No skills yet. Add one so this agent follows the same steps every time.</div>';
+    } catch (e) { listEl.innerHTML = '<div class="vx-skill-empty">Could not load skills.</div>'; }
+  }
+  function bindAgentSkills(backdrop) {
+    const listEl = backdrop.querySelector('#veSkillList');
+    if (!listEl) return;
+    loadAgentSkills(backdrop);
+    listEl.addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-skill-del]');
+      if (!del) return;
+      try {
+        const res = await fetch('/api/veyra/skills/' + encodeURIComponent(del.dataset.skillDel), { method: 'DELETE' });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) { P.toast(skillErrorText(d, res.status), 'error'); return; }
+        P.toast('Skill deleted.', 'ok');
+        await loadAgentSkills(backdrop);
+      } catch (err) { P.toast('Could not delete the skill.', 'error'); }
+    });
+    const addBtn = backdrop.querySelector('#veSkillAdd');
+    if (addBtn) addBtn.addEventListener('click', async () => {
+      const name = (backdrop.querySelector('#veSkillName') || {}).value || '';
+      const description = (backdrop.querySelector('#veSkillDesc') || {}).value || '';
+      const steps = (backdrop.querySelector('#veSkillSteps') || {}).value || '';
+      if (!name.trim()) { P.toast('Give the skill a name.', 'warn'); return; }
+      if (!steps.trim()) { P.toast('Write the steps for the skill.', 'warn'); return; }
+      addBtn.disabled = true;
+      try {
+        const res = await fetch('/api/veyra/skills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: currentAgent, name: name.trim(), description: description.trim(), steps: steps.trim() }) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !d.ok) { P.toast(skillErrorText(d, res.status), 'error'); return; }
+        const clear = (id) => { const el = backdrop.querySelector('#' + id); if (el) el.value = ''; };
+        clear('veSkillName'); clear('veSkillDesc'); clear('veSkillSteps');
+        P.toast(`Skill “${d.skill.name}” added — this agent will follow it when it applies.`, 'ok');
+        await loadAgentSkills(backdrop);
+      } catch (err) { P.toast('Could not save the skill.', 'error'); }
+      finally { addBtn.disabled = false; }
+    });
+  }
+
+  // Saved skills for an agent, shaped like the server's SkillCore.promptFor block.
+  async function veyraSkillsPrompt(agentId, max = 4000) {
+    try {
+      const r = await fetch('/api/veyra/skills?agent=' + encodeURIComponent(agentId || currentAgent || 'veyra'));
+      if (!r.ok) return '';
+      const d = await r.json().catch(() => ({}));
+      const list = Array.isArray(d.skills) ? d.skills : [];
+      if (!list.length) return '';
+      const text = 'Skills (saved procedures for this agent; follow them when they apply):\n\n' + list.map((sk) => `### ${sk.name}${sk.description ? ' — ' + sk.description : ''}\n${sk.steps}`).join('\n\n');
+      return text.length > max ? text.slice(0, Math.max(0, max - 2)) + '\n…' : text;
+    } catch (e) { return ''; }
+  }
+
+  function initVeyraOps() {
+    const readBtn = $('#veyraReadAloud');
+    if (readBtn) readBtn.addEventListener('click', () => speakVeyra(veyraSpeakableText()));
+    const newBtn = $('#veyraRoutineNew');
+    if (newBtn) newBtn.addEventListener('click', () => openRoutineModal(null));
+    const refBtn = $('#veyraRoutineRefresh');
+    if (refBtn) refBtn.addEventListener('click', async () => { await refreshRoutines(); await refreshApprovals(); P.toast('Refreshed.', 'ok'); });
+    const rList = $('#veyraRoutineList');
+    if (rList) rList.addEventListener('click', (e) => {
+      const run = e.target.closest('[data-routine-run]'); if (run) { runRoutineNow(run.dataset.routineRun); return; }
+      const edit = e.target.closest('[data-routine-edit]'); if (edit) { openRoutineModal(routinesState.routines.find((x) => x.id === edit.dataset.routineEdit) || null); return; }
+      const tog = e.target.closest('[data-routine-toggle]'); if (tog) { toggleRoutine(tog.dataset.routineToggle); return; }
+      const del = e.target.closest('[data-routine-del]'); if (del) { deleteRoutine(del.dataset.routineDel); return; }
+    });
+    const rulesEl = $('#veyraApprovalRules');
+    if (rulesEl) rulesEl.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-approval-rule]');
+      if (sel) setApprovalRule(sel.dataset.approvalRule, sel.value);
+    });
+    const aList = $('#veyraApprovalList');
+    if (aList) aList.addEventListener('click', (e) => {
+      const ap = e.target.closest('[data-approval-approve]'); if (ap) { decideApproval(ap.dataset.approvalApprove, 'approve'); return; }
+      const dn = e.target.closest('[data-approval-deny]'); if (dn) { decideApproval(dn.dataset.approvalDeny, 'deny'); return; }
+    });
+    renderApprovals();
+    renderRoutines();
+    refreshApprovals();
+    refreshRoutines();
+    try { window.addEventListener('beforeunload', () => { if (window.speechSynthesis) window.speechSynthesis.cancel(); }); } catch (e) {}
+    // Keep the approval queue fresh while the tab is open.
+    setInterval(() => { if (document.visibilityState === 'visible' && can('veyra')) refreshApprovals(); }, 30000);
   }
 
   function init() {

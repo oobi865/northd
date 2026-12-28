@@ -21,6 +21,9 @@ jobs:
           node --check server/mail-core.js
           node --check server/cloud-core.js
           node --check server/agent-core.js
+          node --check server/routine-core.js
+          node --check server/skill-core.js
+          node --check server/approval-core.js
           node --check NorthD/app.js
           node --check NorthD/veyra-ui.js
       - name: Verify cloud, call, and command endpoints are wired
@@ -47,6 +50,17 @@ jobs:
           grep -q "clickAgentCommand" NorthD/app.js
           grep -q "parseWhatsAppCommand" NorthD/app.js
           grep -q "searchVeyraNumbers" NorthD/app.js
+          grep -q "/api/veyra/routines" server/server.js
+          grep -q "/api/veyra/skills" server/server.js
+          grep -q "/api/veyra/approvals" server/server.js
+          grep -q "runVeyraRoutine" server/server.js
+          grep -q "executeApproval" server/server.js
+          grep -q "veyraReadAloud" NorthD/app.js
+          grep -q "veyraRoutineNew" NorthD/app.js
+          grep -q "veyraApprovals" NorthD/app.js
+          grep -q "noteApprovalQueued" NorthD/app.js
+          grep -q "openRoutineModal" NorthD/app.js
+          grep -q "bindAgentSkills" NorthD/app.js
       - name: Run the test suite
         run: |
           node tests/commands.test.mjs
@@ -56,5 +70,6 @@ jobs:
           node tests/mail_core.test.mjs
           node tests/cloud_core.test.mjs
           node tests/agent_core.test.mjs
+          node tests/veyra_ops_core.test.mjs
           node tests/server_endpoints.test.mjs
           node tests/ui.test.mjs

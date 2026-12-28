@@ -1,5 +1,40 @@
 # Changelog
 ## Unreleased
+- Veyra parity pass against Grok Bot and Hermes Agent — routines, skills,
+  approvals and read-aloud:
+  - **Routines** (`server/routine-core.js`, `DATA_DIR/veyra/routines.json`):
+    server-side scheduled prompts (manual, once, daily, weekly, every N
+    minutes) that run while NorthD is closed via a 20-second runner
+    (`startRoutineRunner`, `NORTHD_ROUTINE_RUNNER=0` disables it), with
+    per-routine agent, optional skill, optional email delivery through Veyra
+    Mail, run-now, last output/error, and memory write-back. API:
+    `GET/POST /api/veyra/routines`, `POST /api/veyra/routines/:id/update`,
+    `DELETE /api/veyra/routines/:id`, `POST /api/veyra/routines/:id/run`.
+  - **Skills** (`server/skill-core.js`, `DATA_DIR/veyra/skills.json`):
+    per-agent saved procedures (unique slug id, name, description, steps)
+    injected into `POST /api/chat` when it carries `agent`, into the Veyra
+    run prompt, and into routines. API: `GET/POST /api/veyra/skills`,
+    `POST /api/veyra/skills/:id/update`, `DELETE /api/veyra/skills/:id`.
+  - **Approvals** (`server/approval-core.js`, `DATA_DIR/veyra/approvals.json`):
+    per-action rules (`call`, `mail`, `whatsapp`, `buy_number`,
+    `release_number`, `shell`; default `auto`, opt-in `ask`) and a pending
+    queue. With `ask`, the action endpoint returns `428 approval_required`
+    instead of acting; approve runs the queued payload once through the same
+    core and returns its real result, deny discards it; 30-minute expiry,
+    tokens stripped, `409 already_decided` on a second decision. API:
+    `GET /api/veyra/approvals`, `POST /api/veyra/approvals/rules`,
+    `POST /api/veyra/approvals/:id/approve|deny`,
+    `POST /api/veyra/approvals/clear`. `/api/status` adds
+    `veyra:{routines, skills, pendingApprovals, approvalRules}`.
+  - **UI**: Read aloud button (`#veyraReadAloud`), Approvals card (rule
+    selects per action + pending cards with Approve/Deny), Routines card
+    (list with schedule, last output, Run now / Edit / Pause / Delete, and a
+    create/edit modal), skills section in the agent editor, and 428 handling
+    in call, mail, WhatsApp, number buy/release and cloud-run flows.
+  - Tests: new `tests/veyra_ops_core.test.mjs` (82), +68 in
+    `server_endpoints` (123 → 191, with a mock model + mock Twilio server for
+    routine runs, skills-in-prompt and approval flows), +35 in `ui`
+    (152 → 187) → 742 checks across ten suites (557 before this wave).
 - Twilio billing / account problems are now diagnosed and shown instead of a
   bare "Twilio needed": `server/call-core.js` adds `classifyTwilioError`
   (error codes 10001, 20005, 21472, 30002, 10002, 21404, 21422, 21421, 20003,
