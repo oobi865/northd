@@ -1,0 +1,7 @@
+{
+  "name": "NorthD cloud computer",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:20",
+  "forwardPorts": [8787],
+  "portsAttributes": { "8787": { "label": "NorthD", "onAutoForward": "openBrowser" } },
+  "postStartCommand": "nohup node server/server.js > /tmp/northd.log 2>&1 &"
+}
