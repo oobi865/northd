@@ -80,8 +80,18 @@
 
   // Everything else goes under Options, with names that say what they do.
   var opts = el('details', 'vx-opts', '<summary>Options</summary>');
+  // Agent bar stays visible right under the header: pick, edit, or create one.
   var agentRow = $('veyraAgentSelect') && $('veyraAgentSelect').closest('.row');
-  if (agentRow) { agentRow.classList.add('vx-agent'); opts.appendChild(agentRow); }
+  if (agentRow) {
+    agentRow.classList.add('vx-agent');
+    var bar = el('div', 'vx-agentbar');
+    var lab = el('label', 'vx-agentlab', 'Agent');
+    lab.setAttribute('for', 'veyraAgentSelect');
+    agentRow.querySelector('label') && agentRow.querySelector('label').remove();
+    agentRow.insertBefore(lab, agentRow.firstChild);
+    bar.appendChild(agentRow);
+    if (head && head.nextSibling) panel.insertBefore(bar, head.nextSibling); else panel.insertBefore(bar, panel.firstChild);
+  }
   relabel('veyraSandbox', 'Run commands in a Docker container', 'Off = commands run on your real machine');
   relabel('veyraComputer', 'Run commands written in the task', 'Web mode: a ```block``` or run: line gets executed first');
   relabel('veyraPlan', 'Show a checklist', 'Web mode only');

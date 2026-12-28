@@ -25,7 +25,7 @@ const AuthCore = require('./auth-core');
 const CallCore = require('./call-core');
 const CloudCore = require('./cloud-core');
 const MailCore = require('./mail-core');
-
+const AgentCore = require('./agent-core');
 const ROOT = path.resolve(__dirname, '..');
 const ARTIFACTS = path.join(ROOT, 'NorthD', 'Apple', 'dist');
 const DATA_DIR = process.env.NORTHD_DATA_DIR || path.join(__dirname, 'data');
@@ -1300,7 +1300,7 @@ function serveStatic(req, res, url) {
   });
 }
 
-const AUTH_FILE = path.join(__dirname, 'data', 'auth.json');
+const AUTH_FILE = path.join(DATA_DIR, 'auth.json');
 function loadAuth() { try { const a = JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8')); return { users: a.users || {}, sessions: a.sessions || {} }; } catch { return { users: {}, sessions: {} }; } }
 function saveAuth(a) { try { fs.mkdirSync(path.dirname(AUTH_FILE), { recursive: true }); fs.writeFileSync(AUTH_FILE, JSON.stringify(a, null, 2)); } catch (e) { /* ignore */ } }
 function findUser(auth, username) { return auth.users[String(username || '').toLowerCase()] || null; }
@@ -1323,7 +1323,7 @@ function loginLimited(key) {
   return e.count > 10;
 }
 
-const POLL_FILE = path.join(__dirname, 'data', 'poll.json');
+const POLL_FILE = path.join(DATA_DIR, 'poll.json');
 function loadPollJobs() { try { const a = JSON.parse(fs.readFileSync(POLL_FILE, 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } }
 function savePollJobs(jobs) { try { fs.mkdirSync(path.dirname(POLL_FILE), { recursive: true }); fs.writeFileSync(POLL_FILE, JSON.stringify(jobs, null, 2)); } catch (e) { /* ignore */ } }
 
@@ -1498,8 +1498,67 @@ function rememberCall(call) {
   saveCalls(list);
   return record;
 }
+// ---- Real phone numbers + WhatsApp ---------------------------------------
+const NUMBERS_FILE = path.join(process.env.NORTHD_DATA_DIR || path.join(__dirname, 'data'), 'numbers.json');
+function loadNumbers() { try { const a = JSON.parse(fs.readFileSync(NUMBERS_FILE, 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } }
+function saveNumbers(list) { try { fs.mkdirSync(path.dirname(NUMBERS_FILE), { recursive: true }); fs.writeFileSync(NUMBERS_FILE, JSON.stringify(list.slice(0, 50), null, 2)); } catch (e) { /* ignore */ } }
+function numbersEnv() {
+  // A number bought through NorthD becomes the caller ID when TWILIO_FROM_NUMBER is unset.
+  const owned = loadNumbers().find((n) => n && n.number);
+  return Object.assign({}, process.env, { TWILIO_FROM_NUMBER: String(process.env.TWILIO_FROM_NUMBER || '').trim() || (owned ? owned.number : '') });
+}
+async function handleNumbersStatus(req, res) {
+  const auth = CallCore.providerAuth(process.env);
+  const waToken = String(process.env.WHATSAPP_TOKEN || '').trim(), waPhone = String(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+  return sendJson(res, 200, {
+    configured: auth.configured,
+    missing: auth.missing,
+    owned: loadNumbers(),
+    whatsapp: { configured: Boolean(waToken && waPhone), missing: [!waToken && 'WHATSAPP_TOKEN', !waPhone && 'WHATSAPP_PHONE_NUMBER_ID'].filter(Boolean), linkMode: true },
+  });
+}
+async function handleNumbersSearch(req, res) {
+  if (!rateLimit(req, 20, 'numbers-search')) return sendJson(res, 429, { error: 'Too many searches. Wait a minute and try again.' });
+  let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const r = await CallCore.searchAvailableNumbers(body, { env: process.env });
+  if (!r.ok) return sendJson(res, r.status || 502, { error: r.error, code: r.code, missing: r.missing });
+  return sendJson(res, 200, r);
+}
+async function handleNumbersBuy(req, res) {
+  if (!rateLimit(req, 6, 'numbers-buy')) return sendJson(res, 429, { error: 'Too many number purchases. Wait a minute and try again.' });
+  let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const r = await CallCore.buyNumber(body, { env: process.env });
+  if (!r.ok) return sendJson(res, r.status || 502, { error: r.error, code: r.code, missing: r.missing, plan: r.plan });
+  const list = loadNumbers();
+  if (!list.some((n) => n.number === r.number.number)) list.unshift({ sid: r.number.sid, number: r.number.number, friendlyName: r.number.friendlyName, locality: r.number.locality, region: r.number.region, country: r.number.country, capabilities: r.number.capabilities, boughtAt: Date.now() });
+  saveNumbers(list);
+  return sendJson(res, 200, { ok: true, number: r.number, owned: loadNumbers(), callerId: numbersEnv().TWILIO_FROM_NUMBER === r.number.number });
+}
+async function handleNumbersRelease(req, res) {
+  if (!rateLimit(req, 10, 'numbers-release')) return sendJson(res, 429, { error: 'Too many requests. Wait a minute and try again.' });
+  let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const r = await CallCore.releaseNumber(body && body.sid, { env: process.env, confirm: body && body.confirm === true });
+  if (!r.ok) return sendJson(res, r.status || 502, { error: r.error, code: r.code, missing: r.missing });
+  saveNumbers(loadNumbers().filter((n) => n.sid !== r.sid));
+  return sendJson(res, 200, { ok: true, sid: r.sid, owned: loadNumbers() });
+}
+async function handleWhatsAppPreview(req, res) {
+  if (!rateLimit(req, 30, 'whatsapp-preview')) return sendJson(res, 429, { error: 'Too many requests. Wait a minute and try again.' });
+  let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const link = CallCore.whatsappLink(body || {});
+  if (!link.ok) return sendJson(res, 400, { error: link.error, code: 'invalid_phone' });
+  const waToken = String(process.env.WHATSAPP_TOKEN || '').trim(), waPhone = String(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+  return sendJson(res, 200, { ok: true, to: link.to, toMasked: CallCore.maskPhone(link.to), message: link.message, link: link.url, apiConfigured: Boolean(waToken && waPhone) });
+}
+async function handleWhatsAppSend(req, res) {
+  if (!rateLimit(req, 10, 'whatsapp-send')) return sendJson(res, 429, { error: 'Too many WhatsApp messages. Wait a minute and try again.' });
+  let body; try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const r = await CallCore.sendWhatsApp(body, { env: process.env });
+  if (!r.ok) return sendJson(res, r.status || 502, { error: r.error, code: r.code, missing: r.missing, plan: r.plan, link: r.link });
+  return sendJson(res, 200, { ok: true, to: r.to, toMasked: r.toMasked, id: r.id, link: r.link });
+}
 async function handleCallStatus(req, res) {
-  return sendJson(res, 200, CallCore.publicStatus(process.env));
+  return sendJson(res, 200, CallCore.publicStatus(numbersEnv()));
 }
 async function handleCallList(req, res) {
   return sendJson(res, 200, { calls: loadCalls().map(publicCall) });
@@ -1509,11 +1568,11 @@ async function handleCallCreate(req, res) {
   let body;
   try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   if (body && body.preview === true) {
-    const preview = CallCore.previewCall(body, process.env);
+    const preview = CallCore.previewCall(body, numbersEnv());
     if (!preview.ok) return sendJson(res, preview.status, { error: preview.error, code: preview.code, missing: preview.missing || undefined, plan: preview.plan || undefined });
     return sendJson(res, 200, { ok: true, preview: true, needsConfirm: true, plan: preview.plan });
   }
-  const result = await CallCore.placeCall(body, { env: process.env });
+  const result = await CallCore.placeCall(body, { env: numbersEnv() });
   if (!result.ok) {
     return sendJson(res, result.status, {
       error: result.error,
@@ -1530,7 +1589,7 @@ async function handleCallEnd(req, res) {
   let body;
   try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   const sid = String((body && body.sid) || '');
-  const result = await CallCore.endCall(sid, { env: process.env });
+  const result = await CallCore.endCall(sid, { env: numbersEnv() });
   if (!result.ok) return sendJson(res, result.status, { error: result.error, code: result.code });
   const list = loadCalls();
   const idx = list.findIndex((c) => c.sid === sid);
@@ -1542,7 +1601,7 @@ async function handleCallRefresh(req, res) {
   let body;
   try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   const sid = String((body && body.sid) || '');
-  const result = await CallCore.fetchCallStatus(sid, { env: process.env });
+  const result = await CallCore.fetchCallStatus(sid, { env: numbersEnv() });
   if (!result.ok) return sendJson(res, result.status, { error: result.error, code: result.code });
   const list = loadCalls();
   const idx = list.findIndex((c) => c.sid === sid);
@@ -1745,61 +1804,71 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  const VEYRA_DIR = path.join(ROOT, 'NorthD', 'veyra');
-  const VEYRA_AGENTS_DIR = path.join(VEYRA_DIR, 'agents');
-  const VEYRA_FILES = { identity: 'identity.md', soul: 'soul.md', memory: 'memory.md' };
-  const VEYRA_AGENT_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-  function veAgentsIndex() { try { const arr = JSON.parse(fs.readFileSync(path.join(VEYRA_AGENTS_DIR, 'index.json'), 'utf8')); return Array.isArray(arr) ? arr : []; } catch (e) { return []; } }
-  function veAgentDir(id) { return id === 'veyra' ? VEYRA_DIR : path.join(VEYRA_AGENTS_DIR, id); }
-  function veReadAgent(id, name) { try { return fs.readFileSync(path.join(veAgentDir(id), VEYRA_FILES[name]), 'utf8'); } catch (e) { return ''; } }
-  function veAgentMeta(id) { if (id === 'veyra') return { id: 'veyra', name: 'Veyra', default: true }; const e = veAgentsIndex().find((x) => x && x.id === id); return e || { id, name: id }; }
+  // Veyra agents: per-deployment store in DATA_DIR, seeded from NorthD/veyra.
+  // People create their own agents from the UI, ClickGPT commands, or by
+  // asking Veyra; agents remember who created them and built-ins can't be deleted.
+  const VEYRA_STORE = AgentCore.createAgentStore({
+    dataDir: DATA_DIR,
+    seedDir: path.join(ROOT, 'NorthD', 'veyra', 'agents'),
+    veyraDir: path.join(ROOT, 'NorthD', 'veyra'),
+  });
+  function veOwner(data, urlObj) {
+    const token = String((data && data.token) || (urlObj && urlObj.searchParams.get('token')) || '').trim();
+    if (!token) return 'local';
+    const u = getSessionUser(loadAuth(), token);
+    return u ? u.username : 'local';
+  }
+  function veFail(res, r) {
+    const payload = { error: r.error || 'Agent request failed' };
+    if (r.code) payload.code = r.code;
+    return sendJson(res, r.status || 400, payload);
+  }
   if (req.method === 'GET' && url.pathname === '/api/veyra/agents') {
-    const list = [{ id: 'veyra', name: 'Veyra', default: true }].concat(veAgentsIndex().filter((e) => e && e.id && e.id !== 'veyra'));
-    return sendJson(res, 200, list);
+    return sendJson(res, 200, VEYRA_STORE.list());
   }
   if (req.method === 'GET' && url.pathname === '/api/veyra/agent') {
     const id = new URLSearchParams(url.search).get('agent') || 'veyra';
-    if (!VEYRA_AGENT_ID.test(id)) return sendJson(res, 400, { error: 'bad agent id' });
-    return sendJson(res, 200, Object.assign({ id }, veAgentMeta(id), { identity: veReadAgent(id, 'identity'), soul: veReadAgent(id, 'soul'), memory: veReadAgent(id, 'memory') }));
+    if (!AgentCore.validId(id)) return sendJson(res, 400, { error: 'bad agent id' });
+    const agent = VEYRA_STORE.get(id);
+    if (!agent) return sendJson(res, 404, { error: 'unknown agent' });
+    return sendJson(res, 200, agent);
   }
   if (req.method === 'POST' && url.pathname === '/api/veyra/agent') {
-    let body = ''; for await (const chunk of req) body += chunk;
-    let data = null; try { data = JSON.parse(body); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
     const agent = String((data && data.agent) || 'veyra'), name = data && data.name, content = data && data.content;
-    if (!VEYRA_AGENT_ID.test(agent)) return sendJson(res, 400, { error: 'bad agent id' });
-    if (!VEYRA_FILES[name] || typeof content !== 'string') return sendJson(res, 400, { error: 'name/content required' });
-    if (agent !== 'veyra' && !veAgentsIndex().some((e) => e && e.id === agent)) return sendJson(res, 404, { error: 'unknown agent' });
-    try { fs.mkdirSync(veAgentDir(agent), { recursive: true }); fs.writeFileSync(path.join(veAgentDir(agent), VEYRA_FILES[name]), content); return sendJson(res, 200, { ok: true, agent, name }); }
-    catch (e) { return sendJson(res, 500, { error: 'Write failed' }); }
+    const r = VEYRA_STORE.saveFile(agent, name, content, { owner: veOwner(data, url) });
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 200, { ok: true, agent: r.agent, name: r.name });
   }
   if (req.method === 'POST' && url.pathname === '/api/veyra/agents') {
-    let body = ''; for await (const chunk of req) body += chunk;
-    let data = null; try { data = JSON.parse(body); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const id = String((data && data.id) || '').trim(), name = String((data && data.name) || '').trim();
-    if (!VEYRA_AGENT_ID.test(id) || id === 'veyra') return sendJson(res, 400, { error: 'bad id' });
-    if (!name) return sendJson(res, 400, { error: 'name required' });
-    if (veAgentsIndex().some((e) => e && e.id === id)) return sendJson(res, 409, { error: 'exists' });
-    try {
-      const bd = path.join(VEYRA_AGENTS_DIR, id); fs.mkdirSync(bd, { recursive: true });
-      fs.writeFileSync(path.join(bd, 'identity.md'), `# ${name} — identity
-
-Name: ${name}.
-Role: a Veyra agent. Run jobs within the enabled permissions; be concise, cite sources, and say plainly when you can't answer.
-`);
-      fs.writeFileSync(path.join(bd, 'soul.md'), `# ${name} — soul / voice
-
-Plain, concise, honest-first. No filler or hype. Ask one sharp question if ambiguous, or state an assumption and proceed. Let the user edit or clear memory.
-`);
-      fs.writeFileSync(path.join(bd, 'memory.md'), `# ${name} — persistent memory
-
-Read before each job; append after each job. The user can edit or clear this.
-
-## Jobs
-<!-- Jobs are appended automatically: date, task, outcome. -->
-`);
-      const idx = veAgentsIndex(); idx.push({ id, name }); fs.writeFileSync(path.join(VEYRA_AGENTS_DIR, 'index.json'), JSON.stringify(idx, null, 2));
-      return sendJson(res, 200, { ok: true, id });
-    } catch (e) { return sendJson(res, 500, { error: 'Write failed' }); }
+    if (!rateLimit(req, 60, 'agents-create')) return sendJson(res, 429, { error: 'Too many agent changes. Wait a minute and try again.', code: 'rate_limited' });
+    let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const r = VEYRA_STORE.create({
+      id: data && data.id,
+      name: data && data.name,
+      description: data && data.description,
+      persona: data && (data.persona != null ? data.persona : data.identity),
+      creator: data && data.creator === 'veyra' ? 'veyra' : 'user',
+      owner: veOwner(data, url),
+    });
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 201, { ok: true, id: r.agent.id, agent: r.agent });
+  }
+  if (req.method === 'POST' && /^\/api\/veyra\/agents\/[^/]+\/update$/.test(url.pathname)) {
+    const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+    if (!rateLimit(req, 60, 'agents-update')) return sendJson(res, 429, { error: 'Too many agent changes. Wait a minute and try again.', code: 'rate_limited' });
+    let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
+    const r = VEYRA_STORE.updateMeta(id, { name: data && data.name, description: data && data.description }, { owner: veOwner(data, url) });
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 200, { ok: true, agent: r.agent });
+  }
+  if (req.method === 'DELETE' && /^\/api\/veyra\/agents\/[^/]+$/.test(url.pathname)) {
+    const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+    if (!rateLimit(req, 60, 'agents-delete')) return sendJson(res, 429, { error: 'Too many agent changes. Wait a minute and try again.', code: 'rate_limited' });
+    let data = null; try { data = await readBody(req); } catch (e) { data = {}; }
+    const r = VEYRA_STORE.remove(id, { owner: veOwner(data, url) });
+    if (!r.ok) return veFail(res, r);
+    return sendJson(res, 200, { ok: true, id: r.id });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/auth/register') {
@@ -1895,6 +1964,12 @@ Read before each job; append after each job. The user can edit or clear this.
   if (req.method === 'POST' && url.pathname === '/api/calls/end') return handleCallEnd(req, res);
   if (req.method === 'POST' && url.pathname === '/api/calls/refresh') return handleCallRefresh(req, res);
   if (req.method === 'POST' && url.pathname === '/api/calls/clear') return handleCallClear(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/calls/numbers') return handleNumbersStatus(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/calls/numbers/search') return handleNumbersSearch(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/calls/numbers/buy') return handleNumbersBuy(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/calls/numbers/release') return handleNumbersRelease(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/whatsapp/preview') return handleWhatsAppPreview(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/whatsapp/send') return handleWhatsAppSend(req, res);
   if (req.method === 'GET' && url.pathname === '/api/mail/status') return handleMailStatus(req, res);
   if (req.method === 'GET' && url.pathname === '/api/mail') return handleMailList(req, res);
   if (req.method === 'POST' && url.pathname === '/api/mail') return handleMailCreate(req, res);

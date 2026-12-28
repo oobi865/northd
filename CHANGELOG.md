@@ -1,5 +1,33 @@
 # Changelog
 ## Unreleased
+- Veyra agents anyone can create (and Veyra can create too): new
+  `server/agent-core.js` stores agents in `DATA_DIR/veyra/agents/<id>/`
+  (seeded with built-ins Veyra, Scout, Scribe; never written into the repo).
+  Agents record `owner` (signed-in username or `local`), `creator`
+  (`user`/`veyra`/`builtin`), description and timestamps. New/updated API:
+  `POST /api/veyra/agents` (optional id → auto-unique slug, persona,
+  description, `201`), `POST /api/veyra/agents/:id/update`,
+  `DELETE /api/veyra/agents/:id` (built-ins `403 builtin_agent`), ownership
+  checks (`403 forbidden`), rate limits. UI: a visible Agent bar under the
+  Veyra header (select, Edit, **+ New agent**), richer create modal (name, id,
+  description, persona), editor shows creator and a Delete button for
+  user-created agents. ClickGPT: `/agents`, `/agent create <name> | <persona>`,
+  `!agents`, `!agent create …`, `!newagent …`; the Veyra task box understands
+  `create an agent named Tutor that …`. Auth and poll stores now respect
+  `NORTHD_DATA_DIR`.
+- Real Veyra phone number: buy a real Twilio number in the Veyra tab (**Your
+  Veyra number**, or `/number`): search by country/area code, **Buy** (confirm
+  — Twilio bills your account), **Release** (confirm). The bought number is
+  saved in `DATA_DIR/numbers.json` and becomes Veyra's caller ID when
+  `TWILIO_FROM_NUMBER` is unset. Endpoints: `GET /api/calls/numbers`,
+  `POST /api/calls/numbers/search`, `POST /api/calls/numbers/buy`,
+  `POST /api/calls/numbers/release`.
+- WhatsApp: **Send on WhatsApp** in the call card, `/whatsapp +966… <message>`,
+  `!whatsapp …`, or `whatsapp +966… <message>` in the task box. Always
+  confirms first. Opens `https://wa.me/<number>?text=<message>` with the
+  message ready (no API key), or sends directly through the WhatsApp Cloud
+  API when `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` are set. Endpoints:
+  `POST /api/whatsapp/preview`, `POST /api/whatsapp/send`.
 - Veyra Mail (own domain only): Veyra can now send email from a mailbox on a
   domain you own — default `veyra@northd.email` — never gmail.com, hotmail.com
   or another consumer mailbox (refused with `consumer_domain`). New

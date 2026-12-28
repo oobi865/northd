@@ -354,6 +354,7 @@ function providerMessage(data, fallback) {
   if (!data) return fallback;
   if (typeof data.message === 'string' && data.message.trim()) return data.message.trim();
   if (typeof data.error_message === 'string' && data.error_message.trim()) return data.error_message.trim();
+  if (data.error && typeof data.error.message === 'string' && data.error.message.trim()) return data.error.message.trim();
   return fallback;
 }
 
@@ -504,6 +505,146 @@ async function fetchCallStatus(sid, { env = process.env, fetchImpl = fetch, time
   };
 }
 
+// ---- Real phone numbers + WhatsApp -------------------------------------
+// Credentials for account-level number management (does not require a From number).
+function providerAuth(env = process.env) {
+  const cfg = getConfig(env);
+  const missing = [];
+  if (!cfg.sid) missing.push('TWILIO_ACCOUNT_SID');
+  if (!cfg.authPass) missing.push(String(env.TWILIO_API_KEY || '').trim() ? 'TWILIO_API_SECRET' : 'TWILIO_AUTH_TOKEN');
+  return { sid: cfg.sid, authUser: cfg.authUser, authPass: cfg.authPass, base: cfg.base, configured: missing.length === 0, missing, provider: 'twilio' };
+}
+const COUNTRY_RE = /^[A-Z]{2}$/;
+const CAPABILITIES = ['voice', 'sms', 'mms'];
+function normalizeCountry(value) {
+  const c = String(value == null ? '' : value).trim().toUpperCase();
+  return COUNTRY_RE.test(c) ? c : 'US';
+}
+function sanitizeAreaCode(value) {
+  return String(value == null ? '' : value).replace(/[^0-9]/g, '').slice(0, 6);
+}
+function publicNumber(n) {
+  if (!n) return null;
+  return {
+    sid: n.sid || '',
+    number: n.number || '',
+    masked: maskPhone(n.number || ''),
+    friendlyName: n.friendlyName || n.number || '',
+    locality: n.locality || '',
+    region: n.region || '',
+    country: n.country || '',
+    capabilities: n.capabilities || { voice: true, sms: true, mms: false },
+  };
+}
+function mapTwilioNumber(d) {
+  const caps = d.capabilities || {};
+  return publicNumber({
+    sid: d.sid || '',
+    number: d.phone_number || d.phoneNumber || '',
+    friendlyName: d.friendly_name || d.friendlyName || d.phone_number || '',
+    locality: d.locality || '',
+    region: d.region || '',
+    country: d.iso_country || d.country_code || '',
+    capabilities: { voice: caps.voice !== false, sms: caps.sms !== false, mms: Boolean(caps.mms) },
+  });
+}
+// Search Twilio's inventory for a real number you can buy and use for calls/SMS.
+async function searchAvailableNumbers(input, { env = process.env, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  const auth = providerAuth(env);
+  if (!auth.configured) return { ok: false, status: 503, code: 'calls_not_configured', error: 'Add Twilio credentials to buy a real number.', missing: auth.missing };
+  const country = normalizeCountry(input && input.country);
+  const area = sanitizeAreaCode(input && input.areaCode);
+  const limit = Math.min(20, Math.max(1, Number(input && input.limit) || 8));
+  const qs = new URLSearchParams();
+  if (area) qs.set('AreaCode', area);
+  qs.set('VoiceEnabled', 'true');
+  qs.set('PageSize', String(limit));
+  const r = await twilioRequest(auth, `/AvailablePhoneNumbers/${country}/Local.json?${qs.toString()}`, { method: 'GET', timeoutMs, fetchImpl });
+  if (!r.ok) return { ok: false, status: 502, code: 'provider_error', error: `Twilio could not search numbers: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400) };
+  const list = Array.isArray(r.data && r.data.available_phone_numbers) ? r.data.available_phone_numbers : [];
+  return { ok: true, country, areaCode: area, numbers: list.map(mapTwilioNumber).filter((n) => n.number && n.capabilities.voice) };
+}
+// Numbers already owned by this Twilio account.
+async function listOwnedNumbers({ env = process.env, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  const auth = providerAuth(env);
+  if (!auth.configured) return { ok: false, status: 503, code: 'calls_not_configured', error: 'Add Twilio credentials to see your numbers.', missing: auth.missing };
+  const r = await twilioRequest(auth, '/IncomingPhoneNumbers.json?PageSize=50', { method: 'GET', timeoutMs, fetchImpl });
+  if (!r.ok) return { ok: false, status: 502, code: 'provider_error', error: `Twilio could not list numbers: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400) };
+  const list = Array.isArray(r.data && r.data.incoming_phone_numbers) ? r.data.incoming_phone_numbers : [];
+  return { ok: true, numbers: list.map(mapTwilioNumber).filter((n) => n.number) };
+}
+// Buy a real number (E.164) for the account. Costs money: callers must confirm.
+async function buyNumber(input, { env = process.env, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  const number = normalizePhone(input && input.number);
+  if (!number) return { ok: false, status: 400, code: 'invalid_phone', error: 'Pick a number from the search results first.' };
+  const auth = providerAuth(env);
+  if (!auth.configured) return { ok: false, status: 503, code: 'calls_not_configured', error: 'Add Twilio credentials to buy a real number.', missing: auth.missing };
+  if (!(input && input.confirm === true)) {
+    return { ok: false, status: 428, code: 'confirmation_required', error: 'Confirm the number purchase before it is bought.', plan: { number, masked: maskPhone(number) } };
+  }
+  const form = { PhoneNumber: number };
+  if (input && input.friendlyName) form.FriendlyName = String(input.friendlyName).slice(0, 60);
+  const r = await twilioRequest(auth, '/IncomingPhoneNumbers.json', { method: 'POST', form, timeoutMs, fetchImpl });
+  if (!r.ok) return { ok: false, status: 502, code: 'provider_error', error: `Twilio could not buy the number: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400) };
+  return { ok: true, number: mapTwilioNumber(r.data || { phone_number: number }) };
+}
+// Release a number so it stops billing.
+async function releaseNumber(sid, { env = process.env, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  const id = String(sid || '').trim();
+  if (!/^PN[A-Za-z0-9]{10,40}$/.test(id)) return { ok: false, status: 400, code: 'invalid_number_sid', error: 'A valid Twilio number SID is required.' };
+  const auth = providerAuth(env);
+  if (!auth.configured) return { ok: false, status: 503, code: 'calls_not_configured', error: 'Add Twilio credentials first.', missing: auth.missing };
+  if (!(arguments[1] && arguments[1].confirm === true)) return { ok: false, status: 428, code: 'confirmation_required', error: 'Confirm releasing this number first.' };
+  const r = await twilioRequest(auth, `/IncomingPhoneNumbers/${encodeURIComponent(id)}.json`, { method: 'DELETE', timeoutMs, fetchImpl });
+  if (!r.ok && r.status !== 404) return { ok: false, status: 502, code: 'provider_error', error: `Twilio could not release the number: ${providerMessage(r.data, r.error || `HTTP ${r.status}`)}`.slice(0, 400) };
+  return { ok: true, sid: id };
+}
+// WhatsApp: wa.me click-to-chat link with the message prefilled. Works for any
+// phone with WhatsApp, no API key needed; the user taps send in WhatsApp.
+function whatsappLink(input) {
+  const raw = input && typeof input === 'object' ? input : {};
+  let number = normalizePhone(raw.to);
+  if (!number) return { ok: false, error: 'Enter a phone number in international format, e.g. +966501234567.' };
+  const text = String(raw.message == null ? '' : raw.message).trim().slice(0, 1500);
+  const digits = number.replace(/^\+/, '');
+  const url = `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+  return { ok: true, to: number, message: text, url };
+}
+// Optional WhatsApp Cloud API send when WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID are set.
+async function sendWhatsApp(input, { env = process.env, fetchImpl = fetch, timeoutMs = 15000 } = {}) {
+  const raw = input && typeof input === 'object' ? input : {};
+  const to = normalizePhone(raw.to);
+  if (!to) return { ok: false, status: 400, code: 'invalid_phone', error: 'Enter a phone number in international format, e.g. +966501234567.' };
+  const message = String(raw.message == null ? '' : raw.message).trim().slice(0, 1500);
+  if (!message) return { ok: false, status: 400, code: 'invalid_message', error: 'Write the WhatsApp message first.' };
+  const token = String(env.WHATSAPP_TOKEN || '').trim();
+  const phoneId = String(env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+  const base = String(env.WHATSAPP_API_BASE || 'https://graph.facebook.com').replace(/\/+$/, '') || 'https://graph.facebook.com';
+  const version = String(env.WHATSAPP_API_VERSION || 'v21.0').trim();
+  const missing = [];
+  if (!token) missing.push('WHATSAPP_TOKEN');
+  if (!phoneId) missing.push('WHATSAPP_PHONE_NUMBER_ID');
+  const link = whatsappLink({ to, message });
+  if (missing.length) return { ok: false, status: 503, code: 'whatsapp_not_configured', error: 'WhatsApp Cloud API is not configured on the server. Add WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID, or use the wa.me link.', missing, link: link.url };
+  if (!(raw.confirm === true)) return { ok: false, status: 428, code: 'confirmation_required', error: 'Confirm the WhatsApp message before sending.', plan: { to: maskPhone(to), message, link: link.url } };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(`${base}/${version}/${encodeURIComponent(phoneId)}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to: to.replace(/^\+/, ''), type: 'text', text: { preview_url: false, body: message } }),
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    if (!res.ok) return { ok: false, status: 502, code: 'provider_error', error: `WhatsApp could not send: ${providerMessage(data, `HTTP ${res.status}`)}`.slice(0, 400), link: link.url };
+    const id = data && Array.isArray(data.messages) && data.messages[0] ? data.messages[0].id : null;
+    return { ok: true, to, toMasked: maskPhone(to), id, link: link.url };
+  } catch (err) {
+    return { ok: false, status: 502, code: 'provider_error', error: `WhatsApp could not send: ${String((err && err.message) || err).slice(0, 200)}`, link: link.url };
+  } finally { clearTimeout(timer); }
+}
 module.exports = {
   E164,
   MAX_MESSAGE,
@@ -530,4 +671,13 @@ module.exports = {
   placeCall,
   endCall,
   fetchCallStatus,
+  providerAuth,
+  normalizeCountry,
+  sanitizeAreaCode,
+  searchAvailableNumbers,
+  listOwnedNumbers,
+  buyNumber,
+  releaseNumber,
+  whatsappLink,
+  sendWhatsApp,
 };

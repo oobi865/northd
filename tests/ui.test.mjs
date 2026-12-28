@@ -6,7 +6,9 @@ import path from 'path';
 const __dirname = new URL('.', import.meta.url).pathname;
 const app = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'index.html'), 'utf8');
+const veyraUi = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra-ui.js'), 'utf8');
 
+const polishJs = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'polish.js'), 'utf8');
 let pass = 0, fail = 0;
 const ok = (cond, name) => { if (cond) pass++; else { fail++; console.log('FAIL', name); } };
 
@@ -112,8 +114,31 @@ for (const t of ['value="linux"', 'value="mac"', 'value="posix"', 'value="window
 ok(app.includes('function cloudRefreshComputers') && app.includes('function cloudCreateComputer') && app.includes('function cloudStartComputer') && app.includes('function cloudStopComputer') && app.includes('function cloudDeleteComputer') && app.includes('function cloudRunInComputer') && app.includes('function initCloudComputers'), 'app.js wires persistent cloud computer helpers');
 ok(app.includes("fetch('/api/cloud/computers'") && app.includes('/api/cloud/computers/${') , 'app.js calls cloud computers API');
 ok(fs.existsSync(path.join(__dirname, '..', 'server', 'cloud-core.js')), 'server/cloud-core.js exists');
+// Veyra agents: people (and Veyra) create their own agents
+for (const id of ['veyraAgentBar', 'veyraAgentSelect', 'veyraEditAgent', 'veyraNewAgent']) ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
+ok(app.includes('async function createVeyraAgent') && app.includes('async function deleteVeyraAgent') && app.includes('function openVeyraAgent') && app.includes('function agentCreatorLine'), 'app.js wires create/edit/delete Veyra agents');
+ok(app.includes("fetch('/api/veyra/agents', { method: 'POST'") && app.includes("method: 'DELETE'") && app.includes("fetch('/api/veyra/agents/"), 'app.js calls the agents API for create + delete');
+ok(app.includes('async function clickAgentCommand') && app.includes('function parseAgentSpec') && app.includes('function parseAgentCommand') && app.includes('async function createAgentFromTask'), 'app.js has /agent commands + task-box agent creation');
+ok(app.includes("name === 'agent' || name === 'agents' || name === 'newagent'") && app.includes('/agent create <name> | <persona>') && app.includes('!agents'), 'help + dispatcher include agent commands');
+ok(app.includes("creator: 'veyra'") && app.includes('Veyra created the agent'), 'Veyra creates agents with creator=veyra');
+ok(css.includes('.vx-agentbar') && css.includes('.vx-agentbar select'), 'veyra.css styles the visible agent bar');
+ok(veyraUi.includes("var bar = el('div', 'vx-agentbar')") && veyraUi.includes("panel.insertBefore(bar, head.nextSibling)"), 'veyra-ui.js keeps the agent bar visible under the header');
+ok(fs.existsSync(path.join(__dirname, '..', 'server', 'agent-core.js')), 'server/agent-core.js exists');
+// Real Veyra number + WhatsApp
+for (const id of ['veyraWhatsAppBtn', 'veyraWhatsAppNote', 'veyraNumbers', 'veyraNumState', 'veyraNumNote', 'veyraNumCountry', 'veyraNumArea', 'veyraNumSearch', 'veyraNumList', 'veyraNumOwned']) ok(html.includes(`id="${id}"`), `Veyra call card has #${id}`);
+ok(html.includes('value="SA"') && html.includes('value="US"') && html.includes('value="GB"'), 'number search offers countries incl. Saudi Arabia');
+ok(app.includes('async function searchVeyraNumbers') && app.includes('async function buyVeyraNumber') && app.includes('async function releaseVeyraNumber') && app.includes('async function sendVeyraWhatsApp') && app.includes('function initVeyraNumbers'), 'app.js wires number search/buy/release + WhatsApp');
+ok(app.includes("fetch('/api/calls/numbers/search'") && app.includes("fetch('/api/calls/numbers/buy'") && app.includes("fetch('/api/calls/numbers/release'") && app.includes("fetch('/api/calls/numbers')") && app.includes("fetch('/api/whatsapp/preview'") && app.includes("fetch('/api/whatsapp/send'"), 'app.js calls numbers + WhatsApp endpoints');
+ok(app.includes('function parseWhatsAppCommand') && app.includes('function clickNumbersCommand') && app.includes('function clickWhatsAppCommand') && app.includes('/whatsapp <number> <message>') && app.includes('!number'), 'app.js has /number and /whatsapp commands + task parsing');
+ok(app.includes("veyraConfirm(summary, 'Buy number')") && app.includes("veyraConfirm(summary, preview.apiConfigured ? 'Send on WhatsApp' : 'Open WhatsApp')"), 'buying a number and sending WhatsApp both confirm first');
+ok(css.includes('.vx-num') && css.includes('.vx-calls-wa') && css.includes('.vx-num-item'), 'veyra.css styles the numbers + WhatsApp controls');
+const callCoreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'call-core.js'), 'utf8');
+ok(callCoreSrc.includes('searchAvailableNumbers') && callCoreSrc.includes('buyNumber') && callCoreSrc.includes('releaseNumber') && callCoreSrc.includes('whatsappLink') && callCoreSrc.includes('sendWhatsApp'), 'call-core.js provisions real numbers + WhatsApp');
 ok(!/<button[^>]*data-icon="[a-z]+"<\//.test(html), 'no malformed icon buttons in index.html');
 const pix = fs.readFileSync(path.join(__dirname, '..', 'shared', 'pixel.js'), 'utf8');
 ok(pix.includes("providerId: 'pollinations'"), 'Free model routes to pollinations provider');
+// Wave 5 follow-ups: selected Veyra agent persists; Veyra's computer re-attaches the caret after a run clears the screen.
+ok(app.includes("localStorage.getItem('northd.veyraAgent')") && app.includes("localStorage.setItem('northd.veyraAgent', currentAgent)"), 'selected Veyra agent is remembered across reloads');
+ok(polishJs.includes("if (caret.parentNode !== screen) screen.appendChild(caret);"), 'computer screen re-attaches caret before inserting lines');
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

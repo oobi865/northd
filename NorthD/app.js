@@ -851,12 +851,20 @@
     '!kill <id|name>  kill a VM\n' +
     '!status          VM count plus machine types\n' +
     '!mail            open Veyra Mail (own-domain email)\n' +
+    '!agents          list Veyra agents (built-in and yours)\n' +
+    '!agent create <name> | <persona>   create a Veyra agent\n' +
+    '!number          buy a real Veyra phone number (Twilio)\n' +
+    '!whatsapp <number> <message>   open WhatsApp with the message ready\n' +
     '!help            this list\n' +
     '!buddy           hatch or view this week\'s buddy';
 
   const SLASH_HELP =
     '/cloud or /computer   open the Cloud computer tab\n' +
     '/mail                 open Veyra Mail (email on our own domain)\n' +
+    '/agents               list Veyra agents (built-in and yours)\n' +
+    '/agent create <name> | <persona>   create a Veyra agent and select it\n' +
+    '/number               buy a real Veyra phone number (Twilio)\n' +
+    '/whatsapp <number> <message>   open WhatsApp with the message ready\n' +
     '/summary              summarize the current page\n' +
     '/clear                clear this chat\n' +
     '/model                show the current model\n' +
@@ -884,6 +892,19 @@
     const name = (args[0] || '').toLowerCase();
     const arg = args.slice(1).join(' ');
     const reply = (c) => appendClick({ role: 'assistant', content: c });
+
+    if (prefix !== '?' && (name === 'agent' || name === 'agents' || name === 'newagent')) {
+      await clickAgentCommand(name, arg, reply);
+      return true;
+    }
+    if (prefix !== '?' && (name === 'number' || name === 'numbers')) {
+      clickNumbersCommand(reply);
+      return true;
+    }
+    if (prefix !== '?' && (name === 'whatsapp' || name === 'wa')) {
+      await clickWhatsAppCommand(arg, reply);
+      return true;
+    }
 
     if (prefix === '!') {
       switch (name) {
@@ -1080,6 +1101,73 @@
     }
 
     return false;
+  }
+
+  // /number opens the real-number section in the Veyra tab.
+  function clickNumbersCommand(reply) {
+    switchSidebarTab('veyra');
+    try { if (typeof document !== 'undefined') { const d = document.getElementById('veyraNumbers'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } } } catch (e) {}
+    reply('Veyra numbers live in the Veyra tab under “Your Veyra number”. Search a country, buy a real Twilio number, and it becomes Veyra’s caller ID for calls.');
+  }
+  // /whatsapp +966… <message> opens WhatsApp with the message ready to send.
+  async function clickWhatsAppCommand(arg, reply) {
+    const pm = String(arg || '').trim().match(/^(\+?\d[\d\s().\-]{6,}\d)\s*([\s\S]*)$/);
+    const to = pm ? normalizeCallPhone(pm[1]) : '';
+    const message = pm ? pm[2].trim() : '';
+    if (!to) { reply('Usage: /whatsapp +966501234567 <message>. Opens WhatsApp with the message ready to send.'); return; }
+    try {
+      const r = await fetch('/api/whatsapp/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, message }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.ok) { reply('Could not prepare the WhatsApp message: ' + (data.error || r.status)); return; }
+      try { if (typeof window !== 'undefined' && window.open) window.open(data.link, '_blank', 'noopener'); } catch (e) {}
+      reply(`Opened WhatsApp for ${data.to || to}${message ? ' with your message ready' : ''} — tap send there. Link: ${data.link}`);
+    } catch (e) { reply('Could not prepare the WhatsApp message: ' + errorText(e)); }
+  }
+
+  // /agents (list) and /agent create <name> | <persona> (create + select).
+  // Works from ClickGPT for everyone; no model request is spent.
+  async function clickAgentCommand(name, arg, reply) {
+    const rest = String(arg || '').trim();
+    const verb = (rest.split(/\s+/)[0] || '').toLowerCase();
+    if (name === 'agents' || name === 'agent' && (!rest || /^(list|ls|show|all)$/i.test(rest))) {
+      try {
+        const r = await fetch('/api/veyra/agents');
+        const list = r.ok ? await r.json() : [];
+        if (!Array.isArray(list) || !list.length) { reply('No Veyra agents yet — create one with /agent create Tutor | Patient math tutor.'); return; }
+        reply('Veyra agents:\n' + list.map((a) => `• ${a.name} (${a.id}) — ${a.builtin || a.id === 'veyra' ? 'built-in' : a.creator === 'veyra' ? 'created by Veyra' : 'yours'}${a.description ? ': ' + a.description : ''}`).join('\n') + '\n\nCreate one with /agent create <name> | <persona>.');
+      } catch (e) { reply('Could not load agents: ' + errorText(e)); }
+      return;
+    }
+    if (name === 'newagent' || /^(create|new|make|add|spawn)$/i.test(verb)) {
+      const tail = name === 'newagent' ? rest : rest.replace(/^\S+\s*/, '').trim();
+      const parsed = parseAgentSpec(tail);
+      if (!parsed || !parsed.name) { reply('Usage: /agent create <name> | <persona>. Example: /agent create Tutor | Patient math tutor who asks one question at a time.'); return; }
+      try {
+        const r = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: parsed.name, description: parsed.description, persona: parsed.persona, creator: 'user' }) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.ok) {
+          reply(data.error === 'exists' ? `An agent with the id “${data.id || parsed.id}” already exists. Pick another name or edit that one.` : ('Could not create the agent: ' + (data.error || r.status)));
+          return;
+        }
+        const a = data.agent || {};
+        if (typeof refreshVeyraAgents === 'function') await refreshVeyraAgents(data.id);
+        reply(`Created Veyra agent “${a.name || parsed.name}” (id: ${data.id}). It's selected in the Veyra tab — run a task with it, or open Edit to tune its identity, soul and memory.`);
+      } catch (e) { reply('Could not create the agent: ' + errorText(e)); }
+      return;
+    }
+    reply('Agent commands:\n/agents — list Veyra agents\n/agent create <name> | <persona> — create one and select it\n\nInside the Veyra task box you can also write: create an agent named Tutor that helps with algebra.');
+  }
+  // "Tutor | Patient math tutor" → {name, description, persona}
+  function parseAgentSpec(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return null;
+    const parts = raw.split('|');
+    const name = parts[0].replace(/^["“”']+|["“”']+$/g, '').trim().slice(0, 60);
+    const persona = parts.slice(1).join('|').trim();
+    if (!name) return null;
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/g, '') || 'agent';
+    const description = (persona.split(/\n/)[0] || '').slice(0, 160);
+    return { name, id, persona, description };
   }
 
   async function sendClick(systemOverride) {
@@ -1644,6 +1732,20 @@
       if (result && result.ok) $('#veyraTask').value = '';
       return;
     }
+    const agentCmd = parseAgentCommand(task);
+    if (agentCmd) {
+      if (agentCmd.malformed) return P.toast(agentCmd.error || 'Use /agent create Name | persona.', 'warn');
+      const result = await createAgentFromTask(agentCmd);
+      if (result && result.ok) $('#veyraTask').value = '';
+      return;
+    }
+    const waCmd = parseWhatsAppCommand(task);
+    if (waCmd) {
+      if (waCmd.malformed) return P.toast(waCmd.error || 'Use /whatsapp +966501234567 <message>.', 'warn');
+      const result = await sendVeyraWhatsApp({ to: waCmd.to, message: waCmd.message });
+      if (result && result.ok) $('#veyraTask').value = '';
+      return;
+    }
     if (!useRequest()) return;
     if ($('#veyraComputerUse') && $('#veyraComputerUse').checked) { await runVeyraComputerUse(task); return; }
 
@@ -1764,6 +1866,40 @@
     return null;
   }
 
+  // "/whatsapp +966… <message>" or "whatsapp +966… <message>" → {to, message}
+  function parseWhatsAppCommand(task) {
+    const text = String(task || '').trim();
+    let m = text.match(/^\/(?:whatsapp|wa)(?:\s+([\s\S]*))?$/i);
+    if (m) {
+      const rest = (m[1] || '').trim();
+      const pm = rest.match(/^(\+?\d[\d\s().\-]{6,}\d)\s*([\s\S]*)$/);
+      if (!pm) return { malformed: true, error: 'Use /whatsapp +966501234567 <message>.' };
+      return { to: normalizeCallPhone(pm[1]), rawTo: pm[1], message: pm[2].trim() };
+    }
+    m = text.match(/^(?:send\s+(?:a\s+)?)?whatsapp(?:\s+message)?\s+(?:to\s+)?(\+?\d[\d\s().\-]{6,}\d)\s*(?:saying|say|about|:|-|—)?\s*([\s\S]*)$/i);
+    if (m && m[2].trim()) return { to: normalizeCallPhone(m[1]), rawTo: m[1], message: m[2].trim() };
+    return null;
+  }
+  // Inside the Veyra task box, "create an agent named Tutor that …" or
+  // "/agent create Tutor | persona" makes Veyra create a new agent (no model spend).
+  function parseAgentCommand(task) {
+    const text = String(task || '').trim();
+    let m = text.match(/^\/(?:agent|newagent)\s+(?:create|new|make|add)?\s*([\s\S]+)$/i);
+    if (m) {
+      const spec = parseAgentSpec(m[1]);
+      if (!spec || !spec.name) return { malformed: true, error: 'Use /agent create <name> | <persona>.' };
+      return spec;
+    }
+    m = text.match(/^(?:please\s+)?(?:create|make|build|spawn|add|start)\s+(?:me\s+)?(?:(?:a|an|the)\s+)?(?:new\s+)?(?:veyra\s+)?agent\s+(?:(?:called|named)\s+|(?:to\s+be)\s+)?["“']?([^"”'.,:;\n]{1,60}?)(?:["”']?)(?:(?:\s+(?:that|who|which|whose)\b|\s+(?:to\s+be|for|to)\b|\s*[,:—–-]\s*)\s*([\s\S]*))?$/i);
+    if (m && m[1] && m[1].trim()) {
+      const name = m[1].trim();
+      if (/^(?:that|who|which|whose|to|for|it|me|you|us|them|him|her|them)\b/i.test(name)) return null;
+      const persona = (m[2] || '').trim();
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/g, '') || 'agent';
+      return { name, id, persona, description: persona.slice(0, 160) };
+    }
+    return null;
+  }
   function callErrorText(err) {
     if (err?.code === 'calls_not_configured') {
       const miss = Array.isArray(err.payload?.missing) && err.payload.missing.length ? ` Missing: ${err.payload.missing.join(', ')}.` : '';
@@ -2075,6 +2211,135 @@
     refreshCallHistory();
   }
 
+  /* ---------- Real phone numbers + WhatsApp ---------- */
+  let numbersState = { configured: false, missing: [], owned: [], checked: false, whatsapp: { configured: false } };
+  async function refreshNumbersStatus(force = false) {
+    if (numbersState.checked && !force) { renderNumbers(); return numbersState; }
+    try {
+      const res = await fetch('/api/calls/numbers');
+      const data = await res.json().catch(() => ({}));
+      numbersState = { configured: !!data.configured, missing: Array.isArray(data.missing) ? data.missing : [], owned: Array.isArray(data.owned) ? data.owned : [], checked: true, whatsapp: data.whatsapp || { configured: false } };
+    } catch { numbersState = { configured: false, missing: [], owned: [], checked: true, whatsapp: { configured: false } }; }
+    renderNumbers();
+    return numbersState;
+  }
+  function renderNumbers() {
+    const stateEl = $('#veyraNumState'), noteEl = $('#veyraNumNote'), ownedEl = $('#veyraNumOwned'), searchBtn = $('#veyraNumSearch');
+    if (stateEl) {
+      stateEl.className = 'vx-num-state' + (numbersState.owned.length ? ' ok' : numbersState.configured ? '' : ' warn');
+      stateEl.textContent = numbersState.owned.length ? numbersState.owned[0].number : (numbersState.checked ? (numbersState.configured ? 'None yet' : 'Twilio needed') : 'Checking…');
+    }
+    if (noteEl) {
+      noteEl.textContent = numbersState.configured
+        ? (numbersState.owned.length ? 'Your number is Veyra’s caller ID for calls.' : 'Search below and buy a real number for Veyra to call from.')
+        : `Add ${(numbersState.missing || []).join(', ') || 'Twilio credentials'} on the server to buy a real number.`;
+    }
+    if (searchBtn) searchBtn.disabled = !numbersState.configured;
+    if (ownedEl) ownedEl.innerHTML = numbersState.owned.map((n) => `<div class="vx-num-item"><span>${esc(n.number)}</span><span class="loc">${esc([n.locality, n.region, n.country].filter(Boolean).join(', '))}</span><button type="button" class="btn btn-sm" data-num-release="${esc(n.sid)}">Release</button></div>`).join('');
+  }
+  async function searchVeyraNumbers() {
+    const listEl = $('#veyraNumList'); if (!listEl) return;
+    await refreshNumbersStatus();
+    if (!numbersState.configured) { P.toast('Add Twilio credentials on the server to buy a real number.', 'warn'); return; }
+    const country = ($('#veyraNumCountry') || {}).value || 'US';
+    const areaCode = (($('#veyraNumArea') || {}).value || '').trim();
+    listEl.innerHTML = '<div class="vx-num-empty">Searching…</div>';
+    try {
+      const res = await fetch('/api/calls/numbers/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ country, areaCode }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) { listEl.innerHTML = `<div class="vx-num-empty">${esc(data.error || 'Search failed.')}</div>`; return; }
+      if (!data.numbers || !data.numbers.length) { listEl.innerHTML = '<div class="vx-num-empty">No numbers available there. Try another country or clear the area code.</div>'; return; }
+      listEl.innerHTML = data.numbers.map((n) => `<div class="vx-num-item"><span>${esc(n.number)}</span><span class="loc">${esc([n.locality, n.region].filter(Boolean).join(', '))}</span><button type="button" class="btn btn-sm btn-primary" data-num-buy="${esc(n.number)}">Buy</button></div>`).join('');
+    } catch (err) { listEl.innerHTML = `<div class="vx-num-empty">${esc(err.message || 'Search failed.')}</div>`; }
+  }
+  async function buyVeyraNumber(number) {
+    if (!number) return;
+    const summary = `Buy ${number} for Veyra?\n\nTwilio bills your account a monthly fee for this number, plus usage. It becomes Veyra's caller ID for calls.`;
+    const ok = typeof window.veyraConfirm === 'function' ? await window.veyraConfirm(summary, 'Buy number') : window.confirm(summary);
+    if (!ok) return;
+    try {
+      const res = await fetch('/api/calls/numbers/buy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number, confirm: true }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) { P.toast(data.error || 'Could not buy the number.', 'error'); return; }
+      P.toast(`Bought ${data.number.number} — Veyra can call from it now.`, 'ok');
+      const listEl = $('#veyraNumList'); if (listEl) listEl.innerHTML = '';
+      await refreshNumbersStatus(true); await refreshCallStatus(true);
+    } catch (err) { P.toast(err.message || 'Could not buy the number.', 'error'); }
+  }
+  async function releaseVeyraNumber(sid) {
+    if (!sid) return;
+    const summary = `Release this number?\n\nIt stops billing immediately and can't be recovered from here.`;
+    const ok = typeof window.veyraConfirm === 'function' ? await window.veyraConfirm(summary, 'Release number') : window.confirm(summary);
+    if (!ok) return;
+    try {
+      const res = await fetch('/api/calls/numbers/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, confirm: true }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) { P.toast(data.error || 'Could not release the number.', 'error'); return; }
+      P.toast('Number released.', 'ok');
+      await refreshNumbersStatus(true); await refreshCallStatus(true);
+    } catch (err) { P.toast(err.message || 'Could not release the number.', 'error'); }
+  }
+  // WhatsApp: wa.me link (no API needed) or Cloud API send when configured. Always confirms first.
+  async function sendVeyraWhatsApp({ to, message } = {}) {
+    if (!can('veyra')) { openTiers(); return { ok: false }; }
+    const phone = normalizeCallPhone(to);
+    const text = String(message || '').trim();
+    const note = $('#veyraWhatsAppNote');
+    if (!phone) { const err = 'Enter a phone number in international format, e.g. +966501234567.'; P.toast(err, 'warn'); return { ok: false, error: err }; }
+    if (!text) { const err = 'Write the WhatsApp message first.'; P.toast(err, 'warn'); return { ok: false, error: err }; }
+    if (text.length > 1500) { const err = 'Keep the WhatsApp message under 1500 characters.'; P.toast(err, 'warn'); return { ok: false, error: err }; }
+    let preview;
+    try {
+      const res = await fetch('/api/whatsapp/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: phone, message: text }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Could not prepare the WhatsApp message.');
+      preview = data;
+    } catch (err) { const msg = err.message || 'Could not prepare the WhatsApp message.'; if (note) note.textContent = msg; P.toast(msg, 'error'); return { ok: false, error: msg }; }
+    const summary = [
+      'Send a WhatsApp message?',
+      '',
+      `To: ${preview.to || phone}`,
+      `Message: "${text}"`,
+      '',
+      preview.apiConfigured ? 'Veyra sends it through the WhatsApp Cloud API.' : 'WhatsApp opens with the message ready — tap send there.',
+    ].join('\n');
+    const confirmed = typeof window.veyraConfirm === 'function' ? await window.veyraConfirm(summary, preview.apiConfigured ? 'Send on WhatsApp' : 'Open WhatsApp') : window.confirm(summary);
+    if (!confirmed) return { ok: false, cancelled: true };
+    if (preview.apiConfigured) {
+      try {
+        const res = await fetch('/api/whatsapp/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: phone, message: text, confirm: true }) });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          addActivity('WhatsApp', `Sent to ${data.toMasked || preview.toMasked || phone}`, 'done');
+          if (note) note.textContent = `Sent on WhatsApp · ${data.toMasked || preview.toMasked || phone}`;
+          P.toast('WhatsApp message sent.', 'ok');
+          return { ok: true, sent: true, link: data.link };
+        }
+      } catch (e) { /* fall back to the wa.me link */ }
+    }
+    const link = preview.link;
+    try { if (typeof window !== 'undefined' && window.open) window.open(link, '_blank', 'noopener'); } catch (e) {}
+    addActivity('WhatsApp', `Opened WhatsApp for ${preview.toMasked || phone} — tap send there.`, 'done');
+    if (note) note.textContent = `Opened WhatsApp · ${preview.toMasked || phone}`;
+    P.toast('WhatsApp opened with the message ready.', 'ok');
+    return { ok: true, link };
+  }
+  function initVeyraNumbers() {
+    const searchBtn = $('#veyraNumSearch'); if (!searchBtn) return;
+    searchBtn.addEventListener('click', searchVeyraNumbers);
+    const listEl = $('#veyraNumList');
+    if (listEl) listEl.addEventListener('click', (e) => { const b = e.target.closest('[data-num-buy]'); if (b) buyVeyraNumber(b.dataset.numBuy); });
+    const ownedEl = $('#veyraNumOwned');
+    if (ownedEl) ownedEl.addEventListener('click', (e) => { const b = e.target.closest('[data-num-release]'); if (b) releaseVeyraNumber(b.dataset.numRelease); });
+    const waBtn = $('#veyraWhatsAppBtn');
+    if (waBtn) waBtn.addEventListener('click', () => {
+      const to = ($('#veyraCallTo') || {}).value || '';
+      const message = ($('#veyraCallMessage') || {}).value || '';
+      sendVeyraWhatsApp({ to, message }).then((r) => { if (r && r.ok && r.sent) { if ($('#veyraCallTo')) $('#veyraCallTo').value = ''; if ($('#veyraCallMessage')) $('#veyraCallMessage').value = ''; } });
+    });
+    refreshNumbersStatus();
+  }
+
   /* ---------- Veyra Mail: email on NorthD's own domain (never gmail/hotmail) ---------- */
   let mailStatus = { configured: false, address: '', domain: '', missing: [], checked: false, domainError: null };
   let mailHistory = { sent: [], inbox: [] };
@@ -2331,11 +2596,39 @@
   async function loadAgents() {
     try { const r = await fetch('/api/veyra/agents'); if (r.ok) { const list = await r.json(); if (Array.isArray(list) && list.length) agents = list; } } catch (e) {}
     if (!agents.some((x) => x.id === 'veyra')) agents.unshift({ id: 'veyra', name: 'Veyra', default: true });
+    try {
+      const saved = localStorage.getItem('northd.veyraAgent');
+      if (saved && agents.some((x) => x.id === saved)) currentAgent = saved;
+      else if (!agents.some((x) => x.id === currentAgent)) currentAgent = 'veyra';
+    } catch (e) {}
     return agents;
+  }
+  function agentMeta(id) { return agents.find((x) => x.id === id) || { id, name: id }; }
+  async function refreshVeyraAgents(id) {
+    await loadAgents();
+    if (id && agents.some((x) => x.id === id)) { currentAgent = id; await loadVeyraAgent(id); }
+    await refreshAgentSelect();
+  }
+  // Veyra creating an agent on the user's behalf (from the task box or a command).
+  async function createAgentFromTask(spec) {
+    if (!spec || !spec.name) { P.toast('Give the agent a name.', 'warn'); return { ok: false }; }
+    try {
+      const r = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: spec.name, description: spec.description || '', persona: spec.persona || '', creator: 'veyra' }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.ok) { P.toast(data.error === 'exists' ? 'An agent with that id already exists.' : (data.error || 'Could not create agent.'), 'error'); return { ok: false, error: data.error }; }
+      await refreshVeyraAgents(data.id);
+      const a = data.agent || {};
+      P.toast(`Veyra created the agent “${a.name || spec.name}” — it's selected now.`, 'ok');
+      return { ok: true, id: data.id, agent: a };
+    } catch (e) { P.toast('Could not create the agent.', 'error'); return { ok: false, error: 'network' }; }
   }
   async function loadVeyraAgent(id) {
     if (id) currentAgent = id;
-    try { const r = await fetch('/api/veyra/agent?agent=' + encodeURIComponent(currentAgent)); if (r.ok) veyraAgent = Object.assign({ id: currentAgent }, await r.json()); } catch (e) {}
+    try {
+      const r = await fetch('/api/veyra/agent?agent=' + encodeURIComponent(currentAgent));
+      if (r.ok) veyraAgent = Object.assign({ id: currentAgent }, await r.json());
+      else if (currentAgent !== 'veyra') { currentAgent = 'veyra'; const r2 = await fetch('/api/veyra/agent?agent=veyra'); if (r2.ok) veyraAgent = Object.assign({ id: 'veyra' }, await r2.json()); }
+    } catch (e) {}
     return veyraAgent;
   }
   function trimMemory(s, n) {
@@ -2349,82 +2642,121 @@
   async function refreshAgentSelect() {
     const sel = document.getElementById('veyraAgentSelect');
     if (!sel) return;
-    sel.innerHTML = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+    sel.innerHTML = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}${x.builtin || x.id === 'veyra' ? '' : ' · yours'}</option>`).join('');
+    sel.value = currentAgent;
+    try { localStorage.setItem('northd.veyraAgent', currentAgent); } catch (e) {}
   }
   function suggestId(name) { return (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'agent'; }
+  function agentCreatorLine(a) {
+    const who = a.creator === 'veyra' ? 'Created by Veyra' : a.creator === 'builtin' || a.builtin ? 'Built-in agent' : 'Created by you';
+    const desc = (a.description || '').trim();
+    return desc ? `${who} · ${desc}` : who;
+  }
   async function createVeyraAgent() {
     const body = `
       <div class="stack gap-sm">
-        <label class="tiny faint">Name</label>
-        <input class="input" id="veNewName" placeholder="e.g. Tutor">
-        <label class="tiny faint">Id (auto; used for its files)</label>
-        <input class="input" id="veNewId" placeholder="auto">
-        <label class="tiny faint">Persona (optional — who it is / how it behaves)</label>
-        <textarea class="input" id="veNewPersona" rows="4" placeholder="e.g. Patient math tutor; asks one question at a time."></textarea>
-        <div class="row between"><span class="tiny faint">Creates a new agent with its own memory.</span>
+        <label class="tiny faint" for="veNewName">Name</label>
+        <input class="input" id="veNewName" placeholder="e.g. Tutor" maxlength="60" autocomplete="off">
+        <label class="tiny faint" for="veNewId">Id (auto from the name; used for its files)</label>
+        <input class="input" id="veNewId" placeholder="auto" maxlength="64" autocomplete="off">
+        <label class="tiny faint" for="veNewDesc">Short description (optional)</label>
+        <input class="input" id="veNewDesc" placeholder="e.g. Patient math tutor" maxlength="280" autocomplete="off">
+        <label class="tiny faint" for="veNewPersona">Persona — who it is and how it behaves (optional)</label>
+        <textarea class="input" id="veNewPersona" rows="4" placeholder="e.g. Patient math tutor; asks one question at a time and never gives the answer away."></textarea>
+        <div class="row between"><span class="tiny faint">Every agent gets its own identity, soul and memory.</span>
           <span class="row"><button class="btn btn-sm" data-ve-cancel>Cancel</button><button class="btn btn-sm btn-primary" data-ve-create>Create agent</button></span>
         </div>
       </div>`;
     const backdrop = P.showModal({ title: 'New Veyra agent', body, foot: `<button class="btn" data-close>Close</button>` });
-    const nameEl = backdrop.querySelector('#veNewName'), idEl = backdrop.querySelector('#veNewId'), perEl = backdrop.querySelector('#veNewPersona');
+    const nameEl = backdrop.querySelector('#veNewName'), idEl = backdrop.querySelector('#veNewId'), descEl = backdrop.querySelector('#veNewDesc'), perEl = backdrop.querySelector('#veNewPersona');
     let editedId = false;
     nameEl.addEventListener('input', () => { if (!editedId) idEl.value = suggestId(nameEl.value); });
     idEl.addEventListener('input', () => { editedId = true; });
     const close = () => P.closeModal();
     backdrop.querySelector('[data-close]').addEventListener('click', close);
     backdrop.querySelector('[data-ve-cancel]').addEventListener('click', close);
-    backdrop.querySelector('[data-ve-create]').addEventListener('click', async () => {
+    const createBtn = backdrop.querySelector('[data-ve-create]');
+    createBtn.addEventListener('click', async () => {
       const name = nameEl.value.trim();
       if (!name) { P.toast('Give the agent a name.', 'warn'); return; }
-      const id = (idEl.value.trim() || suggestId(name));
+      const id = idEl.value.trim();
+      if (id && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) { P.toast('Id: lowercase letters, digits, - or _ only.', 'warn'); return; }
       const persona = perEl.value.trim();
-      const res = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, name }) }).then((r) => r.json()).catch(() => ({ ok: false, error: 'Network error' }));
-      if (!res.ok) { P.toast(res.error || 'Could not create agent.', 'error'); return; }
-      await loadAgents(); currentAgent = id; await loadVeyraAgent(id);
-      if (persona) { const merged = persona + '\n\n' + (veyraAgent.identity || ''); await saveVeyraAgent('identity', merged); veyraAgent.identity = merged; }
-      await refreshAgentSelect(); openVeyraAgent(); P.toast('Agent created — customize it below.', 'ok');
+      const description = descEl.value.trim() || persona.split(/\n/)[0].slice(0, 160);
+      createBtn.disabled = true;
+      const res = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id || undefined, name, description, persona }) })
+        .then(async (r) => Object.assign({ ok: r.ok }, await r.json().catch(() => ({})))).catch(() => ({ ok: false, error: 'Network error' }));
+      createBtn.disabled = false;
+      if (!res.ok) { P.toast(res.error === 'exists' ? 'An agent with that id already exists.' : (res.error || 'Could not create agent.'), 'error'); return; }
+      const madeId = res.id || (res.agent && res.agent.id);
+      await loadAgents(); currentAgent = madeId; await loadVeyraAgent(madeId);
+      await refreshAgentSelect(); openVeyraAgent(); P.toast(`Agent “${name}” created — customize it below.`, 'ok');
     });
+    setTimeout(() => nameEl.focus(), 30);
+  }
+  async function deleteVeyraAgent(id) {
+    const meta = agentMeta(id);
+    if (meta.builtin || id === 'veyra') { P.toast('Built-in agents can be edited but not deleted.', 'warn'); return false; }
+    const ok = await P.confirmDialog({
+      title: `Delete ${esc(meta.name || id)}?`,
+      body: `Its identity, soul and memory will be removed for good. This can't be undone.`,
+      confirmLabel: 'Delete agent', danger: true,
+    });
+    if (!ok) return false;
+    const r = await fetch('/api/veyra/agents/' + encodeURIComponent(id), { method: 'DELETE' })
+      .then(async (x) => Object.assign({ ok: x.ok }, await x.json().catch(() => ({})))).catch(() => ({ ok: false, error: 'Network error' }));
+    if (!r.ok) { P.toast(r.error || 'Could not delete agent.', 'error'); return false; }
+    await loadAgents();
+    if (currentAgent === id) { currentAgent = 'veyra'; await loadVeyraAgent('veyra'); }
+    await refreshAgentSelect();
+    P.toast(`Deleted ${meta.name || id}.`, 'ok');
+    return true;
   }
   function openVeyraAgent() {
     const al = veyraAgent || {};
-    const opts = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+    const opts = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}${x.builtin || x.id === 'veyra' ? '' : ' · yours'}</option>`).join('');
+    const builtin = !!(al.builtin || currentAgent === 'veyra');
     const body = `
       <div class="stack gap-sm">
         <div class="row between">
           <label class="tiny faint" for="veAgentSel">Agent</label>
           <select id="veAgentSel" class="input" style="min-width:190px">${opts}</select>
         </div>
+        <p class="tiny faint" id="veAgentMeta">${esc(agentCreatorLine(al))}</p>
         <label class="tiny faint">Identity (who this agent is)</label>
         <textarea class="input" data-ve="identity" rows="5">${esc(al.identity || '')}</textarea>
         <label class="tiny faint">Soul / voice</label>
         <textarea class="input" data-ve="soul" rows="6">${esc(al.soul || '')}</textarea>
         <label class="tiny faint">Persistent memory (memory.md)</label>
         <textarea class="input" data-ve="memory" rows="10">${esc(al.memory || '')}</textarea>
-        <div class="row between"><span class="tiny faint">Each agent keeps its own memory in NorthD/veyra/…</span>
-          <span class="row"><button class="btn btn-sm" data-ve-new>New agent</button><button class="btn btn-sm" data-ve-reload>Reload</button><button class="btn btn-sm btn-primary" data-ve-save>Save all</button></span>
+        <div class="row between"><span class="tiny faint">${builtin ? 'Built-in — edit freely, can\'t be deleted.' : 'Yours — edit or delete anytime.'}</span>
+          <span class="row">${builtin ? '' : '<button class="btn btn-sm" data-ve-delete>Delete</button>'}<button class="btn btn-sm" data-ve-new>New agent</button><button class="btn btn-sm" data-ve-reload>Reload</button><button class="btn btn-sm btn-primary" data-ve-save>Save all</button></span>
         </div>
       </div>`;
     const backdrop = P.showModal({ title: `Veyra agents — ${al.name || currentAgent}`, body, foot: `<button class="btn" data-close>Close</button>` });
     const get = (k) => backdrop.querySelector(`[data-ve="${k}"]`).value;
     backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
-    backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadVeyraAgent(currentAgent); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
+    backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadAgents(); await loadVeyraAgent(currentAgent); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
     backdrop.querySelector('[data-ve-new]').addEventListener('click', () => { P.closeModal(); createVeyraAgent(); });
+    const delBtn = backdrop.querySelector('[data-ve-delete]');
+    if (delBtn) delBtn.addEventListener('click', async () => { const gone = await deleteVeyraAgent(currentAgent); if (gone) openVeyraAgent(); });
     backdrop.querySelector('[data-ve-save]').addEventListener('click', async () => {
       const ok1 = await saveVeyraAgent('identity', get('identity'));
       const ok2 = await saveVeyraAgent('soul', get('soul'));
       const ok3 = await saveVeyraAgent('memory', get('memory'));
-      if (ok1 && ok2 && ok3) { await loadVeyraAgent(currentAgent); P.toast('Agent saved.', 'ok'); openVeyraAgent(); }
+      if (ok1 && ok2 && ok3) { await loadAgents(); await loadVeyraAgent(currentAgent); P.toast('Agent saved.', 'ok'); openVeyraAgent(); }
       else P.toast('Save failed.', 'error');
     });
     const sel = backdrop.querySelector('#veAgentSel');
-    if (sel) sel.addEventListener('change', async () => { currentAgent = sel.value; await loadVeyraAgent(currentAgent); P.toast('Agent: ' + (veyraAgent.name || currentAgent), 'ok'); openVeyraAgent(); });
+    if (sel) sel.addEventListener('change', async () => { currentAgent = sel.value; await loadVeyraAgent(currentAgent); refreshAgentSelect(); P.toast('Agent: ' + (veyraAgent.name || currentAgent), 'ok'); openVeyraAgent(); });
   }
   // panel selector + init
   document.addEventListener('change', (e) => {
-    if (e.target && e.target.id === 'veyraAgentSelect') { currentAgent = e.target.value; loadVeyraAgent(currentAgent); refreshAgentSelect(); P.toast('Agent: ' + (veyraAgent.name || currentAgent), 'ok'); }
+    if (e.target && e.target.id === 'veyraAgentSelect') { currentAgent = e.target.value; loadVeyraAgent(currentAgent); refreshAgentSelect(); P.toast('Agent: ' + (agentMeta(currentAgent).name || currentAgent), 'ok'); }
   });
   loadAgents().then(async () => { await refreshAgentSelect(); const s = document.getElementById('veyraAgentSelect'); if (s) s.value = currentAgent; });
   const nb = document.getElementById('veyraNewAgent'); if (nb) nb.addEventListener('click', () => createVeyraAgent());
+  const eb = document.getElementById('veyraEditAgent'); if (eb) eb.addEventListener('click', () => openVeyraAgent());
 
   async function downloadPageText() {
     const tab = activeTab();
@@ -4905,6 +5237,7 @@ function bind() {
     $('#veyraRun').addEventListener('click', runVeyra);
     $('#veyraStop').addEventListener('click', stopVeyra);
     initVeyraCalls();
+    initVeyraNumbers();
     initVeyraMail();
     $('#veyraTask').addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {

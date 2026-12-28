@@ -58,6 +58,28 @@ calls_not_configured` and nothing is dialed or stored.
 Optional env: `TWILIO_TWIML_URL` (webhook mode for an interactive conversation),
 `TWILIO_STATUS_CALLBACK_URL` (delivery/status webhook).
 
+## Veyra agents
+Agents live in `DATA_DIR/veyra/agents/<id>/` (`identity.md`, `soul.md`,
+`memory.md`) with `index.json`. Built-ins (`veyra`, `scout`, `scribe`) are
+seeded on first read from `NorthD/veyra/`.
+- `GET /api/veyra/agents` → `[{id, name, description, builtin, creator, owner, default, createdAt, updatedAt}]`, Veyra first.
+- `GET /api/veyra/agent?agent=<id>` → the same fields plus `identity, soul, memory`. `400 bad agent id`, `404 unknown agent`.
+- `POST /api/veyra/agents` — `{id?, name, description?, persona?, creator?: "user"|"veyra", token?}`.
+  - `id` is optional: slugified from `name` and made unique (`tutor`, `tutor-2`, …). An explicit duplicate id returns `409 {code:"exists"}`.
+  - `persona` is written into `identity.md`; `soul.md` and `memory.md` get templates.
+  - `201 {ok:true, id, agent}`. `400 name_required` / `bad_id`, `429 rate_limited`.
+  - `owner` is the signed-in username for `token`, else `local`; `creator` records `user` or `veyra`.
+- `POST /api/veyra/agent` — `{agent, name: "identity"|"soul"|"memory", content, token?}` → `{ok:true, agent, name}`. `404 unknown agent`, `403 forbidden` for another user's agent, `413 too_large`.
+- `POST /api/veyra/agents/:id/update` — `{name?, description?, token?}` → `{ok:true, agent}`.
+- `DELETE /api/veyra/agents/:id` — `{token?}` → `{ok:true, id}`. Built-ins return `403 {code:"builtin_agent"}`; another user's agent `403 forbidden`; missing `404`.
+## Real phone numbers
+- `GET /api/calls/numbers` → `{configured, missing, owned:[{sid, number, friendlyName, locality, region, country, capabilities}], whatsapp:{configured, missing, linkMode:true}}`.
+- `POST /api/calls/numbers/search` — `{country?: "US"|"GB"|"SA"|…, areaCode?, limit?}` → `{ok, country, areaCode, numbers:[…]}` (voice-capable Twilio inventory). `503 calls_not_configured` without Twilio credentials.
+- `POST /api/calls/numbers/buy` — `{number, confirm?: true, friendlyName?}`. Without `confirm:true` returns `428 confirmation_required` with a plan; with it, buys the number on Twilio, stores it in `DATA_DIR/numbers.json`, and uses it as the caller ID when `TWILIO_FROM_NUMBER` is unset.
+- `POST /api/calls/numbers/release` — `{sid, confirm: true}` releases the number (stops billing); `428` without confirmation, `400 invalid_number_sid` for a bad SID.
+## WhatsApp
+- `POST /api/whatsapp/preview` — `{to, message?}` → `{ok, to, toMasked, message, link, apiConfigured}`. `link` is `https://wa.me/<digits>?text=<message>`; `400 invalid_phone`.
+- `POST /api/whatsapp/send` — `{to, message, confirm: true}`. Without `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` returns `503 whatsapp_not_configured` with the `wa.me` link. Without `confirm:true` returns `428 confirmation_required`. With both, sends through the WhatsApp Cloud API (`v21.0/<phone-number-id>/messages`) and returns `{ok, id, link}`.
 ## Veyra Mail (own domain only)
 Email is sent from a mailbox on a domain **you own** — consumer mailboxes
 (`gmail.com`, `hotmail.com`, `outlook.com`, `yahoo.com`, `icloud.com`,

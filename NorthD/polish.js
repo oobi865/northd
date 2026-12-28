@@ -188,7 +188,7 @@
   var caret = document.createElement('span'); caret.className = 'vc-caret';
   var queue = Promise.resolve(), runId = 0, liveNode = null;
 
-  function line(cls, text) { var d = document.createElement('div'); d.className = cls; d.textContent = text; screen.insertBefore(d, caret); screen.scrollTop = screen.scrollHeight; return d; }
+  function line(cls, text) { var d = document.createElement('div'); d.className = cls; d.textContent = text; if (caret.parentNode !== screen) screen.appendChild(caret); screen.insertBefore(d, caret); screen.scrollTop = screen.scrollHeight; return d; }
   function status(t) { statusEl.textContent = t; }
   function typeCmd(cmd, id) {
     return new Promise(function (done) {

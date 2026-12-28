@@ -39,3 +39,22 @@ Security fixes are applied to the current `main` branch.
 - Each computer's files live under `DATA_DIR/computers/<id>/workspace`; path
   traversal outside it is rejected. Commands still run as the server user on
   the host — same trust model as `/api/cloud/run`.
+## Veyra agents
+- Agents are stored under `DATA_DIR/veyra/agents/<id>/`; ids must match
+  `^[a-z0-9][a-z0-9_-]{0,63}$`, so path traversal is rejected with `400`.
+- Built-in agents (`veyra`, `scout`, `scribe`) can be edited but not deleted
+  (`403 builtin_agent`). Agents created by a signed-in user belong to that
+  username; other visitors get `403 forbidden` on edit and delete. On a local
+  (unsigned) deployment all agents are owned by `local`.
+- Agent content is capped (identity/soul/memory 400,000 chars each; persona
+  4,000; description 280; name 60). Creation/update/delete are rate-limited
+  (60/min per IP).
+## Real phone numbers + WhatsApp
+- Twilio credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` or
+  `TWILIO_API_KEY`/`TWILIO_API_SECRET`) stay server-side. Buying a number
+  spends money on the account: it requires `confirm: true` (`428` otherwise)
+  and is rate-limited (6/min). Releasing also requires `confirm: true`.
+- `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` stay server-side; the
+  preview endpoint never returns them. Sending requires `confirm: true`
+  (`428` otherwise). The `wa.me` link contains only the recipient number and
+  the message the user typed.

@@ -34,6 +34,9 @@ const proc = spawn(process.execPath, [server], {
     SMTP_USER: '',
     SMTP_PASS: '',
     NORTHD_MAIL_WEBHOOK_SECRET: '',
+    // Force the unconfigured WhatsApp path too.
+    WHATSAPP_TOKEN: '',
+    WHATSAPP_PHONE_NUMBER_ID: '',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -239,6 +242,84 @@ try {
   const cfr = await post('/api/calls', { to: '+33612345678', message: 'Bonjour, rappel: demain à 17h.', preview: true });
   eq(cfr.status === 503 && cfr.json.plan && cfr.json.plan.language === 'fr-FR' && cfr.json.plan.voice === 'Polly.Celine' && cfr.json.plan.languageLabel === 'Français', 'calls preview auto-detects French and picks Celine', cfr.json.plan);
 
+  // Real numbers + WhatsApp: unconfigured paths are honest and structured.
+  const ns = await get('/api/calls/numbers');
+  eq(ns.status === 200 && ns.json.configured === false && ns.json.missing.includes('TWILIO_ACCOUNT_SID') && Array.isArray(ns.json.owned) && ns.json.whatsapp && ns.json.whatsapp.configured === false && ns.json.whatsapp.linkMode === true, 'numbers status reports unconfigured Twilio + WhatsApp link mode', ns.json);
+  const nsearch = await post('/api/calls/numbers/search', { country: 'US' });
+  eq(nsearch.status === 503 && nsearch.json.code === 'calls_not_configured', 'number search 503 without Twilio', nsearch.json);
+  const nbuy = await post('/api/calls/numbers/buy', { number: '+14155550101', confirm: true });
+  eq(nbuy.status === 503 && nbuy.json.code === 'calls_not_configured', 'number buy 503 without Twilio', nbuy.json);
+  const nbuyBad = await post('/api/calls/numbers/buy', { number: 'nope', confirm: true });
+  eq(nbuyBad.status === 400 && nbuyBad.json.code === 'invalid_phone', 'number buy validates phone first', nbuyBad.json);
+  const nrel = await post('/api/calls/numbers/release', { sid: 'nope', confirm: true });
+  eq(nrel.status === 400 && nrel.json.code === 'invalid_number_sid', 'number release validates SID', nrel.json);
+  const wap = await post('/api/whatsapp/preview', { to: '+966 50 123 4567', message: 'Hello from Veyra' });
+  eq(wap.status === 200 && wap.json.ok && wap.json.link === 'https://wa.me/966501234567?text=Hello%20from%20Veyra' && wap.json.apiConfigured === false && wap.json.toMasked === '+96••••••4567', 'whatsapp preview builds wa.me link + masks number', wap.json);
+  const wapBad = await post('/api/whatsapp/preview', { to: '12345', message: 'hi' });
+  eq(wapBad.status === 400 && wapBad.json.code === 'invalid_phone', 'whatsapp preview rejects invalid phone', wapBad.json);
+  const was = await post('/api/whatsapp/send', { to: '+966501234567', message: 'Hello', confirm: true });
+  eq(was.status === 503 && was.json.code === 'whatsapp_not_configured' && was.json.missing.includes('WHATSAPP_TOKEN') && was.json.link.startsWith('https://wa.me/'), 'whatsapp send 503 without Cloud API creds, with fallback link', was.json);
+  // Veyra agents: people (and Veyra) create, edit, delete; built-ins protected.
+  const ag0 = await get('/api/veyra/agents');
+  eq(ag0.status === 200 && Array.isArray(ag0.json) && ag0.json[0].id === 'veyra' && ag0.json[0].default === true && ag0.json.some((a) => a.id === 'scout' && a.builtin) && ag0.json.some((a) => a.id === 'scribe' && a.builtin), 'agents list seeds veyra + scout + scribe', ag0.json);
+  const agv = await get('/api/veyra/agent?agent=veyra');
+  eq(agv.status === 200 && agv.json.identity.length > 0 && agv.json.builtin === true, 'veyra agent detail has identity + builtin flag', Object.keys(agv.json));
+  const agc = await post('/api/veyra/agents', { name: 'Tutor', description: 'Patient math tutor', persona: 'Asks one question at a time.' });
+  eq(agc.status === 201 && agc.json.ok && agc.json.id === 'tutor' && agc.json.agent.creator === 'user' && agc.json.agent.owner === 'local' && agc.json.agent.builtin === false, 'POST /api/veyra/agents creates agent', agc.json);
+  eq(agc.json.agent.identity.includes('Asks one question at a time.') && agc.json.agent.soul.length > 0 && agc.json.agent.memory.length > 0, 'new agent gets persona + templates', agc.json.agent && agc.json.agent.identity);
+  const agv2 = await post('/api/veyra/agents', { id: 'tutor', name: 'Tutor' });
+  eq(agv2.status === 409 && agv2.json.code === 'exists', 'duplicate explicit agent id refused 409', agv2.json);
+  const agv3 = await post('/api/veyra/agents', { name: 'Tutor' });
+  eq(agv3.status === 201 && agv3.json.id === 'tutor-2', 'auto id never collides with an existing agent', agv3.json);
+  const agc2 = await post('/api/veyra/agents', { name: 'Tutor' });
+  eq(agc2.status === 201 && agc2.json.id === 'tutor-3', 'same name without explicit id gets unique suffix', agc2.json);
+  const agvy = await post('/api/veyra/agents', { name: 'Study Buddy', persona: 'Creates flashcards.', creator: 'veyra' });
+  eq(agvy.status === 201 && agvy.json.id === 'study-buddy' && agvy.json.agent.creator === 'veyra', 'Veyra can create an agent (creator=veyra)', agvy.json);
+  const agbad = await post('/api/veyra/agents', { id: '../evil', name: 'Evil' });
+  eq(agbad.status === 400, 'agent id traversal refused', agbad.json);
+  const agnoname = await post('/api/veyra/agents', { name: '  ' });
+  eq(agnoname.status === 400 && agnoname.json.code === 'name_required', 'agent name required', agnoname.json);
+  const ags = await post('/api/veyra/agent', { agent: 'tutor', name: 'soul', content: 'Warm, brief, one question at a time.' });
+  eq(ags.status === 200 && ags.json.ok, 'save agent soul', ags.json);
+  const ags2 = await get('/api/veyra/agent?agent=tutor');
+  eq(ags2.status === 200 && ags2.json.soul === 'Warm, brief, one question at a time.', 'saved soul persisted', ags2.json.soul);
+  const agup = await post('/api/veyra/agents/tutor/update', { name: 'Math Tutor', description: 'Algebra and geometry' });
+  eq(agup.status === 200 && agup.json.agent.name === 'Math Tutor' && agup.json.agent.description === 'Algebra and geometry', 'update agent name + description', agup.json);
+  const agmiss = await get('/api/veyra/agent?agent=ghost');
+  eq(agmiss.status === 404, 'unknown agent detail 404', agmiss.json);
+  const agdelb = await del('/api/veyra/agents/veyra');
+  eq(agdelb.status === 403 && agdelb.json.code === 'builtin_agent', 'built-in veyra cannot be deleted', agdelb.json);
+  const agdels = await del('/api/veyra/agents/scout');
+  eq(agdels.status === 403, 'built-in scout cannot be deleted', agdels.json);
+  const agdel = await del('/api/veyra/agents/tutor-2');
+  eq(agdel.status === 200 && agdel.json.ok, 'delete user-created agent', agdel.json);
+  const agafter = await get('/api/veyra/agents');
+  eq(!agafter.json.some((a) => a.id === 'tutor-2') && agafter.json.some((a) => a.id === 'tutor' && a.name === 'Math Tutor' && a.updatedAt > 0), 'deleted agent gone; edited agent kept', agafter.json);
+  const agdel2 = await del('/api/veyra/agents/tutor-2');
+  eq(agdel2.status === 404, 'deleting a missing agent 404', agdel2.json);
+  // Ownership: an agent created by a signed-in user belongs to that user only.
+  const reg = await post('/api/auth/register', { username: 'agentowner_' + Date.now().toString(36), password: 'secret123' });
+  eq(reg.status === 200 && reg.json.token, 'register user for agent ownership', reg.json);
+  const ownTok = reg.json.token;
+  const agown = await post('/api/veyra/agents', { name: 'Private Tutor', token: ownTok });
+  eq(agown.status === 201 && agown.json.agent.owner === reg.json.username, 'signed-in creator recorded as owner', agown.json);
+  const oid = agown.json.id;
+  const agsteal = await post('/api/veyra/agent', { agent: oid, name: 'soul', content: 'hijacked' });
+  eq(agsteal.status === 403 && agsteal.json.code === 'forbidden', 'another visitor cannot edit a user-owned agent', agsteal.json);
+  const agsteal2 = await del('/api/veyra/agents/' + oid);
+  eq(agsteal2.status === 403, 'another visitor cannot delete a user-owned agent', agsteal2.json);
+  const agmine = await post('/api/veyra/agent', { agent: oid, name: 'soul', content: 'Owned soul.', token: ownTok });
+  eq(agmine.status === 200 && agmine.json.ok, 'owner can edit their agent', agmine.json);
+  const agdelmine = await del('/api/veyra/agents/' + oid + '?token=' + ownTok);
+  eq(agdelmine.status === 200 && agdelmine.json.ok, 'owner can delete their agent', agdelmine.json);
+  // Clean up the local agents created above.
+  eq((await del('/api/veyra/agents/tutor')).status === 200 && (await del('/api/veyra/agents/tutor-3')).status === 200 && (await del('/api/veyra/agents/study-buddy')).status === 200, 'cleanup local test agents');
+  // CORS preflight allows DELETE for agent management.
+  const opt = await new Promise((resolve, reject) => {
+    const req = http.request(`${BASE}/api/veyra/agents/tutor`, { method: 'OPTIONS' }, (res) => { res.resume(); resolve({ status: res.statusCode, headers: res.headers }); });
+    req.on('error', reject); req.end();
+  });
+  eq(opt.status === 204 && /DELETE/.test(opt.headers['access-control-allow-methods'] || ''), 'CORS preflight allows DELETE', opt.headers['access-control-allow-methods']);
   // SSRF checks for fetch / view / title
   const fPriv = await post('/api/fetch', { url: 'http://127.0.0.1:8787/api/status' });
   eq(fPriv.status === 400 && /private/i.test(fPriv.json.error || ''), 'fetch blocks loopback', fPriv.json);

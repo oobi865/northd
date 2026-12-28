@@ -32,6 +32,10 @@ request.
 
 Slash `/` — actions:
 - `/cloud` or `/computer` — open the Cloud computer tab
+- `/agents` — list Veyra agents (built-in and yours)
+- `/agent create <name> | <persona>` — create a Veyra agent and select it (`/newagent <name> | <persona>` also works)
+- `/number` — open “Your Veyra number” to buy a real Twilio number
+- `/whatsapp <number> <message>` — open WhatsApp with the message ready to send
 - `/summary` — summarize the current page
 - `/clear` — clear the chat
 - `/model` — show the current model
@@ -55,8 +59,18 @@ Bang `!` — execute on the cloud computer:
 - `!windows` — start a Windows Server VM (refused if PowerShell is missing)
 - `!kill <id|name>` — kill a VM
 - `!status` — VM count plus machine types
+- `!agents` — list Veyra agents
+- `!agent create <name> | <persona>` — create a Veyra agent
+- `!number` — open the real-number section in the Veyra tab
+- `!whatsapp <number> <message>` — open WhatsApp with the message ready
 - `!buddy` — hatch or view this week's buddy
 - `!help` — list commands
+
+Inside the Veyra task box:
+- `/call +966501234567 <message>` — outgoing phone call (confirm first)
+- `/mail name@example.com <subject> | <message>` — own-domain email (confirm first)
+- `/whatsapp +966501234567 <message>` — WhatsApp with the message ready (confirm first)
+- `/agent create <name> | <persona>` or `create an agent named Tutor that …` — Veyra creates a new agent and selects it
 
 ## Cloud-computer HTTP commands
 

@@ -195,6 +195,51 @@ posted to `POST /api/mail/inbound` (protect it with
 `NORTHD_MAIL_WEBHOOK_SECRET`). Full endpoint reference in
 [`docs/API.md`](docs/API.md).
 
+## Veyra agents (people and Veyra can create them)
+Every Veyra agent is its own folder with `identity.md`, `soul.md` and
+`memory.md`. Built-ins are seeded on first run: **Veyra** (default), **Scout**
+(research) and **Scribe** (drafting). Built-ins can be edited but never
+deleted.
+Create your own from any of these:
+1. **Veyra tab → Agent bar → + New agent** — name, optional id, description
+   and persona; the new agent is selected right away and opens in the editor.
+2. **ClickGPT** — `/agent create Tutor | Patient math tutor` (or
+   `!agent create …`), `/agents` to list, `/newagent …` as a shortcut. Runs
+   locally, spends no model request.
+3. **The Veyra task box** — `create an agent named Tutor that helps with
+   algebra` or `/agent create Tutor | Patient math tutor`; Veyra creates it
+   and selects it. Agents Veyra creates are marked `creator: "veyra"`.
+Storage lives in `DATA_DIR/veyra/agents/<id>/` with `index.json` — never in
+the repo — so upgrades don't clobber your agents. An agent created while
+signed in belongs to that username (`owner`); a local deployment uses
+`owner: "local"`. Owners (and anyone on a local deployment) can edit and
+delete; other visitors get `403 forbidden`. Deleting a user-created agent
+removes its folder for good; built-ins return `403 builtin_agent`.
+The selected agent is used for Veyra runs (its identity + soul + memory go
+into the prompt, jobs are appended to its memory) and as the sender name for
+Veyra Mail and caller ID for calls.
+## Real Veyra number + WhatsApp
+Veyra can call and text from a **real phone number** you buy through Twilio.
+In the Veyra tab, open **Your Veyra number** (or type `/number`): pick a
+country (US, GB, SA, AE, CA, AU, DE, FR, IN, EG), optional area code, Search,
+then **Buy** after a confirmation that states Twilio will bill your account.
+The bought number is stored in `DATA_DIR/numbers.json` and becomes Veyra's
+caller ID for outgoing calls when `TWILIO_FROM_NUMBER` is unset. **Release**
+returns it (confirmation required) so billing stops. Numbers are only
+purchased when `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` (or API key) are set;
+otherwise search/buy return `503 calls_not_configured`.
+**WhatsApp** works two ways, both after a confirmation:
+1. **No API key needed** — `Send on WhatsApp` (or `/whatsapp +966501234567
+   <message>`, or `whatsapp +966… <message>` in the task box) opens WhatsApp
+   at `https://wa.me/<number>?text=<message>` with the message ready; you tap
+   send there.
+2. **WhatsApp Cloud API** — set `WHATSAPP_TOKEN` and
+   `WHATSAPP_PHONE_NUMBER_ID` and Veyra sends the message directly; the
+   `wa.me` link stays as a fallback if the API refuses.
+Setup for numbers: create a Twilio account, copy the Account SID and Auth
+Token into `.env` (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`), restart, and
+buy a number in the UI. Twilio may require a verified billing account and
+regulatory bundles for some countries (e.g. SA, AE).
 ## Commands
 
 NorthD has a searchable **command palette** (`⌘K` / `Ctrl+K`) with 14 commands —
@@ -239,6 +284,15 @@ benchmarks; no latency, accuracy or cost numbers are implied.
 - `GET /api/view?url=...` — returns a sandboxed HTML document for the iframe.
 - `GET /api/title?url=...` — lightweight title lookup.
 - `POST /api/search` — DuckDuckGo HTML parser; currently flaky in this environment, so NorthD navigates search directly instead.
+- `GET /api/veyra/agents` — agent roster (`id, name, description, builtin, creator, owner, default`).
+- `GET /api/veyra/agent?agent=<id>` — one agent with `identity, soul, memory`.
+- `POST /api/veyra/agents` — `{name, id?, description?, persona?, creator?, token?}` creates an agent (auto-unique id; `201`).
+- `POST /api/veyra/agent` — `{agent, name: identity|soul|memory, content}` saves a file.
+- `POST /api/veyra/agents/:id/update` — rename or change description.
+- `DELETE /api/veyra/agents/:id` — delete a user-created agent (built-ins `403`).
+- `GET /api/calls/numbers` — owned Veyra numbers + WhatsApp status.
+- `POST /api/calls/numbers/search` / `buy` / `release` — Twilio inventory, purchase (confirm), release (confirm).
+- `POST /api/whatsapp/preview` / `send` — wa.me link + optional Cloud API send (confirm).
 
 Security notes: the server blocks localhost/link-local targets for fetch/view, caps body/page sizes, applies per-IP rate limits, and does not log keys. `/api/view` is an open proxy for public http(s) pages by design; restrict it before any public deployment.
 
@@ -258,7 +312,7 @@ isolated workspace. `call_core.test.mjs` mocks Twilio's REST API and
 `mail_core.test.mjs` mocks Resend plus a local SMTP server, so no real calls,
 emails or credentials are needed. `cloud_core.test.mjs` exercises the saved
 cloud computer registry and workspace files in a temp directory. CI runs the
-same set (344 checks across eight suites).
+same set plus `tests/agent_core.test.mjs` (501 checks across nine suites).
 
 ## Verification performed
 
@@ -267,6 +321,8 @@ same set (344 checks across eight suites).
 - Both apps were exercised in a real browser; no console errors in the final paths tested.
 - Cloud computer: `/api/cloud/types` (Linux/macOS available, Windows flagged unavailable when PowerShell is absent), `/api/cloud/run` returning output + exit code, VM create/list/input/SSE/kill round-trip, and buffer replay when attaching after input. `node --check` passes on `server/server.js` and `NorthD/app.js`.
 - Persistent cloud computers: create/list/start (idempotent)/run/stop/delete, workspace file write/read/list, path-traversal rejection, and that computer shells are not listed as throwaway VMs — covered in `tests/server_endpoints.test.mjs` and `tests/cloud_core.test.mjs`.
+- Veyra agents: create/edit/delete, built-in protection, ownership, unique ids, path-traversal rejection — covered in `tests/agent_core.test.mjs`, `tests/server_endpoints.test.mjs`, `tests/commands.test.mjs` and `tests/ui.test.mjs`.
+- Real numbers + WhatsApp: Twilio inventory search, buy/release confirmation gates, `wa.me` links and Cloud API payloads — mocked in `tests/call_core.test.mjs` and `tests/server_endpoints.test.mjs`. Buying a number needs real Twilio credentials.
 - Veyra Mail: own-domain default `veyra@northd.email`, refusal of gmail.com/hotmail.com as sender domain, Resend request shape (mocked), real SMTP conversation against a local mock server, confirmation gate (`428` without `confirm:true`), inbound webhook + history clear — covered in `tests/mail_core.test.mjs` and `tests/server_endpoints.test.mjs`. Real delivery needs your own domain verified with Resend or an SMTP relay.
 
 The mock endpoints used for testing are not part of the runtime; `tests/` and CI use local mocks only.
