@@ -16,6 +16,19 @@
   automatic polling update live status, duration and answeredBy
   (`POST /api/calls/refresh`), and **Clear history** empties the log
   (`POST /api/calls/clear`). `Ctrl/⌘+Enter` places a call.
+- Veyra calls, all languages: new `server/call-languages.js` catalogue with
+  all 65 Twilio `<Say>` locales and 272 verified Polly/Google voices (default
+  voice per locale). Auto-detection now covers Arabic, Japanese, Korean,
+  Chinese, Hebrew, Russian, Hindi/Bengali/Punjabi/Gujarati/Tamil/Telugu/
+  Kannada/Malayalam/Marathi, Thai, Greek by script, plus Spanish, French,
+  German, Italian, Portuguese, Dutch, Turkish, Polish, Czech, Romanian,
+  Vietnamese, Indonesian, Swedish, Danish and Norwegian by words/accents.
+  Language aliases (`ar`, `ar-SA`, `zh`, `zh-TW`, `yue`, `no`, `he`, …) resolve
+  to Twilio locales. Voices are validated against the chosen locale so a
+  mismatched voice falls back to that locale's default instead of failing
+  `<Say>`. The call card now has **Language** and **Voice** selectors (Voice
+  lists every Twilio voice for the chosen language) and **Draft with Veyra**
+  writes in the selected language.
 - Codespaces: devcontainer now uses Node 22, binds 0.0.0.0, forwards port 8787
   publicly, and waits for the server on attach. Server defaults to 0.0.0.0
   when `CODESPACES` is set.

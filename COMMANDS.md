@@ -109,11 +109,19 @@ Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` in
 ```
 
 In the card:
-- **Voice** picks a preset: Auto (matches the message language), English
-  Joanna/Matthew, Arabic Zeina (`arb`), or Gulf Arabic Hala/Zayd (`ar-AE`).
-  Arabic text is auto-detected and uses `Polly.Zeina` when left on Auto.
+- **Language** lists all 65 Twilio `<Say>` locales by native name (Auto,
+  العربية, English (US), Français, Deutsch, 日本語, 한국어, 中文（普通话）, …).
+  On Auto, Veyra detects the language from the message text: Arabic, Japanese,
+  Korean, Chinese, Hebrew, Russian, Hindi, Thai, Greek and other scripts by
+  script; Spanish, French, German, Italian, Portuguese, Dutch, Turkish, Polish,
+  Vietnamese and more by words/accents; English otherwise.
+- **Voice** lists every Twilio voice for the chosen language (Auto = that
+  locale's default, e.g. `Polly.Joanna` for en-US, `Polly.Zeina` for Arabic,
+  `Polly.Hala-Neural`/`Polly.Zayd-Neural` for Gulf Arabic, `Polly.Celine` for
+  French). It is disabled on Auto because the voice follows the detected
+  language.
 - **Draft with Veyra** writes a short spoken message from what you typed (or
-  the task box), which you can edit before calling.
+  the task box), in the chosen language, which you can edit before calling.
 - **Refresh** pulls the live Twilio status for active calls and fills in
   duration; active calls also refresh themselves while they are ringing.
 - **Clear history** empties the stored call log.
@@ -134,6 +142,16 @@ curl -s -X POST localhost:8787/api/calls \
 curl -s -X POST localhost:8787/api/calls \
   -H 'Content-Type: application/json' \
   -d '{"to":"+966501234567","message":"Reminder: class at 5 PM.","confirm":true}'
+
+# Any language works: the language is detected and a matching voice picked
+curl -s -X POST localhost:8787/api/calls \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"+81312345678","message":"こんにちは、明日の会議は10時です。","preview":true}'
+
+# Or force a language / voice (both must be a Twilio-valid pair)
+curl -s -X POST localhost:8787/api/calls \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"+33612345678","message":"Bonjour","language":"fr-FR","voice":"Polly.Celine","preview":true}'
 
 # Recent calls (masked numbers)
 curl -s localhost:8787/api/calls

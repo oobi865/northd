@@ -77,7 +77,7 @@ ok(_svg.startsWith('<svg') && _svg.includes('viewBox="0 0 24 24"') && (_svg.matc
 ok(_svg.includes('#7b5cff') && _svg.includes('#3fd6c0'), 'veyra-logo.svg has purple V + cyan wing pixels');
 
 // Veyra outgoing calls UI + wiring
-for (const id of ['veyraCall', 'veyraCallState', 'veyraCallTo', 'veyraCallBtn', 'veyraCallMessage', 'veyraCallNote', 'veyraCallLog', 'veyraCallVoice', 'veyraCallDraft', 'veyraCallRefresh', 'veyraCallClear']) {
+for (const id of ['veyraCall', 'veyraCallState', 'veyraCallTo', 'veyraCallBtn', 'veyraCallMessage', 'veyraCallNote', 'veyraCallLog', 'veyraCallLang', 'veyraCallVoice', 'veyraCallDraft', 'veyraCallRefresh', 'veyraCallClear']) {
   ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
 }
 ok(app.includes('function placeVeyraCall') && app.includes("fetch('/api/calls'") && app.includes("fetch('/api/calls/status')") && app.includes("'/api/calls/end'"), 'app.js wires Veyra call API');
@@ -87,7 +87,10 @@ ok(html.includes('type="tel"') && html.includes('+966 50 123 4567'), 'call UI us
 const css = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra.css'), 'utf8');
 ok(css.includes('.vx-calls') && css.includes('.vx-call-item') && css.includes('.vx-calls-tools') && css.includes('.vx-calls-foot'), 'veyra.css styles call block + tools/footer');
 ok(app.includes('function draftCallMessage') && app.includes('function renderCallVoices') && app.includes('function syncLiveCalls') && app.includes("fetch('/api/calls/refresh'") && app.includes("fetch('/api/calls/clear'"), 'app.js wires voice presets, AI draft, live refresh + clear');
-ok(html.includes('id="veyraCallVoice"') && html.includes('ar-zeina'), 'call UI has voice/language selector');
+ok(html.includes('id="veyraCallLang"') && html.includes('id="veyraCallVoice"') && app.includes('callLanguages'), 'call UI has language + voice selectors wired to the Twilio catalogue');
+ok(app.includes("sel.disabled = true") && app.includes("'<option value=\"auto\">Voice · Auto (match the message)</option>'"), 'voice selector disables cleanly when language is Auto');
+const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'call-core.js'), 'utf8');
+ok(coreSrc.includes("require('./call-languages')") && fs.existsSync(path.join(__dirname, '..', 'server', 'call-languages.js')), 'call-core loads the Twilio language catalogue');
 ok(fs.existsSync(path.join(__dirname, '..', 'server', 'call-core.js')), 'server/call-core.js exists');
 ok(!/<button[^>]*data-icon="[a-z]+"<\//.test(html), 'no malformed icon buttons in index.html');
 const pix = fs.readFileSync(path.join(__dirname, '..', 'shared', 'pixel.js'), 'utf8');

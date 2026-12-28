@@ -7,9 +7,16 @@
  * If TWILIO_TWIML_URL is set, a "webhook" mode is also offered for teams that
  * want to drive an interactive conversation from their own endpoint.
  *
+ * Language support covers every locale in Twilio's <Say> voice table
+ * (server/call-languages.js). The language is detected from the message text
+ * when not chosen explicitly, and the voice is always one Twilio lists for
+ * that locale, so a call never fails on an invalid voice/language pair.
+ *
  * Nothing here fakes a call: when credentials are missing, callers get a
  * structured 503 and no history entry is written.
  */
+const { LANGUAGES, LANGUAGE_ALIASES } = require('./call-languages');
+
 const E164 = /^\+[1-9]\d{7,14}$/;
 const MAX_MESSAGE = 1500;
 // Twilio retired the old "alice" voice in 2023; Polly.Joanna is a current
@@ -19,19 +26,149 @@ const DEFAULT_LANGUAGE = 'en-US';
 const ARABIC_LANGUAGE = 'arb';
 const DEFAULT_API_BASE = 'https://api.twilio.com';
 const LIVE_STATUSES = new Set(['queued', 'initiated', 'ringing', 'in-progress']);
+
+const LANGUAGE_BY_CODE = new Map(LANGUAGES.map((l) => [l.code.toLowerCase(), l]));
+const LANGUAGE_BY_ALIAS = new Map(Object.entries(LANGUAGE_ALIASES).map(([k, v]) => [k.toLowerCase(), v]));
+
+// Quick presets for API callers; the UI uses the full language catalogue.
 const VOICE_PRESETS = [
   { id: 'auto', label: 'Auto (match the message language)', language: '', voice: '' },
-  { id: 'en-joanna', label: 'English · Joanna', language: 'en-US', voice: 'Polly.Joanna' },
-  { id: 'en-matthew', label: 'English · Matthew', language: 'en-US', voice: 'Polly.Matthew' },
+  { id: 'en-joanna', label: 'English (US) · Joanna', language: 'en-US', voice: 'Polly.Joanna' },
+  { id: 'en-matthew', label: 'English (US) · Matthew', language: 'en-US', voice: 'Polly.Matthew' },
   { id: 'ar-zeina', label: 'العربية · Zeina', language: 'arb', voice: 'Polly.Zeina' },
   { id: 'ar-hala', label: 'العربية الخليجية · Hala', language: 'ar-AE', voice: 'Polly.Hala-Neural' },
   { id: 'ar-zayd', label: 'العربية الخليجية · Zayd', language: 'ar-AE', voice: 'Polly.Zayd-Neural' },
+  { id: 'es-lucia', label: 'Español · Lucia', language: 'es-ES', voice: 'Polly.Lucia' },
+  { id: 'fr-celine', label: 'Français · Céline', language: 'fr-FR', voice: 'Polly.Celine' },
+  { id: 'de-vicki', label: 'Deutsch · Vicki', language: 'de-DE', voice: 'Polly.Vicki' },
+  { id: 'it-bianca', label: 'Italiano · Bianca', language: 'it-IT', voice: 'Polly.Bianca' },
+  { id: 'pt-camila', label: 'Português (Brasil) · Camila', language: 'pt-BR', voice: 'Polly.Camila' },
+  { id: 'ru-tatyana', label: 'Русский · Tatyana', language: 'ru-RU', voice: 'Polly.Tatyana' },
+  { id: 'tr-filiz', label: 'Türkçe · Filiz', language: 'tr-TR', voice: 'Polly.Filiz' },
+  { id: 'hi-aditi', label: 'हिन्दी · Aditi', language: 'hi-IN', voice: 'Polly.Aditi' },
+  { id: 'zh-zhiyu', label: '中文（普通话） · Zhiyu', language: 'cmn-CN', voice: 'Polly.Zhiyu' },
+  { id: 'ja-mizuki', label: '日本語 · Mizuki', language: 'ja-JP', voice: 'Polly.Mizuki' },
+  { id: 'ko-seoyeon', label: '한국어 · Seoyeon', language: 'ko-KR', voice: 'Polly.Seoyeon' },
 ];
-function detectLanguage(message) {
-  return /[\u0600-\u06FF]/.test(String(message || '')) ? ARABIC_LANGUAGE : DEFAULT_LANGUAGE;
+
+// Non-Latin scripts → Twilio locale. Kana and Hangul are checked first because
+// Japanese mixes kana with Han characters and Han alone would look Chinese.
+const SCRIPT_RULES = [
+  { language: 'ja-JP', re: /[\u3040-\u30FF\u31F0-\u31FF]/g },
+  { language: 'ko-KR', re: /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/g },
+  { language: 'arb', re: /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g },
+  { language: 'he-IL', re: /[\u0590-\u05FF]/g },
+  { language: 'cmn-CN', re: /[\u4E00-\u9FFF\u3400-\u4DBF]/g },
+  { language: 'ru-RU', re: /[\u0400-\u04FF]/g },
+  { language: 'hi-IN', re: /[\u0900-\u097F]/g },
+  { language: 'bn-IN', re: /[\u0980-\u09FF]/g },
+  { language: 'pa-IN', re: /[\u0A00-\u0A7F]/g },
+  { language: 'gu-IN', re: /[\u0A80-\u0AFF]/g },
+  { language: 'ta-IN', re: /[\u0B80-\u0BFF]/g },
+  { language: 'te-IN', re: /[\u0C00-\u0C7F]/g },
+  { language: 'kn-IN', re: /[\u0C80-\u0CFF]/g },
+  { language: 'ml-IN', re: /[\u0D00-\u0D7F]/g },
+  { language: 'th-TH', re: /[\u0E00-\u0E7F]/g },
+  { language: 'el-GR', re: /[\u0370-\u03FF]/g },
+];
+// Scripts that are decisive on their own when they are the main script.
+const STRONG_SCRIPTS = new Set(['ja-JP', 'ko-KR', 'arb', 'he-IL', 'cmn-CN', 'ru-RU', 'hi-IN', 'bn-IN', 'pa-IN', 'gu-IN', 'ta-IN', 'te-IN', 'kn-IN', 'ml-IN', 'th-TH', 'el-GR']);
+
+// Latin-script languages: distinctive characters + common call words/phrases.
+const LATIN_HINTS = [
+  { language: 'vi-VN', chars: /[đĐơƠưƯăĂạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/g, words: ['xin chào', 'cảm ơn', 'ngày mai', 'hôm nay', 'làm ơn'] },
+  { language: 'tr-TR', chars: /[ğĞıİşŞ]/g, words: ['merhaba', 'günaydın', 'iyi akşamlar', 'teşekkür', 'teşekkürler', 'yarın', 'hatırlatma', 'bugün', 'lütfen'] },
+  { language: 'pl-PL', chars: /[ąćęłńśźżĄĆĘŁŃŚŹŻ]/g, words: ['cześć', 'dzień dobry', 'dziękuję', 'jutro', 'przypomnienie', 'dzisiaj', 'proszę'] },
+  { language: 'cs-CZ', chars: /[řěůďťŘĚŮĎŤ]/g, words: ['ahoj', 'dobrý den', 'děkuji', 'zítra', 'připomínka', 'dnes', 'prosím'] },
+  { language: 'ro-RO', chars: /[ășțĂȘȚ]/g, words: ['bună', 'bună ziua', 'mulțumesc', 'mâine', 'memento', 'azi', 'te rog'] },
+  { language: 'de-DE', chars: /[ßäöüÄÖÜ]/g, words: ['hallo', 'guten morgen', 'guten tag', 'guten abend', 'danke', 'bitte', 'morgen', 'erinnerung', 'anruf', 'heute'] },
+  { language: 'es-ES', chars: /[¿¡ñÑ]/g, words: ['hola', 'buenos días', 'buenas tardes', 'buenas noches', 'gracias', 'por favor', 'mañana', 'recordatorio', 'dile', 'dígale', 'avísale', 'cita'] },
+  { language: 'pt-BR', chars: /[ãõÃÕ]/g, words: ['olá', 'obrigado', 'obrigada', 'bom dia', 'boa tarde', 'amanhã', 'lembrete', 'ligação', 'hoje'] },
+  { language: 'fr-FR', chars: /[œŒ]/g, words: ['bonjour', 'bonsoir', 'merci', "s'il vous plaît", 'demain', 'rappel', 'appelez', "aujourd'hui", 'veuillez', 'rendez-vous'] },
+  { language: 'it-IT', chars: /[ìòùÌÒÙ]/g, words: ['ciao', 'buongiorno', 'buonasera', 'grazie', 'per favore', 'domani', 'promemoria', 'oggi', 'appuntamento'] },
+  { language: 'nl-NL', chars: null, words: ['hallo', 'goedemorgen', 'goedemiddag', 'bedankt', 'dank je', 'herinnering', 'vandaag', 'afspraak', 'alsjeblieft'] },
+  { language: 'id-ID', chars: null, words: ['halo', 'selamat pagi', 'selamat siang', 'terima kasih', 'besok', 'pengingat', 'hari ini', 'tolong'] },
+  { language: 'sv-SE', chars: /[åÅ]/g, words: ['hej', 'god morgon', 'tack', 'imorgon', 'påminnelse', 'idag', 'vänligen'] },
+  { language: 'da-DK', chars: /[æÆøØ]/g, words: ['hej', 'godmorgen', 'tak', 'i morgen', 'påmindelse', 'i dag', 'venligst'] },
+  { language: 'nb-NO', chars: null, words: ['hei', 'god morgen', 'takk', 'i morgen', 'påminnelse', 'i dag', 'vennligst'] },
+];
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+for (const hint of LATIN_HINTS) {
+  hint.wordRe = new RegExp(`(?<![\\p{L}])(${hint.words.map(escapeRegExp).join('|')})(?![\\p{L}])`, 'giu');
+}
+
+function countMatches(text, re) {
+  if (!re) return 0;
+  re.lastIndex = 0;
+  const m = text.match(re);
+  return m ? m.length : 0;
+}
+
+function detectLatinLanguage(text) {
+  let best = { language: '', score: 0 };
+  for (const hint of LATIN_HINTS) {
+    const chars = Math.min(countMatches(text, hint.chars), 3);
+    const words = countMatches(text, hint.wordRe);
+    const score = chars + words;
+    if (score > best.score) best = { language: hint.language, score };
+  }
+  return best.score > 0 ? best.language : '';
+}
+
+/**
+ * Detect the language of a message from its script (and common words for
+ * Latin-script languages). Falls back to en-US when nothing matches.
+ */
+function detectLanguage(message) {
+  const text = String(message || '');
+  if (!text.trim()) return DEFAULT_LANGUAGE;
+  const latin = (text.match(/[A-Za-z\u00C0-\u024F]/g) || []).length;
+  let best = { language: '', count: 0 };
+  for (const rule of SCRIPT_RULES) {
+    const count = countMatches(text, rule.re);
+    if (count > best.count) best = { language: rule.language, count };
+  }
+  if (best.language && STRONG_SCRIPTS.has(best.language) && best.count >= Math.max(1, latin)) {
+    return best.language;
+  }
+  const latinLang = detectLatinLanguage(text);
+  if (latinLang) return latinLang;
+  return DEFAULT_LANGUAGE;
+}
+
+/** Resolve any language code or alias (ar, ar-SA, zh, fr, EN-gb, …) to a Twilio locale code. */
+function resolveLanguage(value) {
+  const raw = String(value || '').trim().replace(/_/g, '-');
+  if (!raw) return '';
+  const lower = raw.toLowerCase();
+  if (LANGUAGE_BY_CODE.has(lower)) return LANGUAGE_BY_CODE.get(lower).code;
+  if (LANGUAGE_BY_ALIAS.has(lower)) return LANGUAGE_BY_ALIAS.get(lower);
+  const base = lower.split('-')[0];
+  if (LANGUAGE_BY_ALIAS.has(base)) return LANGUAGE_BY_ALIAS.get(base);
+  if (LANGUAGE_BY_CODE.has(base)) return LANGUAGE_BY_CODE.get(base).code;
+  return '';
+}
+
+/** Every voice Twilio lists for a language (default first). */
+function voicesFor(language) {
+  const code = resolveLanguage(language) || DEFAULT_LANGUAGE;
+  const entry = LANGUAGE_BY_CODE.get(code.toLowerCase());
+  return entry ? entry.voices.slice() : [DEFAULT_VOICE];
+}
+
 function defaultVoiceFor(language) {
-  return /^ar/i.test(String(language || '')) ? 'Polly.Zeina' : DEFAULT_VOICE;
+  const code = resolveLanguage(language) || DEFAULT_LANGUAGE;
+  const entry = LANGUAGE_BY_CODE.get(code.toLowerCase());
+  return entry ? entry.voice : DEFAULT_VOICE;
+}
+
+function languageLabel(language) {
+  const code = resolveLanguage(language);
+  const entry = code ? LANGUAGE_BY_CODE.get(code.toLowerCase()) : null;
+  return entry ? (entry.native || entry.label) : '';
 }
 
 function normalizePhone(value) {
@@ -54,25 +191,37 @@ function escapeXml(value) {
   }[c]));
 }
 
-function buildTwiml({ message, voice, language }) {
-  const l = sanitizeLanguage(language);
-  const v = sanitizeVoice(voice, l);
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="${escapeXml(v)}" language="${escapeXml(l)}">${escapeXml(message)}</Say></Response>`;
+function sanitizeLanguage(value, fallback) {
+  const resolved = resolveLanguage(value);
+  if (resolved) return resolved;
+  const fb = resolveLanguage(fallback);
+  return fb || DEFAULT_LANGUAGE;
 }
 
-function sanitizeLanguage(value) {
-  const l = String(value || '').trim();
-  return /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(l) ? l : DEFAULT_LANGUAGE;
-}
-
+/**
+ * Return a Twilio-valid voice for the language. Unknown voices and voices that
+ * Twilio does not list for the language fall back to the language default.
+ */
 function sanitizeVoice(value, language) {
-  const v = String(value || '').trim();
-  return /^[A-Za-z0-9._-]{1,40}$/.test(v) ? v : defaultVoiceFor(language || DEFAULT_LANGUAGE);
+  const lang = sanitizeLanguage(language);
+  const allowed = voicesFor(lang);
+  const raw = String(value || '').trim();
+  if (raw) {
+    const match = allowed.find((v) => v.toLowerCase() === raw.toLowerCase());
+    if (match) return match;
+  }
+  return defaultVoiceFor(lang);
 }
 
 function sanitizeAgent(value) {
   const a = String(value || '').trim().toLowerCase();
   return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(a) ? a : 'veyra';
+}
+
+function buildTwiml({ message, voice, language }) {
+  const l = sanitizeLanguage(language);
+  const v = sanitizeVoice(voice, l);
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="${escapeXml(v)}" language="${escapeXml(l)}">${escapeXml(message)}</Say></Response>`;
 }
 
 function validateCall(input) {
@@ -90,7 +239,8 @@ function validateCall(input) {
   }
   const mode = body.mode === 'webhook' ? 'webhook' : 'message';
   const rawLanguage = String(body.language || '').trim();
-  const language = rawLanguage ? sanitizeLanguage(rawLanguage) : detectLanguage(message);
+  const requested = rawLanguage && rawLanguage.toLowerCase() !== 'auto' ? resolveLanguage(rawLanguage) : '';
+  const language = requested || detectLanguage(message);
   const voice = sanitizeVoice(body.voice, language);
   return {
     ok: true,
@@ -135,6 +285,16 @@ function getConfig(env = process.env) {
   };
 }
 
+function publicLanguages() {
+  return LANGUAGES.map((l) => ({
+    code: l.code,
+    label: l.label,
+    native: l.native,
+    voice: l.voice,
+    voices: l.voices.slice(),
+  }));
+}
+
 function publicStatus(env = process.env) {
   const cfg = getConfig(env);
   return {
@@ -147,7 +307,8 @@ function publicStatus(env = process.env) {
       interactive: Boolean(cfg.twimlUrl),
       autoLanguage: true,
       voices: VOICE_PRESETS.map((v) => ({ id: v.id, label: v.label, language: v.language, voice: v.voice })),
-      languages: ['en-US', ARABIC_LANGUAGE, 'ar-AE'],
+      languages: publicLanguages(),
+      languageCount: LANGUAGES.length,
     },
     note: cfg.configured
       ? 'Outbound calls are ready. Every call asks for confirmation before dialing.'
@@ -163,6 +324,7 @@ function planFor(value, cfg) {
     message: value.message,
     voice: value.voice,
     language: value.language,
+    languageLabel: languageLabel(value.language),
     agent: value.agent,
     mode: value.mode === 'webhook' && cfg.twimlUrl ? 'webhook' : 'message',
     provider: cfg.provider,
@@ -349,12 +511,16 @@ module.exports = {
   DEFAULT_LANGUAGE,
   LIVE_STATUSES,
   VOICE_PRESETS,
+  LANGUAGES,
   normalizePhone,
   maskPhone,
   escapeXml,
   buildTwiml,
   sanitizeVoice,
   sanitizeLanguage,
+  resolveLanguage,
+  voicesFor,
+  languageLabel,
   detectLanguage,
   defaultVoiceFor,
   validateCall,

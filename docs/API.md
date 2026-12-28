@@ -18,8 +18,12 @@ starting the server. Without them every call endpoint returns `503
 calls_not_configured` and nothing is dialed or stored.
 
 - `GET /api/calls/status` — `{configured, provider, from, missing, features, note}`.
-  `features.voices` lists the voice presets (`auto`, `en-joanna`, `en-matthew`,
-  `ar-zeina`, `ar-hala`, `ar-zayd`) and `features.autoLanguage` is `true`.
+  `features.languages` lists all 65 Twilio `<Say>` locales
+  (`{code, label, native, voice, voices[]}`, verified against Twilio's voice
+  table) and `features.languageCount` is the total. `features.voices` keeps the
+  quick presets (`auto`, `en-joanna`, `ar-zeina`, `es-lucia`, `fr-celine`,
+  `de-vicki`, `zh-zhiyu`, `ja-mizuki`, `ko-seoyeon`, …) and
+  `features.autoLanguage` is `true`.
 - `GET /api/calls` — recent call history (masked numbers, status, `duration`,
   `answeredBy` once known).
 - `POST /api/calls` — `{to, message, voice?, language?, agent?, preview?, confirm?}`.
@@ -27,11 +31,22 @@ calls_not_configured` and nothing is dialed or stored.
   - Without `confirm: true` returns `428 confirmation_required` (never dials).
   - With `confirm: true` places a Twilio call with inline TwiML `<Say>` and returns `{call}`.
   - Validation: E.164 phone (`+` + 8–15 digits), message 1–1500 chars.
-  - When `language` is omitted it is detected from the message: Arabic text
-    (`\u0600–\u06FF`) → `arb` with `Polly.Zeina`; otherwise `en-US` with
-    `Polly.Joanna` (Twilio retired the old `alice` voice). Pass `voice` and/or
-    `language` to override. Arabic dialects: `arb` (Zeina) or `ar-AE` with
-    `Polly.Hala-Neural` / `Polly.Zayd-Neural`.
+  - When `language` is omitted (or `auto`) it is detected from the message:
+    script first (Arabic → `arb`, Japanese kana → `ja-JP`, Hangul → `ko-KR`,
+    Han → `cmn-CN`, Hebrew → `he-IL`, Cyrillic → `ru-RU`, Devanagari → `hi-IN`,
+    Thai, Greek, and the other Indic scripts), then common words/accents for
+    Latin-script languages (Spanish, French, German, Italian, Portuguese,
+    Dutch, Turkish, Polish, Czech, Romanian, Vietnamese, Indonesian, Swedish,
+    Danish, Norwegian), else `en-US`.
+  - `language` accepts Twilio locale codes and short aliases (`ar`, `ar-SA`,
+    `en`, `fr`, `zh`, `zh-TW`, `yue`, `no`, `he`, `fil`, …); underscores and
+    case are normalized.
+  - `voice` must be one Twilio lists for the chosen locale; an unknown or
+    mismatched voice falls back to that locale's default, so `<Say>` never
+    gets an invalid voice/language pair. Defaults: `en-US` → `Polly.Joanna`
+    (Twilio retired the old `alice` voice), Arabic → `Polly.Zeina` (`arb`) or
+    `Polly.Hala-Neural`/`Polly.Zayd-Neural` (`ar-AE`), and so on per locale.
+  - The preview/plan includes `languageLabel` (native name) for display.
 - `POST /api/calls/end` — `{sid}` ends an in-progress call.
 - `POST /api/calls/refresh` — `{sid}` fetches the live Twilio status and updates
   the stored record (`status`, `duration`, `answeredBy`, `endedAt`); returns

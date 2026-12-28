@@ -79,9 +79,14 @@ Implemented:
 - Veyra: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController, and cloud-computer command execution (see below). When the Cloud computer permission is on and the task contains a code block or a `run:`/`execute:`/`cmd:` command, Veyra runs it on the server host and folds the output into its answer.
 - Veyra outgoing calls: an **Outgoing call** card in the Veyra panel (phone in
   international format + message) and `/call +966501234567 <message>` in the
-  task box. Pick a voice preset (Auto, English Joanna/Matthew, Arabic Zeina,
-  Gulf Arabic Hala/Zayd); Arabic messages are detected automatically and use
-  `Polly.Zeina`. **Draft with Veyra** writes the spoken message from your
+  task box. All 65 Twilio `<Say>` languages are supported: the language is
+  detected from the message (Arabic, Japanese, Korean, Chinese, Hebrew, Russian,
+  Hindi, Thai, Greek and other scripts; Spanish, French, German, Italian,
+  Portuguese, Turkish, Vietnamese and more by words/accents) and spoken with a
+  Twilio-verified voice for that locale (`Polly.Joanna` en-US, `Polly.Zeina`
+  Arabic, `Polly.Hala-Neural`/`Polly.Zayd-Neural` Gulf Arabic, …). Pick a
+  language and voice from the card's two selectors, or leave them on Auto.
+  **Draft with Veyra** writes the spoken message in that language from your
   notes, **Refresh** and live polling pull status/duration from Twilio, and
   **Clear history** empties the log. Every call shows a confirmation with the
   number, caller ID, voice and exact message before dialing. Real calls go
@@ -188,7 +193,7 @@ node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.tes
 
 `server_endpoints.test.mjs` spawns a temporary server on port 8799 with an
 isolated workspace. `call_core.test.mjs` mocks Twilio's REST API, so no real
-calls or credentials are needed. CI runs the same set (189 checks across six
+calls or credentials are needed. CI runs the same set (216 checks across six
 suites).
 
 ## Verification performed

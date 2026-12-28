@@ -28,12 +28,39 @@ const forced = CallCore.validateCall({ to: '+966501234567', message: 'Hello', vo
 ok(forced.ok && forced.value.language === 'ar-AE' && forced.value.voice === 'Polly.Hala-Neural', 'explicit voice/language preset is kept', forced);
 
 // TwiML escaping
-const twiml = CallCore.buildTwiml({ message: 'Hi <A&B> "x"', voice: 'Polly.Maja', language: 'ar-SA' });
-ok(twiml.includes('<Say voice="Polly.Maja" language="ar-SA">Hi &lt;A&amp;B&gt; &quot;x&quot;</Say>'), 'TwiML escapes XML and keeps voice/language', twiml);
+const twiml = CallCore.buildTwiml({ message: 'Hi <A&B> "x"', voice: 'Polly.Hala-Neural', language: 'ar-AE' });
+ok(twiml.includes('<Say voice="Polly.Hala-Neural" language="ar-AE">Hi &lt;A&amp;B&gt; &quot;x&quot;</Say>'), 'TwiML escapes XML and keeps a valid voice/language', twiml);
 const twimlBad = CallCore.buildTwiml({ message: 'ok', voice: '"><script>', language: 'not a lang' });
 ok(twimlBad.includes('voice="Polly.Joanna"') && twimlBad.includes('language="en-US"'), 'unsafe voice/language fall back to defaults', twimlBad);
 const twimlAr = CallCore.buildTwiml({ message: 'مرحبا', language: 'ar-AE' });
-ok(twimlAr.includes('voice="Polly.Zeina"') && twimlAr.includes('language="ar-AE"'), 'Arabic language falls back to the Arabic voice', twimlAr);
+ok(twimlAr.includes('voice="Polly.Hala-Neural"') && twimlAr.includes('language="ar-AE"'), 'Gulf Arabic language falls back to its Twilio default voice', twimlAr);
+const twimlVoiceMismatch = CallCore.buildTwiml({ message: 'hello', voice: 'Polly.Zeina', language: 'fr-FR' });
+ok(twimlVoiceMismatch.includes('voice="Polly.Celine"') && twimlVoiceMismatch.includes('language="fr-FR"'), 'a voice Twilio does not list for the language falls back to that language default', twimlVoiceMismatch);
+
+// Language catalogue (Twilio <Say> table)
+ok(CallCore.LANGUAGES.length >= 60, 'language catalogue covers 60+ Twilio locales', CallCore.LANGUAGES.length);
+ok(CallCore.LANGUAGES.every((l) => l.voice && l.voices.includes(l.voice)), 'every locale default voice is listed for that locale');
+ok(CallCore.resolveLanguage('ar') === 'arb' && CallCore.resolveLanguage('ar-SA') === 'arb' && CallCore.resolveLanguage('en') === 'en-US' && CallCore.resolveLanguage('EN-gb') === 'en-GB' && CallCore.resolveLanguage('zh') === 'cmn-CN' && CallCore.resolveLanguage('fr_FR') === 'fr-FR', 'resolveLanguage maps aliases and case/underscore variants', [CallCore.resolveLanguage('ar-SA'), CallCore.resolveLanguage('EN-gb'), CallCore.resolveLanguage('fr_FR')]);
+ok(CallCore.resolveLanguage('xx-YY') === '', 'unknown language is not resolved');
+ok(CallCore.detectLanguage('こんにちは、明日の会議は10時です。') === 'ja-JP', 'Japanese kana detected');
+ok(CallCore.detectLanguage('안녕하세요, 내일 회의는 10시입니다.') === 'ko-KR', 'Korean Hangul detected');
+ok(CallCore.detectLanguage('你好，明天下午三点开会。') === 'cmn-CN', 'Chinese Han detected');
+ok(CallCore.detectLanguage('שלום, יש פגישה מחר.') === 'he-IL', 'Hebrew detected');
+ok(CallCore.detectLanguage('Привет, напоминаю о встрече завтра.') === 'ru-RU', 'Russian Cyrillic detected');
+ok(CallCore.detectLanguage('नमस्ते, कल की मीटिंग याद दिलानी है।') === 'hi-IN', 'Hindi Devanagari detected');
+ok(CallCore.detectLanguage('สวัสดี พรุ่งนี้มีการประชุม') === 'th-TH', 'Thai detected');
+ok(CallCore.detectLanguage('Γεια σου, αύριο έχουμε συνάντηση.') === 'el-GR', 'Greek detected');
+ok(CallCore.detectLanguage('Bonjour, rappel: demain à 17h.') === 'fr-FR', 'French Latin hints detected');
+ok(CallCore.detectLanguage('Hola, te recuerdo que mañana tienes cita.') === 'es-ES', 'Spanish Latin hints detected');
+ok(CallCore.detectLanguage('Guten Morgen, Erinnerung an den Termin morgen.') === 'de-DE', 'German Latin hints detected');
+ok(CallCore.detectLanguage('Merhaba, yarın için hatırlatma.') === 'tr-TR', 'Turkish Latin hints detected');
+ok(CallCore.detectLanguage('Xin chào, nhắc bạn ngày mai họp nhé.') === 'vi-VN', 'Vietnamese diacritics detected');
+ok(CallCore.detectLanguage('Cześć, przypomnienie na jutro.') === 'pl-PL', 'Polish diacritics detected');
+ok(CallCore.detectLanguage('Hello, just a reminder for tomorrow.') === 'en-US', 'plain English falls back to en-US');
+const jpCall = CallCore.validateCall({ to: '+81312345678', message: 'こんにちは、明日の会議は10時です。' });
+ok(jpCall.ok && jpCall.value.language === 'ja-JP' && jpCall.value.voice === 'Polly.Mizuki', 'Japanese call gets ja-JP + Mizuki automatically', jpCall);
+const frCall = CallCore.validateCall({ to: '+33612345678', message: 'Bonjour, rappel: demain à 17h.' });
+ok(frCall.ok && frCall.value.language === 'fr-FR' && frCall.value.voice === 'Polly.Celine', 'French call gets fr-FR + Celine automatically', frCall);
 
 // Status when unconfigured
 const status0 = CallCore.publicStatus({});

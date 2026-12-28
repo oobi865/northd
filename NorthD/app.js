@@ -1720,6 +1720,7 @@
   /* ---------- Veyra outgoing calls ---------- */
   let callStatus = { configured: false, from: '', missing: [], checked: false };
   let callVoices = [];
+  let callLanguages = [];
   let callHistory = [];
   let callBusy = false;
   let callPollTimer = null;
@@ -1789,22 +1790,38 @@
   }
 
   function renderCallVoices() {
+    const langSel = $('#veyraCallLang');
+    if (langSel && callLanguages.length) {
+      const currentLang = langSel.value || 'auto';
+      langSel.innerHTML = '<option value="auto">Language · Auto</option>' + callLanguages
+        .map((l) => `<option value="${esc(l.code)}">${esc(l.native || l.label || l.code)}</option>`).join('');
+      langSel.value = callLanguages.some((l) => l.code === currentLang) ? currentLang : 'auto';
+    }
     const sel = $('#veyraCallVoice');
-    if (!sel || !callVoices.length) return;
+    if (!sel) return;
+    const lang = langSel ? langSel.value : 'auto';
+    const entry = lang !== 'auto' ? callLanguages.find((l) => l.code === lang) : null;
     const current = sel.value || 'auto';
-    sel.innerHTML = callVoices.map((v) => `<option value="${esc(v.id)}">${esc(v.label || v.id)}</option>`).join('');
-    sel.value = callVoices.some((v) => v.id === current) ? current : 'auto';
+    if (entry && Array.isArray(entry.voices) && entry.voices.length) {
+      sel.disabled = false;
+      sel.innerHTML = `<option value="auto">Voice · Auto (${esc(entry.voice)})</option>` +
+        entry.voices.map((v) => `<option value="${esc(v)}">${esc(v.replace(/^Polly\./, '').replace(/^Google\./, 'Google '))}</option>`).join('');
+      sel.value = entry.voices.includes(current) ? current : 'auto';
+    } else {
+      sel.disabled = true;
+      sel.innerHTML = '<option value="auto">Voice · Auto (match the message)</option>';
+      sel.value = 'auto';
+    }
   }
 
   function selectedCallVoice() {
+    const langSel = $('#veyraCallLang');
+    const lang = langSel ? langSel.value : 'auto';
     const sel = $('#veyraCallVoice');
-    const id = sel ? sel.value : 'auto';
-    if (!id || id === 'auto') return {};
-    const preset = callVoices.find((v) => v.id === id);
-    if (!preset) return {};
     const out = {};
-    if (preset.voice) out.voice = preset.voice;
-    if (preset.language) out.language = preset.language;
+    if (lang && lang !== 'auto') out.language = lang;
+    const voice = sel ? sel.value : 'auto';
+    if (voice && voice !== 'auto') out.voice = voice;
     return out;
   }
 
@@ -1819,8 +1836,13 @@
     const btn = $('#veyraCallDraft');
     if (btn) { btn.disabled = true; btn.textContent = 'Drafting…'; }
     try {
+      const chosen = selectedCallVoice();
+      const langEntry = chosen.language ? callLanguages.find((l) => l.code === chosen.language) : null;
+      const langRule = langEntry
+        ? ` Write the message in ${langEntry.native || langEntry.label || chosen.language}.`
+        : ' Match the language of the request.';
       const text = await P.chat({ model: clickModel(), messages: [
-        { role: 'system', content: 'You write short spoken messages for an outgoing phone call made by Veyra, an AI assistant. Reply with only the words to say: one to three natural sentences, no stage directions, no quotes, no markdown. Match the language of the request.' },
+        { role: 'system', content: 'You write short spoken messages for an outgoing phone call made by Veyra, an AI assistant. Reply with only the words to say: one to three natural sentences, no stage directions, no quotes, no markdown.' + langRule },
         { role: 'user', content: seed },
       ] });
       const clean = String(text || '').replace(/^["'\s]+|["'\s]+$/g, '').slice(0, 1500);
@@ -1846,6 +1868,7 @@
         checked: true,
       };
       callVoices = Array.isArray(data.features?.voices) ? data.features.voices : [];
+      callLanguages = Array.isArray(data.features?.languages) ? data.features.languages : [];
     } catch {
       callStatus = { configured: false, from: '', missing: [], checked: true };
     }
@@ -1965,7 +1988,7 @@
       '',
       `To: ${phone}`,
       `From: ${preview.fromMasked || callStatus.from || 'Twilio number'}`,
-      `Voice: ${preview.voice || 'Polly.Joanna'} (${preview.language || 'en-US'})`,
+      `Voice: ${preview.voice || 'Polly.Joanna'} (${preview.language || 'en-US'}${preview.languageLabel ? ' · ' + preview.languageLabel : ''})`,
       `Veyra will say: "${text}"`,
       '',
       'This dials a real phone number.',
@@ -2029,6 +2052,8 @@
     });
     const draftBtn = $('#veyraCallDraft');
     if (draftBtn) draftBtn.addEventListener('click', draftCallMessage);
+    const langEl = $('#veyraCallLang');
+    if (langEl) langEl.addEventListener('change', renderCallVoices);
     const refreshBtn = $('#veyraCallRefresh');
     if (refreshBtn) refreshBtn.addEventListener('click', async () => { await syncLiveCalls(); await refreshCallHistory(); });
     const clearBtn = $('#veyraCallClear');

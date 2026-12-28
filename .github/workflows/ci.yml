@@ -17,6 +17,7 @@ jobs:
         run: |
           node --check server/server.js
           node --check server/call-core.js
+          node --check server/call-languages.js
           node --check NorthD/app.js
           node --check NorthD/veyra-ui.js
       - name: Verify cloud, call, and command endpoints are wired
@@ -24,6 +25,8 @@ jobs:
           grep -q "/api/cloud/run" server/server.js
           grep -q "/api/cloud/vms" server/server.js
           grep -q "/api/calls" server/server.js
+          grep -q "/api/calls/refresh" server/server.js
+          grep -q "/api/calls/clear" server/server.js
           grep -q "extractCloudCommand" NorthD/app.js
           grep -q "handleChatCommand" NorthD/app.js
           grep -q "BANG_HELP" NorthD/app.js

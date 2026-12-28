@@ -155,6 +155,10 @@ try {
   eq(cclear.status === 200 && cclear.json.ok === true && Array.isArray(cclear.json.calls) && cclear.json.calls.length === 0, 'calls/clear empties history', cclear.json);
   const cs2 = await get('/api/calls/status');
   eq(Array.isArray(cs2.json.features.voices) && cs2.json.features.autoLanguage === true, 'calls/status exposes voice presets + auto language', cs2.json.features);
+  const langs = cs2.json.features.languages;
+  eq(Array.isArray(langs) && langs.length >= 60 && langs.some((l) => l.code === 'ja-JP' && l.voice === 'Polly.Mizuki') && langs.some((l) => l.code === 'ar-AE' && l.voices.includes('Polly.Hala-Neural')) && cs2.json.features.languageCount === langs.length, 'calls/status exposes the full Twilio language catalogue', { n: langs && langs.length });
+  const cfr = await post('/api/calls', { to: '+33612345678', message: 'Bonjour, rappel: demain à 17h.', preview: true });
+  eq(cfr.status === 503 && cfr.json.plan && cfr.json.plan.language === 'fr-FR' && cfr.json.plan.voice === 'Polly.Celine' && cfr.json.plan.languageLabel === 'Français', 'calls preview auto-detects French and picks Celine', cfr.json.plan);
 
   // SSRF checks for fetch / view / title
   const fPriv = await post('/api/fetch', { url: 'http://127.0.0.1:8787/api/status' });

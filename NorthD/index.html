@@ -233,10 +233,11 @@
                             </div>
                             <textarea class="input" id="veyraCallMessage" rows="2" placeholder="What should Veyra say on the call?" aria-label="Message Veyra will say"></textarea>
                             <div class="vx-calls-tools">
-                              <select class="input" id="veyraCallVoice" aria-label="Voice and language">
+                              <select class="input" id="veyraCallLang" aria-label="Language">
+                                <option value="auto">Language · Auto</option>
+                              </select>
+                              <select class="input" id="veyraCallVoice" aria-label="Voice">
                                 <option value="auto">Voice · Auto</option>
-                                <option value="en-joanna">English · Joanna</option>
-                                <option value="ar-zeina">العربية · Zeina</option>
                               </select>
                               <button class="btn btn-sm" id="veyraCallDraft" type="button" title="Ask Veyra to write a short message">Draft with Veyra</button>
                             </div>
