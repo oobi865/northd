@@ -25,6 +25,15 @@ const proc = spawn(process.execPath, [server], {
     TWILIO_FROM_NUMBER: '',
     TWILIO_API_KEY: '',
     TWILIO_API_SECRET: '',
+    // Force the unconfigured-mail path even if the developer has mail vars set.
+    NORTHD_MAIL_DOMAIN: '',
+    NORTHD_MAIL_LOCAL: '',
+    RESEND_API_KEY: '',
+    RESEND_API_BASE: '',
+    SMTP_HOST: '',
+    SMTP_USER: '',
+    SMTP_PASS: '',
+    NORTHD_MAIL_WEBHOOK_SECRET: '',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -51,6 +60,14 @@ function post(p, payload) {
       let data = ''; res.on('data', (c) => data += c); res.on('end', () => resolve({ status: res.statusCode, json: safeJson(data) }));
     });
     req.on('error', reject); req.write(body); req.end();
+  });
+}
+function del(p) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(`${BASE}${p}`, { method: 'DELETE' }, (res) => {
+      let data = ''; res.on('data', (c) => data += c); res.on('end', () => resolve({ status: res.statusCode, json: safeJson(data) }));
+    });
+    req.on('error', reject); req.end();
   });
 }
 function get(p) {
@@ -125,6 +142,68 @@ try {
   const vmP = await post('/api/cloud/run-vm', { type: 'posix', command: 'echo sh-ok' });
   eq(vmP.status === 200 && /sh-ok/.test(vmP.json.output || '') && vmP.json.exitCode === 0, 'run-vm posix (sh) runs', vmP.json);
 
+  // --- Veyra Mail (own-domain only; unconfigured in tests) ---
+  const ms = await get('/api/mail/status');
+  eq(ms.status === 200 && ms.json.configured === false && ms.json.address === 'veyra@northd.email' && ms.json.domain === 'northd.email', 'mail status defaults to own-domain veyra@northd.email', ms.json);
+  eq((ms.json.missing || []).some((m) => /RESEND_API_KEY/.test(m)), 'mail status lists missing credentials', ms.json);
+  const mp = await post('/api/mail', { to: 'friend@example.com', subject: 'Hi', body: 'Hello', preview: true });
+  eq(mp.status === 503 && mp.json.code === 'mail_not_configured' && mp.json.plan && mp.json.plan.from === 'veyra@northd.email', 'mail preview 503 when unconfigured', mp.json);
+  const mb = await post('/api/mail', { to: 'not-an-email', subject: 'Hi', body: 'Hello' });
+  eq(mb.status === 400, 'mail rejects invalid recipient', mb.json);
+  const mnd = await post('/api/mail', { to: 'friend@example.com', subject: 'Hi', body: 'Hello' });
+  eq(mnd.status === 503 && mnd.json.code === 'mail_not_configured', 'mail send 503 when unconfigured', mnd.json);
+  const mi1 = await post('/api/mail/inbound', { from: 'bad', subject: 'x', text: 'y' });
+  eq(mi1.status === 400, 'mail inbound rejects invalid sender', mi1.json);
+  const mi2 = await post('/api/mail/inbound', { from: 'Friend@Example.com', to: 'veyra@northd.email', subject: 'Re: Hi', text: 'Got it, thanks.' });
+  eq(mi2.status === 200 && mi2.json.ok && mi2.json.id, 'mail inbound stores message', mi2.json);
+  const ml = await get('/api/mail');
+  eq(ml.status === 200 && ml.json.inbox.length === 1 && ml.json.inbox[0].from === 'friend@example.com' && ml.json.sent.length === 0, 'mail list shows stored inbox message', ml.json);
+  const mc = await post('/api/mail/clear', {});
+  eq(mc.status === 200 && mc.json.ok, 'mail clear ok', mc.json);
+  const ml2 = await get('/api/mail');
+  eq(ml2.json.inbox.length === 0 && ml2.json.sent.length === 0, 'mail clear empties history', ml2.json);
+
+  // --- Persistent cloud computers ---
+  const cl = await get('/api/cloud/computers');
+  eq(cl.status === 200 && Array.isArray(cl.json.computers) && cl.json.computers.length === 0, 'computers list starts empty', cl.json);
+  eq(Array.isArray(cl.json.types) && cl.json.types.some((t) => t.id === 'linux' && t.shell === 'bash' && t.available === true), 'computers list exposes types', cl.json.types);
+  eq(cl.json.isolation && cl.json.isolation.mode === 'host-shell' && typeof cl.json.isolation.docker === 'boolean', 'computers list exposes isolation info', cl.json.isolation);
+  const cc = await post('/api/cloud/computers', { name: 'Test box', type: 'linux' });
+  eq(cc.status === 201 && cc.json.computer && cc.json.computer.name === 'Test box' && cc.json.computer.type === 'linux' && cc.json.computer.running === false, 'create cloud computer 201', cc.json);
+  const cid = cc.json.computer && cc.json.computer.id;
+  const cw = await post('/api/cloud/computers', { name: 'Win', type: 'windows' });
+  eq(cw.status === 409, 'create windows computer rejected when powershell missing', cw.json);
+  const cg = await get(`/api/cloud/computers/${cid}`);
+  eq(cg.status === 200 && cg.json.computer.id === cid, 'get cloud computer', cg.json);
+  const pcs = await post(`/api/cloud/computers/${cid}/start`, {});
+  eq(pcs.status === 200 && pcs.json.ok && pcs.json.sessionId && pcs.json.computer.running === true, 'start cloud computer spawns session', pcs.json);
+  const pcs2 = await post(`/api/cloud/computers/${cid}/start`, {});
+  eq(pcs2.status === 200 && pcs2.json.alreadyRunning === true && pcs2.json.sessionId === pcs.json.sessionId, 'start is idempotent while running', pcs2.json);
+  const vms = await get('/api/cloud/vms');
+  eq(!(vms.json.vms || []).some((v) => v.sessionId === pcs.json.sessionId || v.id === pcs.json.sessionId), 'computer shells are not listed as VMs', vms.json);
+  const cr = await post(`/api/cloud/computers/${cid}/run`, { command: 'echo pc-ok; pwd' });
+  eq(cr.status === 200 && cr.json.exitCode === 0 && /pc-ok/.test(cr.json.output || '') && String(cr.json.output || '').includes('computers'), 'run command in cloud computer workspace', cr.json);
+  eq(typeof cr.json.cwd === 'string' && cr.json.cwd.includes(cid), 'run reports cwd inside computer workspace', cr.json.cwd);
+  const crD = await post(`/api/cloud/computers/${cid}/run`, { command: 'rm -rf /tmp/northd_pc_guard' });
+  eq(crD.json.dangerous === true, 'destructive command in cloud computer guarded', crD.json);
+  const crE = await post(`/api/cloud/computers/${cid}/run`, { command: '  ' });
+  eq(crE.status === 400, 'empty command in cloud computer 400', crE.json);
+  const cfw = await post(`/api/cloud/computers/${cid}/file`, { path: 'hello.txt', content: 'hi cloud\n' });
+  eq(cfw.status === 200 && cfw.json.ok && cfw.json.size === 9 && cfw.json.diff && cfw.json.diff.added === 1, 'write file in cloud computer workspace', cfw.json);
+  const pcfr = await get(`/api/cloud/computers/${cid}/file?path=hello.txt`);
+  eq(pcfr.status === 200 && pcfr.json.content === 'hi cloud\n', 'read file in cloud computer workspace', pcfr.json);
+  const cfl = await get(`/api/cloud/computers/${cid}/files?path=.`);
+  eq(cfl.status === 200 && (cfl.json.entries || []).some((e) => e.name === 'hello.txt') && (cfl.json.entries || []).some((e) => e.name === 'README.md'), 'list files in cloud computer workspace', cfl.json);
+  const cft = await post(`/api/cloud/computers/${cid}/file`, { path: '../escape.txt', content: 'x' });
+  eq(cft.status === 400, 'cloud computer file traversal blocked', cft.json);
+  const cstop = await post(`/api/cloud/computers/${cid}/stop`, {});
+  eq(cstop.status === 200 && cstop.json.ok && cstop.json.computer.running === false, 'stop cloud computer', cstop.json);
+  const cdel = await del(`/api/cloud/computers/${cid}`);
+  eq(cdel.status === 200 && cdel.json.ok, 'delete cloud computer', cdel.json);
+  const cl2 = await get('/api/cloud/computers');
+  eq(cl2.json.computers.length === 0, 'deleted cloud computer removed from registry', cl2.json);
+  const cg2 = await get(`/api/cloud/computers/${cid}`);
+  eq(cg2.status === 404, 'deleted cloud computer returns 404', cg2.json);
   // OS wallpaper endpoint (dryRun only — tests never change the real desktop)
   const png1x1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const os1 = await post('/api/os/wallpaper', { dataUrl: png1x1, dryRun: true });
@@ -180,7 +259,7 @@ try {
   const trav = await getRaw('/..%2f..%2fetc%2fpasswd');
   eq(trav.status === 403 || trav.status === 404, 'encoded path traversal blocked', trav.status);
   const st = await get('/api/status');
-  eq(st.status === 200 && st.json.calls && st.json.providers && st.json.providers.pollinations && st.json.providers.pollinations.configured === true, 'status exposes pollinations + calls', st.json);
+  eq(st.status === 200 && st.json.calls && st.json.mail && st.json.mail.address === 'veyra@northd.email' && st.json.providers && st.json.providers.pollinations && st.json.providers.pollinations.configured === true, 'status exposes pollinations + calls + mail', st.json);
 
 } catch (e) {
   fail++; console.log('FAIL harness', e.message);

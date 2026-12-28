@@ -19,13 +19,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, execSync, execFileSync } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, timingSafeEqual } = require('node:crypto');
 const PollCore = require('./poll-core');
 const AuthCore = require('./auth-core');
 const CallCore = require('./call-core');
+const CloudCore = require('./cloud-core');
+const MailCore = require('./mail-core');
 
 const ROOT = path.resolve(__dirname, '..');
 const ARTIFACTS = path.join(ROOT, 'NorthD', 'Apple', 'dist');
+const DATA_DIR = process.env.NORTHD_DATA_DIR || path.join(__dirname, 'data');
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 1024 * 1024;
 const FETCH_BYTES = 400 * 1024;
@@ -74,8 +77,8 @@ const AGPT_IDS = new Set([
 
 const rateBuckets = new Map();
 
-function rateLimit(req, limit) {
-  const ip = req.socket.remoteAddress || 'unknown';
+function rateLimit(req, limit, scope = '') {
+  const ip = (scope ? `${scope}:` : '') + (req.socket.remoteAddress || 'unknown');
   const now = Date.now();
   const bucket = rateBuckets.get(ip) || { count: 0, reset: now + 60000 };
   if (now > bucket.reset) {
@@ -731,14 +734,14 @@ function broadcastCloud(session, payload) {
   }
 }
 
-function spawnCloudVm(name, type, shell) {
+function spawnCloudVm(name, type, shell, { cwd = process.env.HOME || '/', workspace = '' } = {}) {
   const id = randomUUID();
   const child = spawn('python3', [path.join(__dirname, 'pty-relay.py'), shell], {
-    cwd: process.env.HOME || '/',
-    env: process.env,
+    cwd: cwd || (process.env.HOME || '/'),
+    env: workspace ? { ...process.env, NORTHD_HOME: workspace, HOME: workspace } : process.env,
     stdio: ['pipe', 'pipe', 'pipe'],
   });
-  const session = { id, name, type, shell, createdAt: Date.now(), child, subscribers: new Set(), buffer: '' };
+  const session = { id, name, type, shell, workspace, createdAt: Date.now(), child, subscribers: new Set(), buffer: '' };
   const push = (chunk) => {
     const text = chunk.toString();
     if (!text) return;
@@ -762,9 +765,9 @@ function spawnCloudVm(name, type, shell) {
   return session;
 }
 
-function runCloudCommand(command, { shell = 'bash', timeoutMs = 15000 } = {}) {
+function runCloudCommand(command, { shell = 'bash', timeoutMs = 15000, cwd = process.env.HOME || '/', env = process.env } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(shell, ['-lc', command], { cwd: process.env.HOME || '/', env: process.env });
+    const child = spawn(shell, ['-lc', command], { cwd: cwd || (process.env.HOME || '/'), env: env || process.env });
     let out = '';
     let err = '';
     let settled = false;
@@ -994,7 +997,8 @@ function handleOsWallpaper(req, res) {
 }
 
 function handleCloudVmsList(req, res) {
-  const list = [...cloudVms.values()].map((s) => ({
+  // Cloud computer shells are listed by /api/cloud/computers, not as VMs.
+  const list = [...cloudVms.values()].filter((s) => !s.computerId).map((s) => ({
     id: s.id, name: s.name, type: s.type, shell: s.shell, createdAt: s.createdAt,
     uptime: Math.max(0, Math.round((Date.now() - s.createdAt) / 1000)),
   }));
@@ -1067,6 +1071,182 @@ function handleCloudVmOutput(req, res, url) {
   session.subscribers.add(res);
   if (session.buffer) res.write(`data: ${JSON.stringify({ chunk: session.buffer })}\n\n`);
   req.on('close', () => session.subscribers.delete(res));
+}
+
+// ---------- Persistent cloud computers (named machines with saved workspaces) ----------
+// Registry lives in DATA_DIR/computers.json; each computer's files live in
+// DATA_DIR/computers/<id>/workspace. Starting a computer opens a PTY shell in
+// that workspace; stopping closes the shell but keeps the files.
+const dockerCache = { at: 0, ok: false };
+function dockerAvailable() {
+  const now = Date.now();
+  if (now - dockerCache.at < 5000) return dockerCache.ok;
+  dockerCache.at = now;
+  try {
+    execSync('docker info', { stdio: 'ignore', timeout: 1500 });
+    dockerCache.ok = true;
+  } catch {
+    dockerCache.ok = false;
+  }
+  return dockerCache.ok;
+}
+function cloudTypeAvailability() {
+  const out = {};
+  for (const [id, t] of Object.entries(CloudCore.COMPUTER_TYPES)) out[id] = shellExists(t.shell);
+  return out;
+}
+function runningSessionFor(computerId) {
+  for (const s of cloudVms.values()) {
+    if (s.computerId === computerId) return s;
+  }
+  return null;
+}
+function computerRuntime(computerId) {
+  const s = runningSessionFor(computerId);
+  return s ? { running: true, startedAt: s.startedAt, sessionId: s.id } : { running: false };
+}
+function handleComputersList(req, res) {
+  const list = CloudCore.loadComputers(DATA_DIR).map((c) => CloudCore.publicComputer(c, computerRuntime(c.id)));
+  return sendJson(res, 200, {
+    computers: list,
+    types: Object.entries(CloudCore.COMPUTER_TYPES).map(([id, t]) => ({ id, label: t.label, shell: t.shell, os: t.os, available: shellExists(t.shell) })),
+    isolation: { docker: dockerAvailable(), mode: 'host-shell', note: 'Cloud computers run as the server user on the host in their own workspace directory.' },
+  });
+}
+function handleComputerCreate(req, res) {
+  readBody(req)
+    .then((body) => {
+      const r = CloudCore.createComputer(DATA_DIR, body, { available: cloudTypeAvailability() });
+      if (!r.ok) return sendJson(res, r.status, { error: r.error });
+      return sendJson(res, 201, { computer: CloudCore.publicComputer(r.computer, computerRuntime(r.computer.id)) });
+    })
+    .catch((err) => sendJson(res, 400, { error: err.message }));
+}
+function handleComputerGet(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/computers\/([^/]+)$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  const c = CloudCore.getComputer(DATA_DIR, match[1]);
+  if (!c) return sendJson(res, 404, { error: 'Unknown cloud computer' });
+  return sendJson(res, 200, { computer: CloudCore.publicComputer(c, computerRuntime(c.id)) });
+}
+function handleComputerDelete(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/computers\/([^/]+)$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  const s = runningSessionFor(match[1]);
+  if (s) {
+    broadcastCloud(s, { type: 'exit', code: null, signal: 'kill' });
+    s.subscribers.clear();
+    try { s.child.kill('SIGHUP'); } catch { /* ignore */ }
+    cloudVms.delete(s.id); terminalSessions.delete(s.id);
+  }
+  const r = CloudCore.removeComputer(DATA_DIR, match[1]);
+  if (!r.ok) return sendJson(res, r.status, { error: r.error });
+  return sendJson(res, 200, { ok: true, id: match[1] });
+}
+function handleComputerStart(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/computers\/([^/]+)\/start$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  readBody(req).catch(() => ({})).then((body) => {
+    const c = CloudCore.getComputer(DATA_DIR, match[1]);
+    if (!c) return sendJson(res, 404, { error: 'Unknown cloud computer' });
+    const existing = runningSessionFor(c.id);
+    if (existing) {
+      return sendJson(res, 200, { ok: true, alreadyRunning: true, sessionId: existing.id, computer: CloudCore.publicComputer(c, computerRuntime(c.id)) });
+    }
+    const meta = CloudCore.COMPUTER_TYPES[c.type] || CloudCore.COMPUTER_TYPES.linux;
+    if (!shellExists(meta.shell)) {
+      return sendJson(res, 409, { error: `No ${meta.shell} on this host, so a ${meta.label} computer cannot start here.` });
+    }
+    let workspace;
+    try { workspace = CloudCore.ensureWorkspace(DATA_DIR, c.id); }
+    catch (err) { return sendJson(res, 500, { error: `Could not prepare workspace: ${err.message}` }); }
+    const session = spawnCloudVm(c.name, c.type, meta.shell, { cwd: workspace, workspace });
+    session.computerId = c.id;
+    session.startedAt = Date.now();
+    const updated = CloudCore.markStarted(DATA_DIR, c.id, session.startedAt);
+    // Greet the user in the new shell.
+    try { session.child.stdin.write(`cd "${workspace}"\r`); } catch { /* ignore */ }
+    return sendJson(res, 200, {
+      ok: true,
+      sessionId: session.id,
+      computer: CloudCore.publicComputer(updated || c, computerRuntime(c.id)),
+      workspace: session.workspace,
+    });
+  }).catch((err) => sendJson(res, 400, { error: err.message }));
+}
+function handleComputerStop(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/computers\/([^/]+)\/stop$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  const s = runningSessionFor(match[1]);
+  if (s) {
+    broadcastCloud(s, { type: 'exit', code: null, signal: 'stop' });
+    s.subscribers.clear();
+    try { s.child.kill('SIGHUP'); } catch { /* ignore */ }
+    cloudVms.delete(s.id); terminalSessions.delete(s.id);
+  }
+  const c = CloudCore.getComputer(DATA_DIR, match[1]);
+  if (!c) return sendJson(res, 404, { error: 'Unknown cloud computer' });
+  return sendJson(res, 200, { ok: true, computer: CloudCore.publicComputer(c, { running: false }) });
+}
+function handleComputerRun(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/computers\/([^/]+)\/run$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  readBody(req).then((body) => {
+    const c = CloudCore.getComputer(DATA_DIR, match[1]);
+    if (!c) return sendJson(res, 404, { error: 'Unknown cloud computer' });
+    const command = typeof body.command === 'string' ? body.command.trim() : '';
+    if (!command) return sendJson(res, 400, { error: 'command must be a non-empty string' });
+    const meta = CloudCore.COMPUTER_TYPES[c.type] || CloudCore.COMPUTER_TYPES.linux;
+    if (!shellExists(meta.shell)) return sendJson(res, 409, { error: `No ${meta.shell} on this host, so a ${meta.label} computer cannot run commands here.` });
+    const timeoutMs = Math.max(1000, Math.min(120000, Number(body.timeoutMs) || 15000));
+    if (looksDestructive(command) && body.confirm !== true) {
+      return sendJson(res, 200, { dangerous: true, command, message: 'This command looks destructive. Re-send with { "confirm": true } to run it in this cloud computer.' });
+    }
+    const workspace = CloudCore.ensureWorkspace(DATA_DIR, c.id);
+    const env = { ...process.env, NORTHD_HOME: workspace, HOME: workspace };
+    return runCloudCommand(command, { shell: meta.shell, timeoutMs, cwd: workspace, env }).then((r) => sendJson(res, 200, {
+      ...r, computerId: c.id, workspace: c.workspace || `computers/${c.id}/workspace`, cwd: workspace,
+    }));
+  }).catch((err) => sendJson(res, 400, { error: err.message }));
+}
+function computerWorkspaceRoot(id) {
+  const c = CloudCore.getComputer(DATA_DIR, id);
+  if (!c) return null;
+  try { return CloudCore.ensureWorkspace(DATA_DIR, c.id); } catch { return null; }
+}
+function handleComputerFiles(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/computers\/([^/]+)\/files$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  const root = computerWorkspaceRoot(match[1]);
+  if (!root) return sendJson(res, 404, { error: 'Unknown cloud computer' });
+  const rel = new URLSearchParams(url.search).get('path') || '.';
+  const r = CloudCore.listFiles(root, rel);
+  if (!r.ok) return sendJson(res, r.status, { error: r.error });
+  return sendJson(res, 200, r);
+}
+function handleComputerFileRead(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/computers\/([^/]+)\/file$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  const root = computerWorkspaceRoot(match[1]);
+  if (!root) return sendJson(res, 404, { error: 'Unknown cloud computer' });
+  const rel = new URLSearchParams(url.search).get('path') || '';
+  if (!rel) return sendJson(res, 400, { error: 'path is required' });
+  const r = CloudCore.readWorkspaceFile(root, rel);
+  if (!r.ok) return sendJson(res, r.status, { error: r.error });
+  return sendJson(res, 200, r);
+}
+function handleComputerFileWrite(req, res, url) {
+  const match = url.pathname.match(/^\/api\/cloud\/computers\/([^/]+)\/file$/);
+  if (!match) return sendJson(res, 404, { error: 'Not found' });
+  const root = computerWorkspaceRoot(match[1]);
+  if (!root) return sendJson(res, 404, { error: 'Unknown cloud computer' });
+  readBody(req).then((body) => {
+    const rel = String((body && body.path) || '');
+    if (!rel) return sendJson(res, 400, { error: 'path is required' });
+    const r = CloudCore.writeWorkspaceFile(root, rel, body && body.content, body && body.mode === 'append' ? 'append' : 'write');
+    if (!r.ok) return sendJson(res, r.status, { error: r.error });
+    return sendJson(res, 200, { ok: true, path: r.path, size: r.size, mode: r.mode, diff: diffLines(r.before, r.after) });
+  }).catch((err) => sendJson(res, 400, { error: err.message }));
 }
 
 const MIME = {
@@ -1325,7 +1505,7 @@ async function handleCallList(req, res) {
   return sendJson(res, 200, { calls: loadCalls().map(publicCall) });
 }
 async function handleCallCreate(req, res) {
-  if (!rateLimit(req, 10)) return sendJson(res, 429, { error: 'Rate limit exceeded. Wait a minute before placing more calls.' });
+  if (!rateLimit(req, 10, 'calls-create')) return sendJson(res, 429, { error: 'Rate limit exceeded. Wait a minute before placing more calls.' });
   let body;
   try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   if (body && body.preview === true) {
@@ -1358,7 +1538,7 @@ async function handleCallEnd(req, res) {
   return sendJson(res, 200, { ok: true, sid, status: result.status });
 }
 async function handleCallRefresh(req, res) {
-  if (!rateLimit(req, 30)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  if (!rateLimit(req, 30, 'calls-refresh')) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
   let body;
   try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
   const sid = String((body && body.sid) || '');
@@ -1388,9 +1568,114 @@ async function handleCallRefresh(req, res) {
   });
 }
 async function handleCallClear(req, res) {
-  if (!rateLimit(req, 10)) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  if (!rateLimit(req, 10, 'calls-clear')) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
   saveCalls([]);
   return sendJson(res, 200, { ok: true, calls: [] });
+}
+
+/* ---------- Veyra Mail: email on NorthD's own domain ---------- */
+const MAIL_FILE = path.join(DATA_DIR, 'mail.json');
+function loadMail() {
+  try { const a = JSON.parse(fs.readFileSync(MAIL_FILE, 'utf8')); return { sent: Array.isArray(a.sent) ? a.sent : [], inbox: Array.isArray(a.inbox) ? a.inbox : [] }; }
+  catch { return { sent: [], inbox: [] }; }
+}
+function saveMail(store) {
+  try {
+    fs.mkdirSync(path.dirname(MAIL_FILE), { recursive: true });
+    fs.writeFileSync(MAIL_FILE, JSON.stringify({ sent: store.sent.slice(0, 200), inbox: store.inbox.slice(0, 200) }, null, 2));
+  } catch { /* history is best-effort */ }
+}
+function publicMailRecord(record) {
+  return {
+    id: record.id,
+    from: record.from || '',
+    fromName: record.fromName || '',
+    to: Array.isArray(record.to) ? record.to : [],
+    subject: record.subject || '',
+    bodyPreview: record.bodyPreview || '',
+    text: record.text || undefined,
+    status: record.status || 'sent',
+    provider: record.provider || '',
+    agent: record.agent || 'veyra',
+    createdAt: record.createdAt || 0,
+  };
+}
+function rememberSent(message) {
+  const store = loadMail();
+  const record = {
+    id: randomUUID(),
+    from: message.from || '',
+    fromName: message.fromName || '',
+    to: Array.isArray(message.to) ? message.to : [],
+    subject: message.subject || '',
+    bodyPreview: message.bodyPreview || '',
+    status: 'sent',
+    provider: message.provider || '',
+    agent: message.agent || 'veyra',
+    createdAt: message.createdAt || Date.now(),
+  };
+  store.sent.unshift(record);
+  saveMail(store);
+  return record;
+}
+async function handleMailStatus(req, res) {
+  return sendJson(res, 200, MailCore.publicStatus(process.env));
+}
+async function handleMailList(req, res) {
+  const store = loadMail();
+  return sendJson(res, 200, { sent: store.sent.map(publicMailRecord), inbox: store.inbox.map(publicMailRecord) });
+}
+async function handleMailCreate(req, res) {
+  if (!rateLimit(req, 10, 'mail-send')) return sendJson(res, 429, { error: 'Rate limit exceeded. Wait a minute before sending more email.' });
+  let body;
+  try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  if (body && body.preview === true) {
+    const preview = MailCore.previewMail(body, process.env);
+    if (!preview.ok) return sendJson(res, preview.status, { error: preview.error, code: preview.code, missing: preview.missing || undefined, domainError: preview.domainError || undefined, plan: preview.plan || undefined });
+    return sendJson(res, 200, { ok: true, preview: true, needsConfirm: true, plan: preview.plan });
+  }
+  const result = await MailCore.sendMail(body, { env: process.env });
+  if (!result.ok) {
+    return sendJson(res, result.status, { error: result.error, code: result.code, missing: result.missing || undefined, domainError: result.domainError || undefined, plan: result.plan || undefined });
+  }
+  const record = rememberSent(result.message);
+  return sendJson(res, 200, { ok: true, message: publicMailRecord(record) });
+}
+async function handleMailInbound(req, res) {
+  if (!rateLimit(req, 30, 'mail-inbound')) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  let body;
+  try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  const secret = String(process.env.NORTHD_MAIL_WEBHOOK_SECRET || '').trim();
+  const provided = String((req.headers['x-northd-mail-secret'] || (body && body.secret) || '')).trim();
+  if (secret) {
+    const a = Buffer.from(secret), b = Buffer.from(provided);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      return sendJson(res, 401, { error: 'Invalid webhook secret' });
+    }
+  }
+  const checked = MailCore.validateInbound(body);
+  if (!checked.ok) return sendJson(res, checked.status, { error: checked.error, code: checked.code });
+  const store = loadMail();
+  const record = {
+    id: randomUUID(),
+    from: checked.value.from,
+    to: checked.value.to,
+    subject: checked.value.subject,
+    bodyPreview: checked.value.text.slice(0, 240),
+    text: checked.value.text,
+    status: 'received',
+    provider: String((body && body.provider) || 'webhook').slice(0, 40),
+    agent: 'veyra',
+    createdAt: Date.now(),
+  };
+  store.inbox.unshift(record);
+  saveMail(store);
+  return sendJson(res, 200, { ok: true, id: record.id });
+}
+async function handleMailClear(req, res) {
+  if (!rateLimit(req, 10, 'mail-clear')) return sendJson(res, 429, { error: 'Rate limit exceeded.' });
+  saveMail({ sent: [], inbox: [] });
+  return sendJson(res, 200, { ok: true, sent: [], inbox: [] });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -1399,8 +1684,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, x-northd-mail-secret',
     });
     return res.end();
   }
@@ -1415,6 +1700,7 @@ const server = http.createServer(async (req, res) => {
         google: { configured: Boolean(PROVIDERS.google.key), model: PROVIDERS.google.model },
       },
       calls: CallCore.publicStatus(process.env),
+      mail: MailCore.publicStatus(process.env),
       agpt: { deployed: false, note: 'AGPT is Pixel Arts\u2019 internal model family; deployment is not part of this prototype.' },
     });
   }
@@ -1609,6 +1895,21 @@ Read before each job; append after each job. The user can edit or clear this.
   if (req.method === 'POST' && url.pathname === '/api/calls/end') return handleCallEnd(req, res);
   if (req.method === 'POST' && url.pathname === '/api/calls/refresh') return handleCallRefresh(req, res);
   if (req.method === 'POST' && url.pathname === '/api/calls/clear') return handleCallClear(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/mail/status') return handleMailStatus(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/mail') return handleMailList(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/mail') return handleMailCreate(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/mail/inbound') return handleMailInbound(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/mail/clear') return handleMailClear(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/cloud/computers') return handleComputersList(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/cloud/computers') return handleComputerCreate(req, res);
+  if (req.method === 'GET' && /^\/api\/cloud\/computers\/[^/]+$/.test(url.pathname)) return handleComputerGet(req, res, url);
+  if (req.method === 'DELETE' && /^\/api\/cloud\/computers\/[^/]+$/.test(url.pathname)) return handleComputerDelete(req, res, url);
+  if (req.method === 'POST' && /^\/api\/cloud\/computers\/[^/]+\/start$/.test(url.pathname)) return handleComputerStart(req, res, url);
+  if (req.method === 'POST' && /^\/api\/cloud\/computers\/[^/]+\/stop$/.test(url.pathname)) return handleComputerStop(req, res, url);
+  if (req.method === 'POST' && /^\/api\/cloud\/computers\/[^/]+\/run$/.test(url.pathname)) return handleComputerRun(req, res, url);
+  if (req.method === 'GET' && /^\/api\/cloud\/computers\/[^/]+\/files$/.test(url.pathname)) return handleComputerFiles(req, res, url);
+  if (req.method === 'GET' && /^\/api\/cloud\/computers\/[^/]+\/file$/.test(url.pathname)) return handleComputerFileRead(req, res, url);
+  if (req.method === 'POST' && /^\/api\/cloud\/computers\/[^/]+\/file$/.test(url.pathname)) return handleComputerFileWrite(req, res, url);
   if (req.method === 'POST' && url.pathname === '/api/fetch') return handleFetch(req, res);
   if (req.method === 'POST' && url.pathname === '/api/proxy') return handleProxy(req, res);
   if (req.method === 'POST' && url.pathname === '/api/search') return handleSearch(req, res);

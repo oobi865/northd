@@ -53,6 +53,7 @@ const cases = [
   ['/cloud', true], ['/summary', true], ['!vms', true], ['!types', true], ['!status', true],
   ['!run echo hi', true], ['!vm mac', true], ['!mac', true], ['!kill vm1', true],
   ['?what does this page say', true], ['?summary', true], ['plain natural language', false],
+  ['/mail', true], ['!mail', true], ['/email', true],
 ];
 let pass = 0, fail = 0;
 for (const [input, expectHandled] of cases) {

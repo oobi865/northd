@@ -105,4 +105,18 @@
 .vx-calls-foot button { all: unset; cursor: pointer; font-size: 11px; color: var(--faint); text-decoration: underline; }
 .vx-calls-foot button:hover { color: var(--text); }
 
+/* Veyra Mail */
+.vx-mail-from { font: 11.5px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); padding: 2px 0; word-break: break-all; }
+.vx-mail-from:empty { display: none; }
+.vx-mail .vx-mail-subject { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; }
+.vx-mail .vx-mail-subject:focus { outline: none; border-color: var(--border-strong); }
+.vx-mail .vx-calls-tools .btn-primary { background: var(--text); color: var(--pa-bg); border: 0; }
+.vx-mail .vx-calls-tools .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+.vx-mail-log { display: flex; flex-direction: column; gap: 4px; max-height: 120px; overflow: auto; }
+.vx-mail-log:empty { display: none; }
+.vx-mail-item { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.vx-mail-item .st { margin-left: auto; color: var(--faint); }
+.vx-mail-item .st.ok { color: #5fd38d; }
+.vx-mail-item .st.err { color: #ff9b9b; }
+
 @media (prefers-reduced-motion: reduce) { #panel-veyra.vx * { transition: none !important; animation: none !important; } }

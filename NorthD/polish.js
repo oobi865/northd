@@ -129,14 +129,15 @@
   var st = document.createElement('style'); st.id = 'nd-polish-css-2'; st.textContent = css; document.head.appendChild(st);
 
   /* Replaces the browser pop-up before a computer-use run. Resolves true/false. */
-  window.veyraConfirm = function (plan) {
+  window.veyraConfirm = function (plan, actionLabel) {
+    var label = actionLabel || 'Start';
     return new Promise(function (resolve) {
       var out = document.getElementById('veyraOutput');
-      if (!out || !out.parentNode) { resolve(window.confirm(plan + '\n\nStart?')); return; }
+      if (!out || !out.parentNode) { resolve(window.confirm(plan + '\n\n' + label + '?')); return; }
       var box = document.createElement('div'); box.className = 'vy-confirm';
       var pre = document.createElement('pre'); pre.textContent = String(plan || '').trim();
       var row = document.createElement('div'); row.className = 'vy-row';
-      var go = document.createElement('button'); go.type = 'button'; go.className = 'go'; go.textContent = 'Start';
+      var go = document.createElement('button'); go.type = 'button'; go.className = 'go'; go.textContent = label;
       var no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancel';
       row.appendChild(go); row.appendChild(no); box.appendChild(pre); box.appendChild(row);
       out.parentNode.insertBefore(box, out);

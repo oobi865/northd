@@ -249,6 +249,26 @@
                             </div>
                           </div>
 
+                          <div class="vx-calls vx-mail" id="veyraMail">
+                            <div class="vx-calls-head"><span>Veyra Mail</span><span class="vx-calls-state" id="veyraMailState">Checking…</span></div>
+                            <div class="vx-mail-from" id="veyraMailFrom">veyra@northd.email</div>
+                            <div class="vx-calls-row">
+                              <input class="input" id="veyraMailTo" type="email" inputmode="email" autocomplete="off" placeholder="name@example.com" aria-label="Recipient email address">
+                            </div>
+                            <input class="input vx-mail-subject" id="veyraMailSubject" type="text" autocomplete="off" placeholder="Subject" aria-label="Email subject">
+                            <textarea class="input" id="veyraMailBody" rows="3" placeholder="What should Veyra write?" aria-label="Email body"></textarea>
+                            <div class="vx-calls-tools">
+                              <button class="btn btn-sm" id="veyraMailDraft" type="button" title="Ask Veyra to write the email">Draft with Veyra</button>
+                              <button class="btn btn-sm btn-primary" id="veyraMailSend" type="button">Send</button>
+                            </div>
+                            <div class="vx-calls-note" id="veyraMailNote"></div>
+                            <div class="vx-mail-log" id="veyraMailLog"></div>
+                            <div class="vx-calls-foot">
+                              <button class="btn btn-sm" id="veyraMailRefresh" type="button">Refresh</button>
+                              <button class="btn btn-sm" id="veyraMailClear" type="button">Clear history</button>
+                            </div>
+                          </div>
+
                           <div class="nd-quick-actions">
                             <button class="btn btn-sm" id="openCloudVeyra">Use cloud computer</button>
                           </div>
@@ -306,7 +326,28 @@
               <h4>Cloud computer</h4>
               <span class="badge" id="cloudState">connecting…</span>
             </div>
-            <p class="tiny faint cloud-intro">One-shot commands run now. Virtual machines stay open between runs — pick a VM to type into it directly.</p>
+            <p class="tiny faint cloud-intro">Saved cloud computers keep their own workspace and files across stop/start. Pick one, start it, and type into it like a real machine.</p>
+
+            <div class="cloud-section" id="cloudSavedSection">
+              <div class="label">My cloud computers</div>
+              <div class="cloud-runrow">
+                <input id="cloudNewName" class="textarea" rows="1" placeholder="Name (e.g. Build box)" autocomplete="off" maxlength="60">
+                <select id="cloudNewType" class="select small-select">
+                  <option value="linux">Linux</option>
+                  <option value="mac">macOS</option>
+                  <option value="posix">POSIX (sh)</option>
+                  <option value="windows">Windows</option>
+                </select>
+                <button class="btn btn-sm btn-primary" id="cloudNewComputer" type="button">New computer</button>
+              </div>
+              <div class="cloud-pc-list" id="cloudComputers"><span class="tiny faint">Loading cloud computers…</span></div>
+              <div class="cloud-runrow" style="margin-top:8px">
+                <input id="cloudPcCmd" class="textarea" rows="1" placeholder="Run in the selected computer, e.g. ls -la && node -v" autocomplete="off" spellcheck="false">
+                <button class="btn btn-sm" id="cloudPcRun" type="button">Run</button>
+              </div>
+              <pre class="cloud-out" id="cloudPcOut">Start a cloud computer to run commands in its workspace.</pre>
+              <div class="tiny faint" id="cloudIsolation">Isolation: checking…</div>
+            </div>
 
             <div class="cloud-section">
               <div class="label">Virtual machines</div>

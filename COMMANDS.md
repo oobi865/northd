@@ -168,3 +168,58 @@ curl -s -X POST localhost:8787/api/calls/refresh \
 curl -s -X POST localhost:8787/api/calls/clear \
   -H 'Content-Type: application/json' -d '{}'
 ```
+
+## Veyra Mail (own-domain email)
+Veyra sends email only from a domain you own — never gmail.com, hotmail.com
+or another consumer mailbox. Default sender: `veyra@northd.email`.
+Set `RESEND_API_KEY` (and `NORTHD_MAIL_DOMAIN=yourdomain.com`) or the
+`SMTP_*` variables, restart, then use the **Veyra Mail** card in the Veyra
+tab or type in the task box:
+```
+/mail friend@example.com Class reminder | Don't forget class starts at 6:30 PM.
+```
+**Draft with Veyra** writes the subject and message; **Send** always shows a
+confirmation (sender, recipients, subject) before anything goes out.
+```bash
+# Is mail configured? (no secrets; shows own-domain address + missing vars)
+curl -s localhost:8787/api/mail/status
+# Validate + preview without sending (503 mail_not_configured if unconfigured)
+curl -s -X POST localhost:8787/api/mail \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"friend@example.com","subject":"Class reminder","body":"Starts at 6:30 PM.","preview":true}'
+# Send (requires confirm:true; without it you get 428)
+curl -s -X POST localhost:8787/api/mail \
+  -H 'Content-Type: application/json' \
+  -d '{"to":"friend@example.com","subject":"Class reminder","body":"Starts at 6:30 PM.","confirm":true}'
+# History (sent + inbox) / clear
+curl -s localhost:8787/api/mail
+curl -s -X POST localhost:8787/api/mail/clear -H 'Content-Type: application/json' -d '{}'
+# Inbound webhook (set NORTHD_MAIL_WEBHOOK_SECRET to require the header)
+curl -s -X POST localhost:8787/api/mail/inbound \
+  -H 'Content-Type: application/json' -H 'x-northd-mail-secret: <secret>' \
+  -d '{"from":"friend@example.com","to":"veyra@northd.email","subject":"Re: Class","text":"Got it!"}'
+```
+
+## Persistent cloud computers
+In the Computer tab, **Cloud computers** saves named computers that survive
+restarts. Type a name, pick a type, click **New computer**; then **Start**,
+**Open shell**, **Stop**, or **Delete**. Commands typed in the "Run in the
+selected computer" box execute inside that computer's workspace.
+```bash
+# List saved computers, types, isolation info
+curl -s localhost:8787/api/cloud/computers
+# Create one
+curl -s -X POST localhost:8787/api/cloud/computers \
+  -H 'Content-Type: application/json' -d '{"name":"Build box","type":"linux"}'
+# Start its shell / run a command in its workspace / stop it
+curl -s -X POST localhost:8787/api/cloud/computers/<ID>/start -d '{}'
+curl -s -X POST localhost:8787/api/cloud/computers/<ID>/run \
+  -H 'Content-Type: application/json' -d '{"command":"ls -la && node -v"}'
+curl -s -X POST localhost:8787/api/cloud/computers/<ID>/stop -d '{}'
+# Files in its workspace
+curl -s -X POST localhost:8787/api/cloud/computers/<ID>/file \
+  -H 'Content-Type: application/json' -d '{"path":"notes.txt","content":"hello\n"}'
+curl -s 'localhost:8787/api/cloud/computers/<ID>/file?path=notes.txt'
+# Delete the computer and its workspace
+curl -s -X DELETE localhost:8787/api/cloud/computers/<ID>
+```

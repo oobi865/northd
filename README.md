@@ -130,10 +130,70 @@ API (same server that serves the browser):
 - `GET  /api/cloud/vms/:id/output` — SSE stream of the VM output (replays the buffer).
 - `POST /api/cloud/vms/:id/kill` — terminates the VM.
 
+**Persistent cloud computers** — the Computer tab's first section saves named
+computers (Linux/bash, macOS/zsh, POSIX/sh, Windows/powershell) that survive
+restarts. Each one keeps its own workspace folder (`DATA_DIR/computers/<id>/
+workspace`), can be started (interactive shell in the Terminal), stopped, run
+with one-off commands (`POST /api/cloud/computers/:id/run`, destructive
+commands need `confirm: true`), and read/written through its own file API
+(`/api/cloud/computers/:id/files|file`, 2 MB cap, traversal blocked). Types
+whose shell is missing on the host are shown unavailable and refused with 409.
+
+```text
+GET    /api/cloud/computers                list saved computers + types + isolation info
+POST   /api/cloud/computers                {name, type} → 201 {computer}
+GET    /api/cloud/computers/:id            one computer
+POST   /api/cloud/computers/:id/start      start its shell in the workspace
+POST   /api/cloud/computers/:id/stop       stop the shell (files kept)
+POST   /api/cloud/computers/:id/run        {command, timeoutMs?, confirm?} → output
+GET    /api/cloud/computers/:id/files      ?path=.  directory listing
+GET    /api/cloud/computers/:id/file       ?path=...  read a text file
+POST   /api/cloud/computers/:id/file       {path, content, mode?} → diff
+DELETE /api/cloud/computers/:id            delete the computer and its workspace
+```
+
 Security notes: `/api/cloud/run` and `/api/cloud/vms` execute commands as the
 server user on the host. Treat the server as trusted: only expose it on a
 machine you control, and review anything destructive. `/api/cloud/run` has a
-default 15 s cap (max 120 s) and a 200 KB output cap.
+default 15 s cap (max 120 s) and a 200 KB output cap. Cloud computers are host
+shells in isolated workspace directories (not containers); the API reports
+whether Docker is present.
+
+## Veyra Mail (own-domain email)
+
+Veyra can send email from a mailbox on a domain **you own** — never from
+gmail.com, hotmail.com or any other consumer mailbox. Those domains are
+refused as a sender domain (`consumer_domain`), both in the server and in the
+UI. The default address is `veyra@northd.email` (override with
+`NORTHD_MAIL_DOMAIN` and `NORTHD_MAIL_LOCAL`). Each agent sends from its own
+mailbox on that domain (`veyra@…`, `support@…`).
+
+Setup (pick one provider):
+
+1. **Resend** — create an account at resend.com, add your domain there, add
+   the DNS records Resend shows, then set `RESEND_API_KEY=...` and
+   `NORTHD_MAIL_DOMAIN=yourdomain.com` in `.env`.
+2. **SMTP** — any relay that lets you send as your domain: set `SMTP_HOST`,
+   `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASS` (and `SMTP_SECURE=true` for
+   port 465).
+
+Without a provider every send returns `503 mail_not_configured` with the
+missing env vars; nothing is faked.
+
+In the Veyra tab use the **Veyra Mail** card (to, subject, message, **Draft
+with Veyra**, **Send**, **Refresh**, **Clear history**) or type in the task
+box:
+
+```text
+/mail friend@example.com Class reminder | Don't forget class starts at 6:30 PM.
+```
+
+Every send shows a confirmation with the exact sender (`Veyra
+<veyra@yourdomain.com>`), recipients and subject first; nothing goes out until
+you approve. History is stored in `DATA_DIR/mail.json`; incoming mail can be
+posted to `POST /api/mail/inbound` (protect it with
+`NORTHD_MAIL_WEBHOOK_SECRET`). Full endpoint reference in
+[`docs/API.md`](docs/API.md).
 
 ## Commands
 
@@ -188,13 +248,17 @@ Run the whole suite with Node 20+ (no dependencies):
 
 ```bash
 node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.test.mjs \
-  && node tests/call_core.test.mjs && node tests/server_endpoints.test.mjs && node tests/ui.test.mjs
+  && node tests/call_core.test.mjs && node tests/mail_core.test.mjs \
+  && node tests/cloud_core.test.mjs && node tests/server_endpoints.test.mjs \
+  && node tests/ui.test.mjs
 ```
 
 `server_endpoints.test.mjs` spawns a temporary server on port 8799 with an
-isolated workspace. `call_core.test.mjs` mocks Twilio's REST API, so no real
-calls or credentials are needed. CI runs the same set (216 checks across six
-suites).
+isolated workspace. `call_core.test.mjs` mocks Twilio's REST API and
+`mail_core.test.mjs` mocks Resend plus a local SMTP server, so no real calls,
+emails or credentials are needed. `cloud_core.test.mjs` exercises the saved
+cloud computer registry and workspace files in a temp directory. CI runs the
+same set (344 checks across eight suites).
 
 ## Verification performed
 
@@ -202,6 +266,8 @@ suites).
 - NorthD: navigation and search, sandboxed frame, split pane, bookmark/history modals, page-text download, private tab guard, Veyra fetch→analyze with a mock provider, Veyra STOP, Pro tier gating, AI theme generation with a mock provider.
 - Both apps were exercised in a real browser; no console errors in the final paths tested.
 - Cloud computer: `/api/cloud/types` (Linux/macOS available, Windows flagged unavailable when PowerShell is absent), `/api/cloud/run` returning output + exit code, VM create/list/input/SSE/kill round-trip, and buffer replay when attaching after input. `node --check` passes on `server/server.js` and `NorthD/app.js`.
+- Persistent cloud computers: create/list/start (idempotent)/run/stop/delete, workspace file write/read/list, path-traversal rejection, and that computer shells are not listed as throwaway VMs — covered in `tests/server_endpoints.test.mjs` and `tests/cloud_core.test.mjs`.
+- Veyra Mail: own-domain default `veyra@northd.email`, refusal of gmail.com/hotmail.com as sender domain, Resend request shape (mocked), real SMTP conversation against a local mock server, confirmation gate (`428` without `confirm:true`), inbound webhook + history clear — covered in `tests/mail_core.test.mjs` and `tests/server_endpoints.test.mjs`. Real delivery needs your own domain verified with Resend or an SMTP relay.
 
 The mock endpoints used for testing are not part of the runtime; `tests/` and CI use local mocks only.
 ## Build & publish (scripts/build-and-publish.js)

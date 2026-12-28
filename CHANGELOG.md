@@ -1,5 +1,42 @@
 # Changelog
 ## Unreleased
+- Veyra Mail (own domain only): Veyra can now send email from a mailbox on a
+  domain you own — default `veyra@northd.email` — never gmail.com, hotmail.com
+  or another consumer mailbox (refused with `consumer_domain`). New
+  `server/mail-core.js` with validation (max 5 recipients, subject ≤200, body
+  ≤20,000), Resend transport (`RESEND_API_KEY`) and zero-dependency SMTP
+  transport (`SMTP_HOST/PORT/USER/PASS/SECURE/TLS`, STARTTLS, AUTH LOGIN,
+  UTF-8 MIME), per-agent sender mailboxes (`veyra@…`, `support@…`). New
+  endpoints: `GET /api/mail/status`, `GET /api/mail`, `POST /api/mail`
+  (`preview:true`, then `confirm:true`; 428 without confirmation; 503
+  `mail_not_configured` with missing vars), `POST /api/mail/inbound` (optional
+  `NORTHD_MAIL_WEBHOOK_SECRET`), `POST /api/mail/clear`. Veyra tab has a
+  **Veyra Mail** card (to, subject, message, Draft with Veyra, Send, Refresh,
+  Clear history) and the task box understands `/mail name@example.com Subject
+  | Message`; `/mail` and `!mail` open the card. History lives in
+  `DATA_DIR/mail.json`.
+- Persistent cloud computers: named computers (Linux/bash, macOS/zsh,
+  POSIX/sh, Windows/powershell when available) that survive restarts. New
+  `server/cloud-core.js` stores a registry in `DATA_DIR/computers.json` and a
+  workspace per computer in `DATA_DIR/computers/<id>/workspace` (seeded with
+  `README.md`, used as `HOME`/`NORTHD_HOME`). New endpoints under
+  `/api/cloud/computers`: list/create/get/delete, `start` (interactive PTY in
+  the workspace, idempotent), `stop` (files kept), `run` (one-off command in
+  the workspace, destructive commands need `confirm:true`), `files`/`file`
+  read-write with diff and traversal protection (2 MB cap). Computer shells
+  stream through `/api/cloud/vms/:id/output` but are not listed as throwaway
+  VMs. Computer tab has a new **Cloud computers** section (name, type, New
+  computer, Start/Open shell/Stop/Delete, run-in-computer box, isolation
+  note).
+- Rate limits are now scoped per endpoint family (calls, mail, cloud), so
+  sending email no longer uses up the call budget. CORS allows `DELETE` and
+  the `x-northd-mail-secret` header. `normalizeEmail` lowercases the whole
+  address.
+- Tests: new `tests/mail_core.test.mjs` (36 checks: domain rules, Resend mock,
+  real SMTP conversation against a local mock, MIME, inbound) and
+  `tests/cloud_core.test.mjs` (23 checks); endpoint tests grew to 73 (mail +
+  cloud computers), UI tests to 109, command tests to 20 (344 total). CI
+  syntax-checks the new files, greps the new routes and runs both new suites.
 
 - Veyra outgoing calls: Outgoing call card in the Veyra panel plus `/call
   +<number> <message>` (and "call +<number> say …") in the task box. Server

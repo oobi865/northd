@@ -18,6 +18,8 @@ jobs:
           node --check server/server.js
           node --check server/call-core.js
           node --check server/call-languages.js
+          node --check server/mail-core.js
+          node --check server/cloud-core.js
           node --check NorthD/app.js
           node --check NorthD/veyra-ui.js
       - name: Verify cloud, call, and command endpoints are wired
@@ -31,11 +33,19 @@ jobs:
           grep -q "handleChatCommand" NorthD/app.js
           grep -q "BANG_HELP" NorthD/app.js
           grep -q "placeVeyraCall" NorthD/app.js
+          grep -q "/api/mail" server/server.js
+          grep -q "/api/mail/inbound" server/server.js
+          grep -q "/api/cloud/computers" server/server.js
+          grep -q "sendVeyraMail" NorthD/app.js
+          grep -q "parseMailCommand" NorthD/app.js
+          grep -q "cloudRefreshComputers" NorthD/app.js
       - name: Run the test suite
         run: |
           node tests/commands.test.mjs
           node tests/buddy.test.mjs
           node tests/plan.test.mjs
           node tests/call_core.test.mjs
+          node tests/mail_core.test.mjs
+          node tests/cloud_core.test.mjs
           node tests/server_endpoints.test.mjs
           node tests/ui.test.mjs

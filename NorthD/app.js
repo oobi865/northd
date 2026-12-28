@@ -850,11 +850,13 @@
     '!mac             start a macOS VM (zsh)\n' +
     '!kill <id|name>  kill a VM\n' +
     '!status          VM count plus machine types\n' +
+    '!mail            open Veyra Mail (own-domain email)\n' +
     '!help            this list\n' +
     '!buddy           hatch or view this week\'s buddy';
 
   const SLASH_HELP =
     '/cloud or /computer   open the Cloud computer tab\n' +
+    '/mail                 open Veyra Mail (email on our own domain)\n' +
     '/summary              summarize the current page\n' +
     '/clear                clear this chat\n' +
     '/model                show the current model\n' +
@@ -970,6 +972,10 @@
         case 'cloud': case 'computer':
           switchSidebarTab('computer');
           reply('Opened the Cloud computer tab.');
+          return true;
+        case 'mail': case 'email':
+          switchSidebarTab('veyra');
+          reply('Veyra Mail is in the Veyra tab — it sends from our own domain, never gmail.com or hotmail.com. Or type /mail name@example.com <subject> | <message> in the Veyra task box.');
           return true;
         case 'summary': case 'summarize': case 'summarise':
           summarizeCurrentPage();
@@ -1631,6 +1637,13 @@
       if (result && result.ok) $('#veyraTask').value = '';
       return;
     }
+    const mailCmd = parseMailCommand(task);
+    if (mailCmd) {
+      if (mailCmd.malformed) return P.toast(mailCmd.error || 'Use /mail name@example.com <subject> | <message>.', 'warn');
+      const result = await sendVeyraMail({ to: mailCmd.to, subject: mailCmd.subject, body: mailCmd.body });
+      if (result && result.ok) $('#veyraTask').value = '';
+      return;
+    }
     if (!useRequest()) return;
     if ($('#veyraComputerUse') && $('#veyraComputerUse').checked) { await runVeyraComputerUse(task); return; }
 
@@ -2060,6 +2073,255 @@
     if (clearBtn) clearBtn.addEventListener('click', clearCallHistory);
     refreshCallStatus();
     refreshCallHistory();
+  }
+
+  /* ---------- Veyra Mail: email on NorthD's own domain (never gmail/hotmail) ---------- */
+  let mailStatus = { configured: false, address: '', domain: '', missing: [], checked: false, domainError: null };
+  let mailHistory = { sent: [], inbox: [] };
+  let mailBusy = false;
+  const MAIL_CONSUMER = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|pm|tutanota|tuta|hey|fastmail|gmx|mail|zoho|yandex|mail\.ru)\./i;
+
+  function normalizeMailAddress(value) {
+    const s = String(value || '').trim();
+    if (!s || /[\r\n]/.test(s)) return '';
+    return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/.test(s) ? s : '';
+  }
+
+  // "email name@example.com subject | body" → {to, subject, body}
+  function parseMailCommand(task) {
+    const text = String(task || '').trim();
+    let m = text.match(/^(?:\/mail|\/email|\/send)\s+([\s\S]*)$/i);
+    if (m) {
+      const rest = m[1].trim();
+      const em = rest.match(/^(\S+@\S+)\s*([\s\S]*)$/);
+      if (!em) return { malformed: true, error: 'Use /mail name@example.com <subject> | <message>.' };
+      const tail = em[2].trim();
+      const pipe = tail.split('|');
+      const subject = (pipe[0] || '').trim();
+      const body = pipe.slice(1).join('|').trim();
+      if (!subject || !body) return { malformed: true, error: 'Use /mail name@example.com <subject> | <message>.' };
+      return { to: em[1], subject, body };
+    }
+    m = text.match(/^(?:send\s+an?\s+email|email|mail)\s+(?:to\s+)?(\S+@\S+)\s*(?:about|with subject|subject)?\s*[:|-]?\s*([\s\S]*)$/i);
+    if (m && m[2].trim()) {
+      const tail = m[2].trim();
+      if (tail.includes('|')) {
+        const pipe = tail.split('|');
+        return { to: m[1], subject: pipe[0].trim() || 'Message from Veyra', body: pipe.slice(1).join('|').trim() };
+      }
+      return { to: m[1], subject: tail.split('\n')[0].slice(0, 80), body: tail };
+    }
+    return null;
+  }
+
+  function mailErrorText(err) {
+    if (err?.code === 'mail_not_configured') {
+      if (err.payload?.domainError === 'consumer_domain') {
+        return 'Veyra Mail needs its own domain. Gmail.com, Hotmail.com and other consumer mailboxes are not allowed — set NORTHD_MAIL_DOMAIN to a domain you own.';
+      }
+      const miss = Array.isArray(err.payload?.missing) && err.payload.missing.length ? ` Missing: ${err.payload.missing.join(', ')}.` : '';
+      return 'Veyra Mail is not configured on the server. Add a domain and an email provider (RESEND_API_KEY, or SMTP_HOST/SMTP_USER/SMTP_PASS) to .env and restart.' + miss;
+    }
+    if (err?.code === 'confirmation_required') return 'Confirm the email before it is sent.';
+    if (err?.code === 'invalid_to') return err.message || 'Enter a valid recipient email address.';
+    if (err?.code === 'invalid_subject') return err.message || 'Add a subject line.';
+    if (err?.code === 'invalid_body') return err.message || 'Write the email body first.';
+    if (err?.status === 429) return 'Too many emails in a short time. Wait a minute and try again.';
+    return err?.message || 'The email could not be sent.';
+  }
+
+  function syncMailButton() {
+    const btn = $('#veyraMailSend');
+    if (!btn) return;
+    btn.disabled = mailBusy || !mailStatus.configured || !can('veyra');
+    btn.textContent = mailBusy ? 'Sending…' : 'Send';
+  }
+
+  function renderMailStatus() {
+    const stateEl = $('#veyraMailState'), noteEl = $('#veyraMailNote'), fromEl = $('#veyraMailFrom');
+    if (fromEl) fromEl.textContent = mailStatus.address || (mailStatus.domain ? `@${mailStatus.domain}` : '');
+    if (stateEl) {
+      stateEl.className = 'vx-calls-state' + (mailStatus.configured ? ' ok' : ' warn');
+      stateEl.textContent = mailStatus.configured
+        ? `Ready · ${mailStatus.address}`
+        : (mailStatus.domainError === 'consumer_domain' ? 'Needs its own domain' : (mailStatus.checked ? 'Not configured' : 'Checking…'));
+    }
+    if (noteEl && !noteEl.dataset.keep) {
+      noteEl.textContent = mailStatus.configured
+        ? 'Veyra sends from its own domain and asks before sending. Gmail and Hotmail addresses are not used.'
+        : (mailStatus.checked
+          ? (mailStatus.domainError === 'consumer_domain'
+            ? 'Veyra Mail needs its own domain. Gmail.com, Hotmail.com and other consumer mailboxes are not allowed — set NORTHD_MAIL_DOMAIN to a domain you own.'
+            : `Add ${(mailStatus.missing || []).join(', ') || 'a domain and email provider'} on the server to enable real email.`)
+          : '');
+    }
+    syncMailButton();
+  }
+
+  function renderMailHistory() {
+    const box = $('#veyraMailLog');
+    if (!box) return;
+    const rows = [];
+    (mailHistory.sent || []).slice(0, 6).forEach((m) => rows.push(`<div class="vx-mail-item"><span>→ ${esc((m.to || []).join(', '))} · ${esc(m.subject || '')}</span><span class="st ok">sent</span></div>`));
+    (mailHistory.inbox || []).slice(0, 6).forEach((m) => rows.push(`<div class="vx-mail-item"><span>← ${esc(m.from || '')} · ${esc(m.subject || '')}</span><span class="st">received</span></div>`));
+    box.innerHTML = rows.join('');
+  }
+
+  async function refreshMailStatus(force = false) {
+    if (mailStatus.checked && !force) { renderMailStatus(); return mailStatus; }
+    try {
+      const res = await fetch('/api/mail/status');
+      const data = await res.json();
+      mailStatus = {
+        configured: !!data.configured,
+        address: data.address || '',
+        domain: data.domain || '',
+        missing: Array.isArray(data.missing) ? data.missing : [],
+        domainError: data.domainError || null,
+        checked: true,
+      };
+    } catch {
+      mailStatus = { configured: false, address: '', domain: '', missing: [], domainError: null, checked: true };
+    }
+    renderMailStatus();
+    return mailStatus;
+  }
+
+  async function refreshMailHistory() {
+    try {
+      const res = await fetch('/api/mail');
+      if (res.ok) {
+        const data = await res.json();
+        mailHistory = { sent: Array.isArray(data.sent) ? data.sent : [], inbox: Array.isArray(data.inbox) ? data.inbox : [] };
+      }
+    } catch { /* history is optional */ }
+    renderMailHistory();
+  }
+
+  async function clearMailHistory() {
+    try {
+      const res = await fetch('/api/mail/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!res.ok) throw new Error('Could not clear mail history.');
+      mailHistory = { sent: [], inbox: [] };
+      renderMailHistory();
+      P.toast('Mail history cleared.', 'ok');
+    } catch (err) { P.toast(err.message || 'Could not clear mail history.', 'error'); }
+  }
+
+  async function draftMailMessage() {
+    if (!can('veyra')) { openTiers(); return; }
+    const bodyEl = $('#veyraMailBody'), subjectEl = $('#veyraMailSubject'), noteEl = $('#veyraMailNote');
+    const seed = ((bodyEl && bodyEl.value) || '').trim() || (($('#veyraTask') || {}).value || '').trim();
+    if (!seed) { P.toast('Type what the email is about first, then Draft.', 'warn'); return; }
+    const btn = $('#veyraMailDraft');
+    if (btn) { btn.disabled = true; btn.textContent = 'Drafting…'; }
+    try {
+      const raw = await P.chat({ model: clickModel(), messages: [
+        { role: 'system', content: 'You write short, clear emails for Veyra, an AI assistant. Reply with JSON only: {"subject":"...","body":"..."} — plain text body, 2 to 5 sentences, no markdown, no quotes around the JSON. Write in the language of the request.' },
+        { role: 'user', content: seed },
+      ] });
+      let parsed = null;
+      try { parsed = JSON.parse(String(raw || '').replace(/^```(?:json)?\s*|\s*```$/g, '').trim()); } catch { parsed = null; }
+      const body = parsed && typeof parsed.body === 'string' ? parsed.body.trim() : String(raw || '').trim();
+      const subject = parsed && typeof parsed.subject === 'string' ? parsed.subject.trim().slice(0, 200) : (subjectEl && subjectEl.value.trim()) || seed.split('\n')[0].slice(0, 80);
+      if (!body) throw new Error('Empty draft');
+      if (bodyEl) { bodyEl.value = body; bodyEl.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (subjectEl && !subjectEl.value.trim()) { subjectEl.value = subject; subjectEl.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (noteEl) { delete noteEl.dataset.keep; noteEl.textContent = 'Draft ready. Review it, then press Send.'; }
+    } catch (err) {
+      P.toast('Could not draft an email: ' + errorText(err), 'warn');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Draft with Veyra'; }
+    }
+  }
+
+  async function sendVeyraMail({ to, subject, body, agent } = {}) {
+    if (!can('veyra')) { openTiers(); return { ok: false }; }
+    const addr = normalizeMailAddress(to);
+    const subj = String(subject || '').replace(/[\r\n]+/g, ' ').trim();
+    const text = String(body || '').trim();
+    const noteEl = $('#veyraMailNote');
+    const fail = (msg, toast = 'warn') => {
+      if (noteEl) { delete noteEl.dataset.keep; noteEl.textContent = msg; }
+      P.toast(msg, toast);
+      return { ok: false, error: msg };
+    };
+    if (!addr) return fail('Enter a valid recipient email address, e.g. name@example.com.');
+    if (!subj) return fail('Add a subject line.');
+    if (!text) return fail('Write the email body first.');
+    if (text.length > 20000) return fail('Keep the email under 20,000 characters.');
+    await refreshMailStatus();
+    if (!mailStatus.configured) {
+      const msg = mailErrorText({ code: 'mail_not_configured', payload: { missing: mailStatus.missing, domainError: mailStatus.domainError } });
+      return fail(msg, 'error');
+    }
+    const payload = { to: addr, subject: subj, body: text, agent: agent || currentAgent || 'veyra' };
+    let preview;
+    try {
+      const res = await fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, preview: true }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data.error || 'Email preview failed.'), { code: data.code, status: res.status, payload: data });
+      preview = data.plan || {};
+    } catch (err) {
+      const msg = mailErrorText(err);
+      return fail(msg, 'error');
+    }
+    const fromShown = preview.fromHeader || preview.from || mailStatus.address;
+    const summary = [
+      'Send this email?',
+      '',
+      `From: ${fromShown}`,
+      `To: ${addr}`,
+      `Subject: ${subj}`,
+      '',
+      text.length > 800 ? text.slice(0, 800) + '…' : text,
+      '',
+      "This sends a real email from Veyra's own domain.",
+    ].join('\n');
+    const confirmed = typeof window.veyraConfirm === 'function' ? await window.veyraConfirm(summary, 'Send email') : window.confirm(summary);
+    if (!confirmed) return { ok: false, cancelled: true };
+    mailBusy = true; syncMailButton();
+    try {
+      const res = await fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, confirm: true }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data.error || 'Email failed.'), { code: data.code, status: res.status, payload: data });
+      addActivity('Mail', `Sent to ${addr} · ${subj}`, 'done');
+      P.toast('Email sent.', 'ok');
+      if (noteEl) { delete noteEl.dataset.keep; noteEl.textContent = `Sent to ${addr} from ${data.message?.from || preview.from || mailStatus.address}`; }
+      await refreshMailHistory();
+      return { ok: true, message: data.message };
+    } catch (err) {
+      const msg = mailErrorText(err);
+      addActivity('Mail', msg, 'error');
+      return fail(msg, 'error');
+    } finally {
+      mailBusy = false; syncMailButton();
+    }
+  }
+
+  function initVeyraMail() {
+    const sendBtn = $('#veyraMailSend');
+    if (!sendBtn) return;
+    sendBtn.addEventListener('click', () => {
+      const to = ($('#veyraMailTo') || {}).value || '';
+      const subject = ($('#veyraMailSubject') || {}).value || '';
+      const body = ($('#veyraMailBody') || {}).value || '';
+      sendVeyraMail({ to, subject, body }).then((r) => {
+        if (r && r.ok) {
+          if ($('#veyraMailTo')) $('#veyraMailTo').value = '';
+          if ($('#veyraMailSubject')) $('#veyraMailSubject').value = '';
+          if ($('#veyraMailBody')) $('#veyraMailBody').value = '';
+        }
+      });
+    });
+    const draftBtn = $('#veyraMailDraft');
+    if (draftBtn) draftBtn.addEventListener('click', draftMailMessage);
+    const refreshBtn = $('#veyraMailRefresh');
+    if (refreshBtn) refreshBtn.addEventListener('click', async () => { await refreshMailStatus(true); await refreshMailHistory(); });
+    const clearBtn = $('#veyraMailClear');
+    if (clearBtn) clearBtn.addEventListener('click', clearMailHistory);
+    refreshMailStatus();
+    refreshMailHistory();
   }
 
   /* ---------- Veyra multi-agent: roster, each with identity/soul/memory ---------- */
@@ -3457,6 +3719,189 @@ function openProfiles() {
     await cloudRefreshVms();
   }
 
+  /* ---------- saved cloud computers (named, persistent workspaces) ---------- */
+  const cloudPc = { list: [], activeId: null, types: [], isolation: null, loaded: false };
+
+  function renderCloudComputers() {
+    const box = $('#cloudComputers');
+    if (!box) return;
+    if (!cloudPc.list.length) {
+      box.innerHTML = '<span class="tiny faint">No cloud computers yet. Create one above — it keeps its files across stop/start.</span>';
+      return;
+    }
+    box.innerHTML = cloudPc.list.map((c) => `
+      <div class="cloud-vm-item cloud-pc-item ${c.id === cloudPc.activeId ? 'active' : ''} ${c.running ? 'running' : ''}" data-pc="${esc(c.id)}">
+        <div>
+          <div>${esc(c.name)} <span class="cloud-pc-dot ${c.running ? 'on' : 'off'}" title="${c.running ? 'Running' : 'Stopped'}"></span></div>
+          <div class="vm-meta">${esc(c.label || c.type)} · ${c.running ? 'running · up ' + c.uptime + 's' : 'stopped'} · ${esc(c.workspace || '')}</div>
+        </div>
+        <div class="cloud-pc-actions">
+          ${c.running
+            ? `<button class="btn btn-sm" data-pc-open="${esc(c.id)}">Open</button><button class="btn btn-sm" data-pc-stop="${esc(c.id)}">Stop</button>`
+            : `<button class="btn btn-sm btn-primary" data-pc-start="${esc(c.id)}">Start</button>`}
+          <button class="btn btn-sm" data-pc-delete="${esc(c.id)}" title="Delete this computer and its workspace">Delete</button>
+        </div>
+      </div>`).join('');
+  }
+
+  function renderCloudComputerTypes() {
+    const sel = $('#cloudNewType');
+    if (!sel) return;
+    const prev = sel.value || 'linux';
+    sel.innerHTML = (cloudPc.types || []).map((t) => `<option value="${esc(t.id)}" ${t.available ? '' : 'disabled'}>${esc(t.label)}${t.available ? '' : ' — not on host'}</option>`).join('');
+    sel.value = (cloudPc.types || []).some((t) => t.id === prev && t.available) ? prev : ((cloudPc.types || []).find((t) => t.available) || { id: 'linux' }).id;
+  }
+
+  async function cloudRefreshComputers() {
+    try {
+      const res = await fetch('/api/cloud/computers');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      cloudPc.list = Array.isArray(data.computers) ? data.computers : [];
+      cloudPc.types = Array.isArray(data.types) ? data.types : [];
+      cloudPc.isolation = data.isolation || null;
+      cloudPc.loaded = true;
+      renderCloudComputerTypes();
+      renderCloudComputers();
+      const iso = $('#cloudIsolation');
+      if (iso && cloudPc.isolation) {
+        iso.textContent = cloudPc.isolation.docker
+          ? 'Isolation: Docker is available on this host — the Docker sandbox below runs isolated containers.'
+          : 'Isolation: saved cloud computers run as the server user on the host, each in its own workspace folder. Docker is not available here.';
+      }
+    } catch (err) {
+      cloudPc.loaded = true;
+      const box = $('#cloudComputers');
+      if (box) box.innerHTML = `<span class="tiny faint">Could not load cloud computers: ${esc(err.message)}</span>`;
+    }
+  }
+
+  async function cloudCreateComputer() {
+    const nameEl = $('#cloudNewName'), typeEl = $('#cloudNewType');
+    const name = ((nameEl && nameEl.value) || '').trim();
+    const type = (typeEl && typeEl.value) || 'linux';
+    try {
+      const res = await fetch('/api/cloud/computers', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, type }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Could not create computer (${res.status})`);
+      if (nameEl) nameEl.value = '';
+      cloudPc.activeId = data.computer.id;
+      P.toast(`Cloud computer "${data.computer.name}" created.`, 'ok');
+      await cloudRefreshComputers();
+      await cloudStartComputer(data.computer.id);
+    } catch (err) { P.toast(err.message, 'error'); }
+  }
+
+  async function cloudStartComputer(id) {
+    if (!id) return;
+    try {
+      const res = await fetch(`/api/cloud/computers/${id}/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Could not start computer (${res.status})`);
+      cloudPc.activeId = id;
+      const out = $('#cloudPcOut');
+      if (out) out.textContent = `Started ${data.computer?.name || 'cloud computer'} in its workspace.\n` + (out.textContent || '');
+      await cloudRefreshComputers();
+      // Attach the interactive terminal stream to this computer's shell.
+      if (data.sessionId) cloudAttachVm(data.sessionId);
+    } catch (err) { P.toast(err.message, 'error'); }
+  }
+
+  async function cloudStopComputer(id) {
+    if (!id) return;
+    try {
+      const res = await fetch(`/api/cloud/computers/${id}/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Could not stop computer (${res.status})`);
+      if (cloudState.activeVm) cloudCloseSource();
+      const out = $('#cloudPcOut');
+      if (out) out.textContent = `Stopped ${data.computer?.name || 'cloud computer'}. Files stay in its workspace.`;
+      await cloudRefreshComputers();
+      await cloudRefreshVms();
+    } catch (err) { P.toast(err.message, 'error'); }
+  }
+
+  async function cloudDeleteComputer(id) {
+    if (!id) return;
+    const item = cloudPc.list.find((c) => c.id === id);
+    const ok = window.confirm(`Delete "${item ? item.name : 'this cloud computer'}" and its workspace files? This cannot be undone.`);
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/cloud/computers/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Could not delete computer (${res.status})`);
+      if (cloudPc.activeId === id) cloudPc.activeId = null;
+      P.toast('Cloud computer deleted.', 'ok');
+      await cloudRefreshComputers();
+      await cloudRefreshVms();
+    } catch (err) { P.toast(err.message, 'error'); }
+  }
+
+  async function cloudRunInComputer() {
+    const cmdEl = $('#cloudPcCmd'), out = $('#cloudPcOut');
+    const command = ((cmdEl && cmdEl.value) || '').trim();
+    if (!command) { if (out) out.textContent = 'Enter a command first.'; return; }
+    if (!cloudPc.activeId) { if (out) out.textContent = 'Create or select a cloud computer first.'; return; }
+    if (out) out.textContent = `$ ${command}\n`;
+    try {
+      const res = await fetch(`/api/cloud/computers/${cloudPc.activeId}/run`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { if (out) out.textContent = `Error: ${data.error || res.status}`; return; }
+      if (data.dangerous) {
+        const ok = window.confirm('This command looks destructive:\n\n' + command + '\n\nRun it in this cloud computer anyway?');
+        if (!ok) { if (out) out.textContent = data.message || 'Cancelled.'; return; }
+        const res2 = await fetch(`/api/cloud/computers/${cloudPc.activeId}/run`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command, confirm: true }),
+        });
+        const data2 = await res2.json().catch(() => ({}));
+        if (out) out.textContent = data2.output || data2.error || '(no output)';
+        return;
+      }
+      if (out) {
+        let text = data.output || '(no output)';
+        if (data.timedOut) text += '\n[timed out]';
+        if (data.truncated) text += '\n[output truncated]';
+        if (data.exitCode !== null && data.exitCode !== undefined) text += `\n[exit code: ${data.exitCode}]`;
+        out.textContent = text;
+      }
+    } catch (err) { if (out) out.textContent = `Could not run: ${err.message}`; }
+  }
+
+  function initCloudComputers() {
+    const list = $('#cloudComputers');
+    if (list) {
+      list.addEventListener('click', (e) => {
+        const start = e.target.closest('[data-pc-start]');
+        if (start) { cloudStartComputer(start.dataset.pcStart); return; }
+        const stop = e.target.closest('[data-pc-stop]');
+        if (stop) { cloudStopComputer(stop.dataset.pcStop); return; }
+        const open = e.target.closest('[data-pc-open]');
+        if (open) {
+          cloudPc.activeId = open.dataset.pcOpen;
+          renderCloudComputers();
+          cloudStartComputer(open.dataset.pcOpen);
+          return;
+        }
+        const del = e.target.closest('[data-pc-delete]');
+        if (del) { cloudDeleteComputer(del.dataset.pcDelete); return; }
+        const item = e.target.closest('[data-pc]');
+        if (item) { cloudPc.activeId = item.dataset.pc; renderCloudComputers(); }
+      });
+    }
+    const newBtn = $('#cloudNewComputer');
+    if (newBtn) newBtn.addEventListener('click', cloudCreateComputer);
+    const nameEl = $('#cloudNewName');
+    if (nameEl) nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); cloudCreateComputer(); } });
+    const runBtn = $('#cloudPcRun');
+    if (runBtn) runBtn.addEventListener('click', cloudRunInComputer);
+    const cmdEl = $('#cloudPcCmd');
+    if (cmdEl) cmdEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); cloudRunInComputer(); } });
+  }
+
     // ---------- workspace files (Claude-Code-like explore/edit) ----------
   // === TESTABLE: parsePlan/renderDiff ===
   function renderDiff(diff) {
@@ -3872,6 +4317,7 @@ async function cloudSendVm(data) {
     if (tab === 'computer') { cloudRefreshFiles();
       cloudRefreshTypes();
       cloudRefreshVms();
+      cloudRefreshComputers();
     }
     if (tab === 'schedules') renderSchedules();
     if (tab === 'integrations') renderIntegrations();
@@ -4438,7 +4884,8 @@ function bind() {
       if (open) cloudAttachVm(open.dataset.vmOpen);
     });
     switchSidebarTab(ui.sidebarTab);
-    if (ui.sidebarTab === 'computer') { cloudRefreshTypes(); cloudRefreshVms(); }
+    if (ui.sidebarTab === 'computer') { cloudRefreshTypes(); cloudRefreshVms(); cloudRefreshComputers(); }
+    initCloudComputers();
     initSchedulesIntegrations();
 
     $('#clickSend').addEventListener('click', sendClick);
@@ -4458,6 +4905,7 @@ function bind() {
     $('#veyraRun').addEventListener('click', runVeyra);
     $('#veyraStop').addEventListener('click', stopVeyra);
     initVeyraCalls();
+    initVeyraMail();
     $('#veyraTask').addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();

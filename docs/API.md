@@ -58,6 +58,70 @@ calls_not_configured` and nothing is dialed or stored.
 Optional env: `TWILIO_TWIML_URL` (webhook mode for an interactive conversation),
 `TWILIO_STATUS_CALLBACK_URL` (delivery/status webhook).
 
+## Veyra Mail (own domain only)
+Email is sent from a mailbox on a domain **you own** — consumer mailboxes
+(`gmail.com`, `hotmail.com`, `outlook.com`, `yahoo.com`, `icloud.com`,
+`proton.me`, …) are rejected as a sender domain with
+`domainError: "consumer_domain"`. The default sender is `veyra@northd.email`
+(override with `NORTHD_MAIL_DOMAIN` / `NORTHD_MAIL_LOCAL`).
+Provider: **Resend** when `RESEND_API_KEY` is set, else **SMTP**
+(`SMTP_HOST`, `SMTP_PORT` default 587, `SMTP_USER`, `SMTP_PASS`,
+`SMTP_SECURE`, `SMTP_TLS`). Without either, every send returns
+`503 mail_not_configured` with the `missing` env vars and never fakes a send.
+- `GET /api/mail/status` — `{configured, provider, domain, local, address,
+  missing, domainError, domainValid, note}` (no secrets). `domainError` is
+  `consumer_domain` for gmail.com/hotmail.com/etc. or `invalid_domain`.
+- `GET /api/mail` — `{sent, inbox}` history (last 200 each, stored in
+  `DATA_DIR/mail.json`).
+- `POST /api/mail` — `{to, subject, body, agent?, preview?, confirm?}`.
+  - `to` is one address or a comma-separated list (max 5); `subject` 1–200
+    chars (newlines stripped); `body` 1–20,000 chars.
+  - `preview: true` validates and returns `{ok, preview, needsConfirm, plan}`
+    where `plan` has `from`, `fromName`, `fromHeader` (`Veyra <veyra@domain>`),
+    `to`, `subject`, `bodyPreview`, `agent`, `domain`, `provider`.
+  - Without `confirm: true` returns `428 confirmation_required` (never sends).
+  - With `confirm: true` sends through Resend (`POST {RESEND_API_BASE}/emails`,
+    `Authorization: Bearer …`) or SMTP (`EHLO`, `STARTTLS` if offered,
+    `AUTH LOGIN`, `MAIL FROM`/`RCPT TO`/`DATA` with a UTF-8 MIME body), records
+    the message and returns `{ok, message}`. Provider failures return
+    `502 provider_error`. Rate limit: 10/min.
+  - The sender mailbox is per agent: `veyra@domain`, `support@domain`, …
+- `POST /api/mail/inbound` — `{from, to?, subject?, text}` stores an incoming
+  message in the inbox. If `NORTHD_MAIL_WEBHOOK_SECRET` is set, the request
+  must carry it in the `x-northd-mail-secret` header (or `secret` body field),
+  else `401`.
+- `POST /api/mail/clear` — `{}` empties sent + inbox history.
+
+## Persistent cloud computers
+Named computers that survive restarts: each has a record in
+`DATA_DIR/computers.json` and its own workspace directory
+`DATA_DIR/computers/<id>/workspace` (seeded with `README.md`).
+Types: `linux` (bash), `mac` (zsh), `posix` (sh), `windows` (powershell).
+A type is only available when its shell exists on the host; creating or
+running an unavailable type returns `409`.
+- `GET /api/cloud/computers` — `{computers:[{id,name,type,label,shell,os,
+  createdAt,lastStartedAt,workspace,running,uptime}], types:[{id,label,shell,
+  os,available}], isolation:{docker, mode:"host-shell", note}}`.
+- `POST /api/cloud/computers` — `{name?, type?}` → `201 {computer}`.
+- `GET /api/cloud/computers/:id` — `{computer}` (`404` if unknown).
+- `DELETE /api/cloud/computers/:id` — stops the shell, deletes the record and
+  the workspace directory → `{ok, id}`.
+- `POST /api/cloud/computers/:id/start` — `{}` → `{ok, sessionId, computer,
+  workspace}`; starts a PTY in the computer's workspace (`HOME`/`NORTHD_HOME`
+  point there) and attaches to the Terminal SSE stream. Idempotent:
+  `{alreadyRunning: true}` if already running.
+- `POST /api/cloud/computers/:id/stop` — `{}` → `{ok, computer}` (workspace
+  files are kept).
+- `POST /api/cloud/computers/:id/run` — `{command, timeoutMs?, confirm?}` →
+  `{output, exitCode, timedOut, truncated, computerId, workspace, cwd}`.
+  Runs in the computer's workspace. Destructive commands (`rm -rf`, `mkfs`,
+  …) return `{dangerous: true}` unless `confirm: true`. Max 120 s, 200 KB.
+- `GET /api/cloud/computers/:id/files?path=.` — directory listing.
+- `GET /api/cloud/computers/:id/file?path=...` — `{content}` of a text file.
+- `POST /api/cloud/computers/:id/file` — `{path, content, mode?}` (`mode`:
+  `"write"` or `"append"`) → `{ok, path, size, mode, diff}`. Files are capped
+  at 2 MB; any path that escapes the workspace returns `400`.
+
 ## Terminal
 - `POST /api/terminal/sessions` — `{shell}` → `{id, shell}`.
 - `POST /api/terminal/sessions/:id/input` — `{data}`.
@@ -83,3 +147,11 @@ See `COMMANDS.md` for ready-to-run `curl` examples.
   machine you control or behind auth.
 - Call credentials stay server-side; `/api/calls/status` and history mask
   phone numbers and never return tokens.
+- Mail credentials (`RESEND_API_KEY`, `SMTP_PASS`, `NORTHD_MAIL_WEBHOOK_SECRET`)
+  stay server-side; `/api/mail/status` only reports whether they exist.
+  Consumer domains (gmail.com, hotmail.com, …) are refused as a sender domain.
+  `/api/mail/inbound` accepts a shared secret header for webhook relays.
+- Cloud computer files are confined to `DATA_DIR/computers/<id>/workspace`
+  (path traversal is rejected with `400`); `/api/cloud/computers/:id/run`
+  executes as the server user, with the same destructive-command guard as
+  `/api/cloud/run`.

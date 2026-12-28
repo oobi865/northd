@@ -92,6 +92,26 @@ ok(app.includes("sel.disabled = true") && app.includes("'<option value=\"auto\">
 const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'call-core.js'), 'utf8');
 ok(coreSrc.includes("require('./call-languages')") && fs.existsSync(path.join(__dirname, '..', 'server', 'call-languages.js')), 'call-core loads the Twilio language catalogue');
 ok(fs.existsSync(path.join(__dirname, '..', 'server', 'call-core.js')), 'server/call-core.js exists');
+// Veyra Mail UI + wiring (own domain only — never gmail.com / hotmail.com as sender)
+for (const id of ['veyraMail', 'veyraMailState', 'veyraMailFrom', 'veyraMailTo', 'veyraMailSubject', 'veyraMailBody', 'veyraMailDraft', 'veyraMailSend', 'veyraMailNote', 'veyraMailLog', 'veyraMailRefresh', 'veyraMailClear']) {
+  ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
+}
+ok(html.includes('id="veyraMailTo" type="email"') && html.includes('veyra@northd.email'), 'mail card has email input + own-domain address');
+ok(app.includes('function parseMailCommand') && app.includes('function sendVeyraMail') && app.includes('function draftMailMessage') && app.includes('function initVeyraMail'), 'app.js wires Veyra Mail helpers');
+ok(app.includes("fetch('/api/mail'") && app.includes("fetch('/api/mail/status')") && app.includes("'/api/mail/clear'"), 'app.js wires Veyra Mail API');
+ok(app.includes("MAIL_CONSUMER") && app.includes("domainError === 'consumer_domain'") && app.includes('never gmail.com or hotmail.com'), 'app.js refuses consumer domains as sender');
+ok(app.includes("case 'mail': case 'email':") && app.includes("veyraConfirm(summary)"), 'app.js has /mail command + confirms before sending');
+ok(css.includes('.vx-mail') && css.includes('.vx-mail-from') && css.includes('.vx-mail-log') && css.includes('.vx-mail-item'), 'veyra.css styles the mail card');
+const mailCoreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'mail-core.js'), 'utf8');
+ok(fs.existsSync(path.join(__dirname, '..', 'server', 'mail-core.js')) && mailCoreSrc.includes("DEFAULT_DOMAIN = 'northd.email'") && mailCoreSrc.includes("'gmail.com'") && mailCoreSrc.includes("'hotmail.com'"), 'server/mail-core.js exists with own-domain default + consumer-domain blocklist');
+// Persistent cloud computers UI + wiring
+for (const id of ['cloudSavedSection', 'cloudNewName', 'cloudNewType', 'cloudNewComputer', 'cloudComputers', 'cloudPcCmd', 'cloudPcRun', 'cloudPcOut', 'cloudIsolation']) {
+  ok(html.includes(`id="${id}"`), `computer panel has #${id}`);
+}
+for (const t of ['value="linux"', 'value="mac"', 'value="posix"', 'value="windows"']) ok(html.includes(t), `cloud computer type option ${t}`);
+ok(app.includes('function cloudRefreshComputers') && app.includes('function cloudCreateComputer') && app.includes('function cloudStartComputer') && app.includes('function cloudStopComputer') && app.includes('function cloudDeleteComputer') && app.includes('function cloudRunInComputer') && app.includes('function initCloudComputers'), 'app.js wires persistent cloud computer helpers');
+ok(app.includes("fetch('/api/cloud/computers'") && app.includes('/api/cloud/computers/${') , 'app.js calls cloud computers API');
+ok(fs.existsSync(path.join(__dirname, '..', 'server', 'cloud-core.js')), 'server/cloud-core.js exists');
 ok(!/<button[^>]*data-icon="[a-z]+"<\//.test(html), 'no malformed icon buttons in index.html');
 const pix = fs.readFileSync(path.join(__dirname, '..', 'shared', 'pixel.js'), 'utf8');
 ok(pix.includes("providerId: 'pollinations'"), 'Free model routes to pollinations provider');

@@ -23,3 +23,19 @@ possible, a minimal reproduction.
 
 ## Supported versions
 Security fixes are applied to the current `main` branch.
+
+## Email (Veyra Mail)
+- Email is sent only from a domain you own. Consumer mailbox domains
+  (gmail.com, hotmail.com, outlook.com, yahoo.com, icloud.com, proton.me, …)
+  are refused with `domainError: "consumer_domain"`.
+- `RESEND_API_KEY`, `SMTP_PASS` and `NORTHD_MAIL_WEBHOOK_SECRET` are read from
+  the server environment only and are never returned by any endpoint.
+- Nothing is sent without `confirm: true`; the preview returns `428` without
+  it. Sends are rate-limited (10/min).
+- Inbound webhook (`POST /api/mail/inbound`) should be protected by setting
+  `NORTHD_MAIL_WEBHOOK_SECRET` and passing it in `x-northd-mail-secret`.
+
+## Cloud computers
+- Each computer's files live under `DATA_DIR/computers/<id>/workspace`; path
+  traversal outside it is rejected. Commands still run as the server user on
+  the host — same trust model as `/api/cloud/run`.

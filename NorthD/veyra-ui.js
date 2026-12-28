@@ -100,9 +100,10 @@
   activity.classList.add('vx-steps');
   output.classList.add('vx-answer');
   var callBox = $('veyraCall');
+  var mailBox = $('veyraMail');
 
   // Rebuild order.
-  var order = [mode, modeHint, taskWrap, actions, live, output, callBox, stepsHead, activity, opts];
+  var order = [mode, modeHint, taskWrap, actions, live, output, callBox, mailBox, stepsHead, activity, opts];
   panel.querySelectorAll(':scope > .row').forEach(function (r) { if (!r.children.length) r.remove(); });
   order.forEach(function (n) { if (n) panel.appendChild(n); });
   if (head) panel.insertBefore(head, panel.firstChild);
