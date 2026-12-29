@@ -2,7 +2,7 @@
 
 This workspace contains two runnable apps from the Pixel Arts master prompt, plus a small local API server.
 
-## Run
+## Run locally
 
 ```bash
 cd northd
@@ -37,8 +37,8 @@ Set one or more before starting the server:
 
 ```bash
 OPENAI_API_KEY=*** \
-OPENAI_BASE_URL=https://api.openai.com/v1 \   # optional, OpenAI-compatible endpoints
-OPENAI_MODEL=gpt-4.1-mini \                    # optional default
+OPENAI_BASE_URL=https://api.openai.com/v1 \
+OPENAI_MODEL=gpt-4.1-mini \
 ANTHROPIC_API_KEY=... \
 GEMINI_API_KEY=... \
 node server/server.js
@@ -352,7 +352,7 @@ Security notes: the server blocks localhost/link-local targets for fetch/view, c
 
 ## Tests
 
-Run the whole suite with Node 20+ (no dependencies):
+Run the whole suite with Node 22+ (no dependencies):
 
 ```bash
 node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.test.mjs \
@@ -420,7 +420,7 @@ Without them the script exits with code 2 and writes no artifact — it does not
 unsigned placeholders.
 
 
-## Running
+## Run locally with automatic restarts
 
     node scripts/supervisor.js     # keeps the API server alive on :8787, restarts on crash
 
