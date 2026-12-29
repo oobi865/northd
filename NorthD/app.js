@@ -1970,6 +1970,73 @@
     syncCallButton();
   }
 
+  // ---- Call sounds: tiny WebAudio cues, no audio files needed ----
+  let callAudioCtx = null;
+  let callRingTimer = null;
+  let callSoundMuted = false;
+  try { callSoundMuted = localStorage.getItem('northd.callSound') === 'off'; } catch (e) {}
+  function callCtx() {
+    if (callSoundMuted) return null;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    try {
+      if (!callAudioCtx) callAudioCtx = new Ctor();
+      if (callAudioCtx.state === 'suspended') callAudioCtx.resume().catch(() => {});
+      return callAudioCtx;
+    } catch (e) { return null; }
+  }
+  function callBeep(freq, startMs, durMs, gainVal, type) {
+    const ctx = callCtx();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + (startMs || 0) / 1000;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(gainVal || 0.08, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + (durMs || 180) / 1000);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + (durMs || 180) / 1000 + 0.03);
+    } catch (e) { /* sound is optional */ }
+  }
+  function stopCallRing() {
+    if (callRingTimer) { clearInterval(callRingTimer); callRingTimer = null; }
+  }
+  // kinds: dial (one soft tone), ring (North-American style double ring, repeats), ok, err, end, answer
+  function playCallSound(kind) {
+    if (callSoundMuted) return;
+    if (kind === 'dial') { callBeep(440, 0, 140, 0.06, 'sine'); callBeep(480, 150, 140, 0.06, 'sine'); }
+    else if (kind === 'ring') {
+      stopCallRing();
+      const ringOnce = () => {
+        callBeep(440, 0, 380, 0.07, 'sine'); callBeep(480, 0, 380, 0.07, 'sine');
+        callBeep(440, 520, 380, 0.07, 'sine'); callBeep(480, 520, 380, 0.07, 'sine');
+      };
+      ringOnce();
+      callRingTimer = setInterval(ringOnce, 3200);
+    }
+    else if (kind === 'answer') { stopCallRing(); callBeep(660, 0, 120, 0.07, 'sine'); callBeep(880, 130, 160, 0.07, 'sine'); }
+    else if (kind === 'ok') { stopCallRing(); callBeep(784, 0, 110, 0.07, 'sine'); callBeep(1046, 120, 180, 0.07, 'sine'); }
+    else if (kind === 'err') { stopCallRing(); callBeep(220, 0, 180, 0.08, 'square'); callBeep(180, 200, 240, 0.08, 'square'); }
+    else if (kind === 'end') { stopCallRing(); callBeep(480, 0, 140, 0.06, 'sine'); callBeep(330, 150, 220, 0.06, 'sine'); }
+  }
+  function syncCallSoundButton() {
+    const btn = $('#veyraCallSound');
+    if (!btn) return;
+    btn.textContent = callSoundMuted ? 'Sounds off' : 'Sounds on';
+    btn.setAttribute('aria-pressed', callSoundMuted ? 'false' : 'true');
+  }
+  // Voices available when the language is "Auto": every catalogue voice, grouped by language.
+  function allCallVoices() {
+    const out = [];
+    for (const l of callLanguages) {
+      for (const v of (Array.isArray(l.voices) ? l.voices : [])) out.push({ voice: v, lang: l.code, label: l.native || l.label || l.code });
+    }
+    return out;
+  }
+  function callVoiceLabel(v) { return String(v || '').replace(/^Polly\./, '').replace(/^Google\./, 'Google '); }
   function renderCallVoices() {
     const langSel = $('#veyraCallLang');
     if (langSel && callLanguages.length) {
@@ -1986,12 +2053,44 @@
     if (entry && Array.isArray(entry.voices) && entry.voices.length) {
       sel.disabled = false;
       sel.innerHTML = `<option value="auto">Voice · Auto (${esc(entry.voice)})</option>` +
-        entry.voices.map((v) => `<option value="${esc(v)}">${esc(v.replace(/^Polly\./, '').replace(/^Google\./, 'Google '))}</option>`).join('');
+        entry.voices.map((v) => `<option value="${esc(v)}">${esc(callVoiceLabel(v))}</option>`).join('');
       sel.value = entry.voices.includes(current) ? current : 'auto';
     } else {
-      sel.disabled = true;
-      sel.innerHTML = '<option value="auto">Voice · Auto (match the message)</option>';
-      sel.value = 'auto';
+      // Auto language: the voice picker stays usable — picking a voice also picks its language.
+      const groups = callLanguages.map((l) => ({ code: l.code, label: l.native || l.label || l.code, voices: Array.isArray(l.voices) ? l.voices : [] })).filter((g) => g.voices.length);
+      if (groups.length) {
+        sel.disabled = false;
+        sel.innerHTML = '<option value="auto">Voice · Auto (match the message)</option>' + groups
+          .map((g) => `<optgroup label="${esc(g.label)}">` + g.voices.map((v) => `<option value="${esc(v)}">${esc(callVoiceLabel(v))}</option>`).join('') + '</optgroup>').join('');
+        const known = allCallVoices().some((x) => x.voice === current);
+        sel.value = known ? current : 'auto';
+      } else {
+        sel.disabled = true;
+        sel.innerHTML = '<option value="auto">Voice · Auto (match the message)</option>';
+        sel.value = 'auto';
+      }
+    }
+  }
+  // The saved call voice/language of an agent (from /api/veyra/agents).
+  function agentCallPrefs(agentId) {
+    const meta = agentMeta(agentId || currentAgent || 'veyra');
+    return { voice: meta && meta.voice ? meta.voice : '', language: meta && meta.language ? meta.language : '' };
+  }
+  // Apply the current agent's saved call voice/language to the pickers (used on
+  // load and when switching agents). Manual picks afterwards are kept until the
+  // agent changes again.
+  function applyAgentCallPrefs() {
+    const prefs = agentCallPrefs(currentAgent);
+    const langSel = $('#veyraCallLang');
+    const voiceSel = $('#veyraCallVoice');
+    if (langSel) {
+      const known = prefs.language && callLanguages.some((l) => l.code === prefs.language);
+      langSel.value = known ? prefs.language : 'auto';
+    }
+    renderCallVoices();
+    if (voiceSel) {
+      const known = prefs.voice && allCallVoices().some((x) => x.voice === prefs.voice);
+      if (known) voiceSel.value = prefs.voice;
     }
   }
 
@@ -2060,9 +2159,23 @@
     return callStatus;
   }
 
+  const callStatusSeen = {};
+  function noteCallSounds(list) {
+    for (const c of (Array.isArray(list) ? list : [])) {
+      if (!c || !c.id) continue;
+      const prev = callStatusSeen[c.id];
+      const now = c.status || '';
+      if (prev !== undefined && prev !== now) {
+        if (now === 'in-progress' && prev !== 'in-progress') playCallSound('answer');
+        else if (['completed', 'busy', 'no-answer', 'failed', 'canceled'].includes(now)) playCallSound(now === 'completed' ? 'end' : 'err');
+      }
+      callStatusSeen[c.id] = now;
+    }
+  }
   function renderCallHistory() {
     const box = $('#veyraCallLog');
     if (!box) return;
+    noteCallSounds(callHistory);
     box.innerHTML = callHistory.slice(0, 8).map((c) => {
       const live = c.sid && CALL_LIVE.includes(c.status);
       const stClass = ['completed'].includes(c.status) ? 'ok' : ['failed', 'busy', 'no-answer', 'canceled'].includes(c.status) ? 'err' : '';
@@ -2182,12 +2295,15 @@
       : window.confirm(summary);
     if (!confirmed) return { ok: false, cancelled: true };
     callBusy = true; syncCallButton();
+    playCallSound('dial');
     try {
       const res = await fetch('/api/calls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, confirm: true }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw Object.assign(new Error(data.error || 'Call failed.'), { code: data.code, status: res.status, payload: data });
       const call = data.call || {};
       callPollCount = 0;
+      if (call.status && ['queued', 'initiated', 'ringing'].includes(call.status)) playCallSound('ring');
+      else playCallSound('ok');
       addActivity('Call', `Placed a call to ${call.toMasked || phone} · ${call.status || 'queued'}`, 'done');
       P.toast('Call placed.', 'ok');
       if ($('#veyraCallNote')) $('#veyraCallNote').textContent = `Call ${call.status || 'queued'} · ${call.toMasked || phone}`;
@@ -2200,6 +2316,7 @@
         return queued;
       }
       const msg = callErrorText(err);
+      playCallSound('err');
       addActivity('Call', msg, 'error');
       if ($('#veyraCallNote')) $('#veyraCallNote').textContent = msg;
       P.toast(msg, 'error');
@@ -2215,6 +2332,7 @@
       const res = await fetch('/api/calls/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not end the call.');
+      playCallSound('end');
       P.toast('Call ended.', 'ok');
     } catch (err) { P.toast(err.message || 'Could not end the call.', 'error'); }
     await refreshCallHistory();
@@ -2247,7 +2365,14 @@
     if (refreshBtn) refreshBtn.addEventListener('click', async () => { await syncLiveCalls(); await refreshCallHistory(); });
     const clearBtn = $('#veyraCallClear');
     if (clearBtn) clearBtn.addEventListener('click', clearCallHistory);
-    refreshCallStatus();
+    const soundBtn = $('#veyraCallSound');
+    if (soundBtn) { syncCallSoundButton(); soundBtn.addEventListener('click', () => {
+      callSoundMuted = !callSoundMuted;
+      try { localStorage.setItem('northd.callSound', callSoundMuted ? 'off' : 'on'); } catch (e) {}
+      if (callSoundMuted) stopCallRing(); else playCallSound('ok');
+      syncCallSoundButton();
+    }); }
+    refreshCallStatus().then(() => applyAgentCallPrefs());
     refreshCallHistory();
   }
 
@@ -2806,6 +2931,11 @@
         <textarea class="input" data-ve="identity" rows="5">${esc(al.identity || '')}</textarea>
         <label class="tiny faint">Soul / voice</label>
         <textarea class="input" data-ve="soul" rows="6">${esc(al.soul || '')}</textarea>
+        <label class="tiny faint">Call voice — how this agent sounds on outgoing phone calls</label>
+        <div class="row gap-sm" id="veCallPrefs">
+          <select class="input" id="veCallLang" aria-label="Agent call language"><option value="auto">Language · Auto (match the message)</option></select>
+          <select class="input" id="veCallVoice" aria-label="Agent call voice"><option value="auto">Voice · Auto</option></select>
+        </div>
         <label class="tiny faint">Persistent memory (memory.md)</label>
         <textarea class="input" data-ve="memory" rows="10">${esc(al.memory || '')}</textarea>
         <div class="vx-skills" id="veSkills">
@@ -2825,6 +2955,46 @@
     const backdrop = P.showModal({ title: `Veyra agents — ${al.name || currentAgent}`, body, foot: `<button class="btn" data-close>Close</button>` });
     const get = (k) => backdrop.querySelector(`[data-ve="${k}"]`).value;
     bindAgentSkills(backdrop);
+    // Call voice pickers for this agent: language list from the Twilio catalogue,
+    // voice list follows the language (or every voice when language is Auto).
+    const veLang = backdrop.querySelector('#veCallLang');
+    const veVoice = backdrop.querySelector('#veCallVoice');
+    const renderVeVoices = () => {
+      if (!veVoice) return;
+      const lang = veLang ? veLang.value : 'auto';
+      const entry = lang !== 'auto' ? callLanguages.find((l) => l.code === lang) : null;
+      const cur = veVoice.value || 'auto';
+      if (entry && Array.isArray(entry.voices) && entry.voices.length) {
+        veVoice.disabled = false;
+        veVoice.innerHTML = `<option value="auto">Voice · Auto (${esc(entry.voice)})</option>` + entry.voices.map((v) => `<option value="${esc(v)}">${esc(callVoiceLabel(v))}</option>`).join('');
+        veVoice.value = entry.voices.includes(cur) ? cur : 'auto';
+      } else if (callLanguages.length) {
+        veVoice.disabled = false;
+        veVoice.innerHTML = '<option value="auto">Voice · Auto (match the message)</option>' + callLanguages.filter((l) => Array.isArray(l.voices) && l.voices.length)
+          .map((l) => `<optgroup label="${esc(l.native || l.label || l.code)}">` + l.voices.map((v) => `<option value="${esc(v)}">${esc(callVoiceLabel(v))}</option>`).join('') + '</optgroup>').join('');
+        veVoice.value = allCallVoices().some((x) => x.voice === cur) ? cur : 'auto';
+      } else {
+        veVoice.disabled = true;
+        veVoice.innerHTML = '<option value="auto">Voice · Auto</option>';
+      }
+    };
+    if (veLang) {
+      if (callLanguages.length) {
+        veLang.innerHTML = '<option value="auto">Language · Auto (match the message)</option>' + callLanguages.map((l) => `<option value="${esc(l.code)}">${esc(l.native || l.label || l.code)}</option>`).join('');
+        veLang.value = al.language && callLanguages.some((l) => l.code === al.language) ? al.language : 'auto';
+      }
+      veLang.addEventListener('change', renderVeVoices);
+    }
+    renderVeVoices();
+    if (veVoice && al.voice && allCallVoices().some((x) => x.voice === al.voice)) veVoice.value = al.voice;
+    async function saveAgentCallPrefs() {
+      const voice = veVoice ? veVoice.value : 'auto';
+      const language = veLang ? veLang.value : 'auto';
+      try {
+        const r = await fetch('/api/veyra/agents/' + encodeURIComponent(currentAgent) + '/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice, language }) });
+        return r.ok;
+      } catch (e) { return false; }
+    }
     backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
     backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadAgents(); await loadVeyraAgent(currentAgent); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
     backdrop.querySelector('[data-ve-new]').addEventListener('click', () => { P.closeModal(); createVeyraAgent(); });
@@ -2834,7 +3004,8 @@
       const ok1 = await saveVeyraAgent('identity', get('identity'));
       const ok2 = await saveVeyraAgent('soul', get('soul'));
       const ok3 = await saveVeyraAgent('memory', get('memory'));
-      if (ok1 && ok2 && ok3) { await loadAgents(); await loadVeyraAgent(currentAgent); P.toast('Agent saved.', 'ok'); openVeyraAgent(); }
+      const ok4 = await saveAgentCallPrefs();
+      if (ok1 && ok2 && ok3 && ok4) { await loadAgents(); await loadVeyraAgent(currentAgent); applyAgentCallPrefs(); P.toast('Agent saved.', 'ok'); openVeyraAgent(); }
       else P.toast('Save failed.', 'error');
     });
     const sel = backdrop.querySelector('#veAgentSel');
@@ -2842,7 +3013,7 @@
   }
   // panel selector + init
   document.addEventListener('change', (e) => {
-    if (e.target && e.target.id === 'veyraAgentSelect') { currentAgent = e.target.value; loadVeyraAgent(currentAgent); refreshAgentSelect(); P.toast('Agent: ' + (agentMeta(currentAgent).name || currentAgent), 'ok'); }
+    if (e.target && e.target.id === 'veyraAgentSelect') { currentAgent = e.target.value; loadVeyraAgent(currentAgent); refreshAgentSelect(); applyAgentCallPrefs(); P.toast('Agent: ' + (agentMeta(currentAgent).name || currentAgent), 'ok'); }
   });
   loadAgents().then(async () => { await refreshAgentSelect(); const s = document.getElementById('veyraAgentSelect'); if (s) s.value = currentAgent; });
   const nb = document.getElementById('veyraNewAgent'); if (nb) nb.addEventListener('click', () => createVeyraAgent());

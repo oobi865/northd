@@ -1621,10 +1621,25 @@ async function handleCallStatus(req, res) {
 async function handleCallList(req, res) {
   return sendJson(res, 200, { calls: loadCalls().map(publicCall) });
 }
+// An agent's saved call voice/language is used when the caller left those as
+// auto/unset. Explicit values in the request always win.
+function applyAgentCallDefaults(body) {
+  const out = Object.assign({}, body && typeof body === 'object' ? body : {});
+  const agentId = String(out.agent || '').trim().toLowerCase();
+  if (!AgentCore.validId(agentId)) return out;
+  const agent = AGENT_STORE.get(agentId);
+  if (!agent) return out;
+  const autoLang = !out.language || String(out.language).toLowerCase() === 'auto';
+  const autoVoice = !out.voice || String(out.voice).toLowerCase() === 'auto';
+  if (autoLang && agent.language) out.language = agent.language;
+  if (autoVoice && agent.voice) out.voice = agent.voice;
+  return out;
+}
 async function handleCallCreate(req, res) {
   if (!rateLimit(req, 10, 'calls-create')) return sendJson(res, 429, { error: 'Rate limit exceeded. Wait a minute before placing more calls.' });
   let body;
   try { body = await readBody(req); } catch (err) { return sendJson(res, 400, { error: err.message }); }
+  body = applyAgentCallDefaults(body);
   if (body && body.preview === true) {
     const preview = CallCore.previewCall(body, numbersEnv());
     if (!preview.ok) return sendJson(res, preview.status, { error: preview.error, code: preview.code, missing: preview.missing || undefined, plan: preview.plan || undefined });
@@ -1866,7 +1881,7 @@ function queueApproval(res, action, body) {
 async function executeApproval(action, payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
   if (action === 'call') {
-    const result = await CallCore.placeCall(Object.assign({}, p, { confirm: true }), { env: numbersEnv() });
+    const result = await CallCore.placeCall(Object.assign({}, applyAgentCallDefaults(p), { confirm: true }), { env: numbersEnv() });
     if (!result.ok) {
       if (result.billing) invalidateHealth();
       return { status: result.status || 502, json: Object.assign({ ok: false, error: result.error, code: result.code, missing: result.missing || undefined, plan: result.plan || undefined }, failureExtra(result)) };
@@ -2103,6 +2118,8 @@ const server = http.createServer(async (req, res) => {
       name: data && data.name,
       description: data && data.description,
       persona: data && (data.persona != null ? data.persona : data.identity),
+      voice: data && data.voice,
+      language: data && data.language,
       creator: data && data.creator === 'veyra' ? 'veyra' : 'user',
       owner: veOwner(data, url),
     });
@@ -2113,7 +2130,7 @@ const server = http.createServer(async (req, res) => {
     const id = decodeURIComponent(url.pathname.split('/')[4] || '');
     if (!rateLimit(req, 60, 'agents-update')) return sendJson(res, 429, { error: 'Too many agent changes. Wait a minute and try again.', code: 'rate_limited' });
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const r = VEYRA_STORE.updateMeta(id, { name: data && data.name, description: data && data.description }, { owner: veOwner(data, url) });
+    const r = VEYRA_STORE.updateMeta(id, { name: data && data.name, description: data && data.description, voice: data && data.voice, language: data && data.language }, { owner: veOwner(data, url) });
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, agent: r.agent });
   }

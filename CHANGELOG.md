@@ -1,5 +1,28 @@
 # Changelog
 ## Unreleased
+- Veyra calls: sounds + per-agent call voices.
+  - **Call sounds** (`NorthD/app.js`, WebAudio, no audio files): dial tone on
+    send, repeating ring while the call is queued/ringing, answer chirp when
+    it goes `in-progress`, end tone on completion or hang-up, error buzz on
+    failure. A `Sounds on/off` toggle (`#veyraCallSound`) in the Outgoing call
+    panel persists in `localStorage` (`northd.callSound`).
+  - **Per-agent call voice**: agents store `voice` + `language`
+    (`server/agent-core.js`, sanitized; saved via
+    `POST /api/veyra/agents/:id/update`, accepted on create, returned in
+    `GET /api/veyra/agents`). `POST /api/calls` (preview, dial and approved
+    calls) uses the agent's saved voice/language whenever the request leaves
+    them unset or `auto`; explicit request values still win
+    (`server/server.js` `applyAgentCallDefaults`). The agent editor has
+    Language + Voice pickers (`#veCallLang`, `#veCallVoice`) and the call
+    panel follows the selected agent's prefs.
+  - **Voice picker fix**: with Language = Auto the Voice select was disabled;
+    it now lists every Twilio catalogue voice grouped by language
+    (`allCallVoices`). In `server/call-core.js`, a chosen voice with
+    `language: "auto"` now keeps that voice and adopts its own locale
+    (`voiceLanguage`, e.g. `Polly.Joey` → `en-US`), instead of being swapped
+    for the detected language's default voice.
+  - Tests: +4 `call_core` (109 → 113), +10 `server_endpoints` (191 → 201),
+    +6 `ui` (190 → 196) → 771 checks.
 - Veyra parity pass against Grok Bot and Hermes Agent — routines, skills,
   approvals and read-aloud:
   - **Routines** (`server/routine-core.js`, `DATA_DIR/veyra/routines.json`):

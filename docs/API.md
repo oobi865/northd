@@ -47,6 +47,12 @@ calls_not_configured` and nothing is dialed or stored.
     (Twilio retired the old `alice` voice), Arabic → `Polly.Zeina` (`arb`) or
     `Polly.Hala-Neural`/`Polly.Zayd-Neural` (`ar-AE`), and so on per locale.
   - The preview/plan includes `languageLabel` (native name) for display.
+  - Per-agent call voice: when `voice`/`language` are omitted or `auto`, the
+    named agent's saved `voice`/`language` (from `POST /api/veyra/agents/:id/update`)
+    is used; explicit values in the request always win. A chosen voice with
+    `language: "auto"` keeps that voice and uses its own locale (e.g.
+    `Polly.Joey` → `en-US`, `Polly.Zeina` → `arb`), so the TwiML pair is
+    always valid.
 - `POST /api/calls/end` — `{sid}` ends an in-progress call.
 - `POST /api/calls/refresh` — `{sid}` fetches the live Twilio status and updates
   the stored record (`status`, `duration`, `answeredBy`, `endedAt`); returns
@@ -64,13 +70,13 @@ Agents live in `DATA_DIR/veyra/agents/<id>/` (`identity.md`, `soul.md`,
 seeded on first read from `NorthD/veyra/`.
 - `GET /api/veyra/agents` → `[{id, name, description, builtin, creator, owner, default, createdAt, updatedAt}]`, Veyra first.
 - `GET /api/veyra/agent?agent=<id>` → the same fields plus `identity, soul, memory`. `400 bad agent id`, `404 unknown agent`.
-- `POST /api/veyra/agents` — `{id?, name, description?, persona?, creator?: "user"|"veyra", token?}`.
+- `POST /api/veyra/agents` — `{id?, name, description?, persona?, voice?, language?, creator?: "user"|"veyra", token?}`.
   - `id` is optional: slugified from `name` and made unique (`tutor`, `tutor-2`, …). An explicit duplicate id returns `409 {code:"exists"}`.
   - `persona` is written into `identity.md`; `soul.md` and `memory.md` get templates.
   - `201 {ok:true, id, agent}`. `400 name_required` / `bad_id`, `429 rate_limited`.
   - `owner` is the signed-in username for `token`, else `local`; `creator` records `user` or `veyra`.
 - `POST /api/veyra/agent` — `{agent, name: "identity"|"soul"|"memory", content, token?}` → `{ok:true, agent, name}`. `404 unknown agent`, `403 forbidden` for another user's agent, `413 too_large`.
-- `POST /api/veyra/agents/:id/update` — `{name?, description?, token?}` → `{ok:true, agent}`.
+- `POST /api/veyra/agents/:id/update` — `{name?, description?, voice?, language?, token?}` → `{ok:true, agent}`. `voice` is a Twilio voice name (`Polly.Joey`) or `auto`/empty; `language` is a locale code (`en-US`, `arb`) or `auto`/empty. Invalid values are cleared rather than stored. Agent payloads include `voice` and `language`.
 - `DELETE /api/veyra/agents/:id` — `{token?}` → `{ok:true, id}`. Built-ins return `403 {code:"builtin_agent"}`; another user's agent `403 forbidden`; missing `404`.
 ## Veyra routines
 Routines are server-side scheduled prompts stored in `DATA_DIR/veyra/routines.json`.

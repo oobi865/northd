@@ -332,11 +332,11 @@ benchmarks; no latency, accuracy or cost numbers are implied.
 - `GET /api/view?url=...` — returns a sandboxed HTML document for the iframe.
 - `GET /api/title?url=...` — lightweight title lookup.
 - `POST /api/search` — DuckDuckGo HTML parser; currently flaky in this environment, so NorthD navigates search directly instead.
-- `GET /api/veyra/agents` — agent roster (`id, name, description, builtin, creator, owner, default`).
+- `GET /api/veyra/agents` — agent roster (`id, name, description, voice, language, builtin, creator, owner, default`).
 - `GET /api/veyra/agent?agent=<id>` — one agent with `identity, soul, memory`.
 - `POST /api/veyra/agents` — `{name, id?, description?, persona?, creator?, token?}` creates an agent (auto-unique id; `201`).
 - `POST /api/veyra/agent` — `{agent, name: identity|soul|memory, content}` saves a file.
-- `POST /api/veyra/agents/:id/update` — rename or change description.
+- `POST /api/veyra/agents/:id/update` — rename, change description, or set the agent's call voice/language (`voice`, `language`).
 - `DELETE /api/veyra/agents/:id` — delete a user-created agent (built-ins `403`).
 - `GET /api/calls/numbers` — owned Veyra numbers + WhatsApp status.
 - `POST /api/calls/numbers/search` / `buy` / `release` — Twilio inventory, purchase (confirm), release (confirm).
@@ -368,7 +368,7 @@ isolated workspace. `call_core.test.mjs` mocks Twilio's REST API and
 emails or credentials are needed. `cloud_core.test.mjs` exercises the saved
 cloud computer registry and workspace files in a temp directory.
 `veyra_ops_core.test.mjs` covers routines, skills and approvals. CI runs the
-same ten suites (745 checks).
+same ten suites (771 checks).
 
 ## Verification performed
 

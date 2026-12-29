@@ -194,5 +194,12 @@ const missingIds = [...new Set(qRefs)].filter((id) => !allIds.has(id));
 ok(missingIds.length === 0, `every querySelector('#id') resolves to markup (missing: ${missingIds.join(', ') || 'none'})`);
 const mulberryDefs = (app.match(/function mulberry32\(/g) || []).length;
 ok(mulberryDefs === 1, `mulberry32 is defined exactly once (got ${mulberryDefs})`);
+// Calls: sounds (WebAudio cues + toggle) and per-agent call voice in the agent editor.
+ok(html.includes('id="veyraCallSound"') && app.includes("$('#veyraCallSound')") && app.includes("localStorage.setItem('northd.callSound'"), 'call panel has a persistent Sounds on/off toggle');
+ok(app.includes('function playCallSound') && app.includes('function stopCallRing') && app.includes('function callBeep') && app.includes('AudioContext') && app.includes("kind === 'ring'") && app.includes("kind === 'dial'") && app.includes("kind === 'err'"), 'call sounds synthesize dial, ring, answer, end and error cues with WebAudio');
+ok(app.includes("playCallSound('dial')") && app.includes("playCallSound('ring')") && app.includes("playCallSound('answer')") && app.includes("playCallSound('end')") && app.includes("playCallSound('err')") && app.includes('function noteCallSounds'), 'call flows trigger sounds: dial, ring while queued, answer on in-progress, end on completion, error on failure');
+ok(app.includes('function allCallVoices') && app.includes('function applyAgentCallPrefs') && app.includes('function agentCallPrefs') && app.includes('callLanguages.map((l) => ({ code: l.code'), 'voice picker lists every catalogue voice when language is Auto and follows the agent call prefs');
+ok(app.includes('id="veCallLang"') && app.includes('id="veCallVoice"') && app.includes("'/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice, language }) }") && app.includes('saveAgentCallPrefs'), 'agent editor has call voice + language pickers saved to the agent');
+ok(app.includes('refreshCallStatus().then(() => applyAgentCallPrefs())') && app.includes('refreshAgentSelect(); applyAgentCallPrefs();'), 'agent call voice is applied when the page loads and when switching agents');
 console.log(`ui: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

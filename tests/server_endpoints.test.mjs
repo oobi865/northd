@@ -541,13 +541,14 @@ try {
       res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }));
     });
   });
+  const twSeen = [];
   const tw = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => { raw += c; });
     req.on('end', () => {
       const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
       const u = req.url || '';
-      if (/\/Calls\.json$/.test(u) && req.method === 'POST') return json(201, { sid: 'CA' + '6'.repeat(32), status: 'queued', to: '+966501234567', from: MOCK_FROM });
+      if (/\/Calls\.json$/.test(u) && req.method === 'POST') { twSeen.push(raw); return json(201, { sid: 'CA' + '6'.repeat(32), status: 'queued', to: '+966501234567', from: MOCK_FROM }); }
       if (/\/AvailablePhoneNumbers\//.test(u)) return json(200, { available_phone_numbers: [{ phone_number: '+14155550123', friendly_name: '(415) 555-0123', locality: 'San Francisco', region: 'CA', iso_country: 'US' }] });
       if (/\/IncomingPhoneNumbers\.json$/.test(u) && req.method === 'POST') return json(201, { sid: 'PN' + '5'.repeat(32), phone_number: '+14155550123', friendly_name: '(415) 555-0123', locality: 'San Francisco', region: 'CA', iso_country: 'US' });
       if (/\/Accounts\/[^/]+\.json$/.test(u)) return json(200, { sid: MOCK_SID, status: 'active', type: 'Full' });
@@ -651,6 +652,29 @@ try {
     eq(oks.status === 200 && oks.json.ok === true && oks.json.resultStatus === 200 && oks.json.result && String(oks.json.result.output).includes('shell-ok') && oks.json.result.computerId === cc.json.computer.id && oks.json.result.exitCode === 0, 'approving the computer command runs it in that computer workspace', oks.json);
     const pendingNow = await jget('/api/veyra/approvals');
     eq(pendingNow.status === 200 && pendingNow.json.pending.length === 0 && pendingNow.json.rules.call === 'ask' && pendingNow.json.rules.shell === 'ask', 'no pending approvals remain after decisions', pendingNow.json);
+    // ---- Per-agent call voice: saved on the agent, used when the call leaves voice/language on auto ----
+    const av0 = await jget('/api/veyra/agent?agent=scout');
+    eq(av0.status === 200 && av0.json.voice === '' && av0.json.language === '', 'agents start with auto call voice', av0.json);
+    const av1 = await jpost('/api/veyra/agents/scout/update', { voice: 'Polly.Joey', language: 'en-US' });
+    eq(av1.status === 200 && av1.json.agent.voice === 'Polly.Joey' && av1.json.agent.language === 'en-US', 'agent call voice + language saved', av1.json);
+    const avList = await jget('/api/veyra/agents');
+    eq(avList.json.some((a) => a.id === 'scout' && a.voice === 'Polly.Joey' && a.language === 'en-US'), 'agents list exposes the call voice', avList.json.find((a) => a.id === 'scout'));
+    const avBad = await jpost('/api/veyra/agents/scout/update', { voice: 'bad voice!; drop', language: 'not a locale!!' });
+    eq(avBad.status === 200 && avBad.json.agent.voice === '' && avBad.json.agent.language === '', 'invalid voice/language are dropped, not stored', avBad.json);
+    await jpost('/api/veyra/agents/scout/update', { voice: 'Polly.Joey', language: 'en-US' });
+    const avPrev = await jpost('/api/calls', { to: '+966501234567', message: 'Pick up the kids at five', agent: 'scout', preview: true });
+    eq(avPrev.status === 200 && avPrev.json.plan.voice === 'Polly.Joey' && avPrev.json.plan.language === 'en-US' && avPrev.json.plan.agent === 'scout', 'preview uses the agent call voice when voice/language are unset', avPrev.json);
+    const avPrevAuto = await jpost('/api/calls', { to: '+966501234567', message: 'Pick up the kids at five', agent: 'scout', voice: 'auto', language: 'auto', preview: true });
+    eq(avPrevAuto.status === 200 && avPrevAuto.json.plan.voice === 'Polly.Joey' && avPrevAuto.json.plan.language === 'en-US', 'explicit auto voice/language falls back to the agent call voice', avPrevAuto.json);
+    const avPrevOver = await jpost('/api/calls', { to: '+966501234567', message: 'Pick up the kids at five', agent: 'scout', voice: 'Polly.Zeina', language: 'arb', preview: true });
+    eq(avPrevOver.status === 200 && avPrevOver.json.plan.voice === 'Polly.Zeina' && avPrevOver.json.plan.language === 'arb', 'explicit voice/language overrides the agent call voice', avPrevOver.json);
+    await jpost('/api/veyra/approvals/rules', { call: 'auto' });
+    twSeen.length = 0;
+    const avCall = await jpost('/api/calls', { to: '+966501234567', message: 'Pick up the kids at five', agent: 'scout', confirm: true });
+    eq(avCall.status === 200 && avCall.json.call.voice === 'Polly.Joey' && avCall.json.call.language === 'en-US' && avCall.json.call.agent === 'scout', 'placed call records the agent call voice', avCall.json);
+    eq(twSeen.length === 1 && /Polly\.Joey/.test(decodeURIComponent(twSeen[0].replace(/\+/g, ' '))) && /language="en-US"/.test(decodeURIComponent(twSeen[0].replace(/\+/g, ' '))), 'Twilio receives TwiML with the agent voice', twSeen[0] && twSeen[0].slice(0, 200));
+    const avOther = await jpost('/api/calls', { to: '+966501234567', message: 'Hello', agent: 'scribe', voice: 'auto', language: 'auto', preview: true });
+    eq(avOther.status === 200 && avOther.json.plan.voice === 'Polly.Joanna' && avOther.json.plan.language === 'en-US', 'agents without a saved voice keep auto behavior', avOther.json);
   } finally {
     try { proc3.kill('SIGTERM'); } catch {}
     try { model.close(); } catch {}

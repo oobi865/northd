@@ -165,6 +165,15 @@ function defaultVoiceFor(language) {
   return entry ? entry.voice : DEFAULT_VOICE;
 }
 
+/** Twilio locale that lists this voice, or '' when the voice is unknown. */
+function voiceLanguage(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  if (!raw) return '';
+  for (const l of LANGUAGES) {
+    if (l.voices.some((v) => v.toLowerCase() === raw)) return l.code;
+  }
+  return '';
+}
 function languageLabel(language) {
   const code = resolveLanguage(language);
   const entry = code ? LANGUAGE_BY_CODE.get(code.toLowerCase()) : null;
@@ -240,8 +249,14 @@ function validateCall(input) {
   const mode = body.mode === 'webhook' ? 'webhook' : 'message';
   const rawLanguage = String(body.language || '').trim();
   const requested = rawLanguage && rawLanguage.toLowerCase() !== 'auto' ? resolveLanguage(rawLanguage) : '';
-  const language = requested || detectLanguage(message);
-  const voice = sanitizeVoice(body.voice, language);
+  const rawVoice = String(body.voice || '').trim();
+  const pickedVoice = rawVoice && rawVoice.toLowerCase() !== 'auto' ? rawVoice : '';
+  // A chosen voice carries its own locale: "Polly.Matthew" with language=auto
+  // must speak English with Matthew, not be silently swapped for the voice of
+  // whatever language the message happened to be detected as.
+  const voiceLocale = pickedVoice ? voiceLanguage(pickedVoice) : '';
+  const language = requested || voiceLocale || detectLanguage(message);
+  const voice = sanitizeVoice(pickedVoice, language);
   return {
     ok: true,
     value: {
@@ -732,6 +747,7 @@ module.exports = {
   sanitizeVoice,
   sanitizeLanguage,
   resolveLanguage,
+  voiceLanguage,
   voicesFor,
   languageLabel,
   detectLanguage,

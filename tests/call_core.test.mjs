@@ -26,6 +26,14 @@ const arabic = CallCore.validateCall({ to: '+966501234567', message: 'مرحبا
 ok(arabic.ok && arabic.value.language === 'arb' && arabic.value.voice === 'Polly.Zeina', 'Arabic message auto-selects Arabic language + voice', arabic);
 const forced = CallCore.validateCall({ to: '+966501234567', message: 'Hello', voice: 'Polly.Hala-Neural', language: 'ar-AE' });
 ok(forced.ok && forced.value.language === 'ar-AE' && forced.value.voice === 'Polly.Hala-Neural', 'explicit voice/language preset is kept', forced);
+// A chosen voice with language=auto keeps the voice and uses its own locale.
+const vAuto = CallCore.validateCall({ to: '+966501234567', message: 'مرحبا، تذكير أن الحصة تبدأ الخامسة.', voice: 'Polly.Joey', language: 'auto' });
+ok(vAuto.ok && vAuto.value.language === 'en-US' && vAuto.value.voice === 'Polly.Joey', 'explicit voice + auto language keeps the voice and its locale', vAuto);
+const vAr = CallCore.validateCall({ to: '+966501234567', message: 'Hello', voice: 'Polly.Zeina', language: 'auto' });
+ok(vAr.ok && vAr.value.language === 'arb' && vAr.value.voice === 'Polly.Zeina', 'Arabic voice + auto language picks Arabic', vAr);
+const vArTwiml = CallCore.buildTwiml({ message: 'Hello', voice: 'Polly.Joey', language: 'auto' });
+ok(/voice="Polly\.Joey"/.test(vArTwiml) && /language="en-US"/.test(vArTwiml), 'TwiML from an explicit voice is valid (voice matches language)', vArTwiml);
+ok(CallCore.voiceLanguage('polly.joey') === 'en-US' && CallCore.voiceLanguage('Polly.Zeina') === 'arb' && CallCore.voiceLanguage('nope') === '' && CallCore.voiceLanguage('') === '', 'voiceLanguage maps voices to locales', CallCore.voiceLanguage('Polly.Zeina'));
 
 // TwiML escaping
 const twiml = CallCore.buildTwiml({ message: 'Hi <A&B> "x"', voice: 'Polly.Hala-Neural', language: 'ar-AE' });

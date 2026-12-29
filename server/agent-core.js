@@ -31,6 +31,18 @@ function sanitizeDescription(value) {
 function sanitizePersona(value) {
   return String(value == null ? '' : value).replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, PERSONA_MAX);
 }
+// Per-agent call voice: a Twilio voice name (e.g. Polly.Matthew) or '' for auto.
+function sanitizeVoice(value) {
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw || raw.toLowerCase() === 'auto') return '';
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(raw) ? raw : '';
+}
+// Per-agent call language: a locale code or alias (e.g. ar-XA, fr-FR) or '' for auto.
+function sanitizeLanguage(value) {
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw || raw.toLowerCase() === 'auto') return '';
+  return /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/.test(raw) ? raw : '';
+}
 function idFromName(name) {
   const slug = String(name == null ? '' : name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/g, '');
   return slug && AGENT_ID.test(slug) ? slug : 'agent';
@@ -126,6 +138,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     return {
       id: e.id, name: e.name, description: e.description || '', builtin: !!e.builtin,
       creator: e.creator || (e.builtin ? 'builtin' : 'user'), owner: e.owner || 'local',
+      voice: e.voice || '', language: e.language || '',
       default: e.id === 'veyra', createdAt: e.createdAt || 0, updatedAt: e.updatedAt || 0,
     };
   }
@@ -154,7 +167,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     while (taken.has(id)) { const suffix = '-' + n++; id = base.slice(0, 64 - suffix.length) + suffix; }
     return id;
   }
-  function create({ id, name, description, persona, owner, creator } = {}) {
+  function create({ id, name, description, persona, voice, language, owner, creator } = {}) {
     const cleanName = sanitizeName(name);
     if (!cleanName) return { status: 400, error: 'name required', code: 'name_required' };
     const cleanDesc = sanitizeDescription(description);
@@ -172,6 +185,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     if (wanted === 'veyra') return { status: 400, error: 'bad id', code: 'bad_id' };
     const entry = {
       id: wanted, name: cleanName, description: cleanDesc, builtin: false, creator: by, owner: who,
+      voice: sanitizeVoice(voice), language: sanitizeLanguage(language),
       createdAt: Date.now(), updatedAt: Date.now(),
     };
     try {
@@ -211,7 +225,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
       return { ok: true, agent: id, name: key };
     } catch (err) { return { status: 500, error: 'Write failed', code: 'write_failed' }; }
   }
-  function updateMeta(id, { name, description } = {}, { owner } = {}) {
+  function updateMeta(id, { name, description, voice, language } = {}, { owner } = {}) {
     if (!validId(id)) return { status: 400, error: 'bad agent id', code: 'bad_id' };
     const entries = ensureSeeded();
     const e = entries.find((x) => x && x.id === id);
@@ -223,6 +237,8 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
       e.name = clean;
     }
     if (description !== undefined) e.description = sanitizeDescription(description);
+    if (voice !== undefined) e.voice = sanitizeVoice(voice);
+    if (language !== undefined) e.language = sanitizeLanguage(language);
     e.updatedAt = Date.now();
     try { writeIndex(entries); } catch { return { status: 500, error: 'Write failed', code: 'write_failed' }; }
     return { ok: true, agent: get(id) };
@@ -244,4 +260,4 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
   return { list, get, create, saveFile, updateMeta, remove, agentsDir };
 }
 
-module.exports = { createAgentStore, idFromName, sanitizeName, validId, FILES, AGENT_ID };
+module.exports = { createAgentStore, idFromName, sanitizeName, sanitizeVoice, sanitizeLanguage, validId, FILES, AGENT_ID };
