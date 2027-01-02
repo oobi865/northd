@@ -76,7 +76,7 @@ Implemented:
 - Profiles with separate data (`northd.data.<profileId>`).
 - Five tiers with model access, feature gates and per-hour request counters. Switching is a local prototype control; pricing/purchase is not implemented.
 - ClickGPT sidebar with model picker, conversation history, page context, summarize-page, selection ask.
-- Veyora: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController, and cloud-computer command execution (see below). When the Cloud computer permission is on and the task contains a code block or a `run:`/`execute:`/`cmd:` command, Veyora runs it on the server host and folds the output into its answer.
+- Veyora: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController, and cloud-computer command execution (see below). With the **Veyora Computer Hands** toggle on (formerly "Computer use"), Veyora runs an autonomous command loop instead of a single answer: it plans steps, runs them, and records the result in the activity log. When the Cloud computer permission is on and the task contains a code block or a `run:`/`execute:`/`cmd:` command, Veyora runs it on the server host and folds the output into its answer.
 - Veyora outgoing calls: an **Outgoing call** card in the Veyora panel (phone in
   international format + message) and `/call +966501234567 <message>` in the
   task box. All 65 Twilio `<Say>` languages are supported: the language is
