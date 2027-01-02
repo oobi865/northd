@@ -935,7 +935,7 @@
         case 'computer': case 'computeruse': case 'auto':
           if (!arg) { reply('Usage: !computer <task> — run an autonomous command loop on the cloud computer.'); return true; }
           (async () => {
-            reply('Computer use started. This may take several steps…');
+            reply('Veyora Computer Hands started. This may take several steps…');
             const chat = async (o) => P.chat({ model: clickModel(), messages: [
               { role: 'system', content: o.system || '' }, { role: 'user', content: o.user || '' },
             ]});
@@ -951,7 +951,7 @@
               });
               if (result.limit) reply('Reached the step limit without a final answer. Last steps:\n' + result.steps.map((h) => '$' + h.command + '\n' + String(h.output).slice(0, 500)).join('\n\n'));
               else reply(result.answer || '(no answer)');
-            } catch (e) { reply('Computer use error: ' + errorText(e)); }
+            } catch (e) { reply('Veyora Computer Hands error: ' + errorText(e)); }
           })();
           return true;
         case 'run': case 'exec': case 'cmd':
@@ -1534,7 +1534,7 @@
   }
 
   const COMPUTER_USE_SYSTEM = [
-    'You are Veyora, NorthD\u2019s browser agent with computer use.',
+    'You are Veyora, NorthD\u2019s browser agent with Veyora Computer Hands.',
     'You can run shell commands on the NorthD cloud computer (Linux/macOS/Windows VM).',
     'Work step by step: each reply must be exactly one line, either',
     '  CMD:<shell command to run next>',
@@ -1674,7 +1674,7 @@
     const modeNote = sandbox
       ? '\n\nExecution: isolated Docker container (separate hostname, no host files, no network by default; opt-in networking available).'
       : '\n\nExecution: host shell (not isolated).';
-    addActivity('Computer use', 'Task received. Planning an autonomous command loop.', 'run');
+    addActivity('Veyora Computer Hands', 'Task received. Planning an autonomous command loop.', 'run');
     const plan = ComputerUseCore.computerUsePlan(task) + modeNote;
     addActivity('Plan', plan, 'run');
     if (!await window.veyoraConfirm(plan + '\n\nStart?')) { addActivity('Cancelled', 'Stopped before starting.', 'stopped'); veyoraController = null; $('#veyoraStop').hidden = true; return; }
@@ -1718,7 +1718,7 @@
       $('#veyoraOutput').innerHTML = '<div class="answer">' + P.md(result.answer) + '</div>';
       try {
         const agent = await loadVeyoraAgent(currentAgent);
-        const entry = '\n\n## ' + new Date().toISOString().slice(0, 10) + ' — computer use\nTask: ' + task + '\nOutcome: ' + String(result.answer).replace(/\s+/g, ' ').slice(0, 400);
+        const entry = '\n\n## ' + new Date().toISOString().slice(0, 10) + ' — veyora computer hands\nTask: ' + task + '\nOutcome: ' + String(result.answer).replace(/\s+/g, ' ').slice(0, 400);
         const newMemory = (agent.memory || '') + entry;
         if (await saveVeyoraAgent('memory', newMemory)) veyoraAgent.memory = newMemory;
       } catch (e) { /* memory optional */ }
