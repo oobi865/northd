@@ -16,8 +16,8 @@ Open the palette and type to filter. Use `↑`/`↓` to navigate and `↵` to ru
 | Start a macOS VM | Create a persistent zsh VM |
 | Start a Windows Server VM | Create a Windows VM (refused if PowerShell is missing) |
 | Summarize current page | ClickGPT summarize the active page |
-| Run Veyra | Run the agent on the task box |
-| Stop Veyra | Abort the running agent |
+| Run Veyora | Run the agent on the task box |
+| Stop Veyora | Abort the running agent |
 | Open settings | Appearance, tiers, data |
 | Change tier | Model access and limits |
 | Open bookmarks | Saved pages |
@@ -32,9 +32,9 @@ request.
 
 Slash `/` — actions:
 - `/cloud` or `/computer` — open the Cloud computer tab
-- `/agents` — list Veyra agents (built-in and yours)
-- `/agent create <name> | <persona>` — create a Veyra agent and select it (`/newagent <name> | <persona>` also works)
-- `/number` — open “Your Veyra number” to buy a real Twilio number
+- `/agents` — list Veyora agents (built-in and yours)
+- `/agent create <name> | <persona>` — create a Veyora agent and select it (`/newagent <name> | <persona>` also works)
+- `/number` — open “Your Veyora number” to buy a real Twilio number
 - `/whatsapp <number> <message>` — open WhatsApp with the message ready to send
 - `/summary` — summarize the current page
 - `/clear` — clear the chat
@@ -59,18 +59,18 @@ Bang `!` — execute on the cloud computer:
 - `!windows` — start a Windows Server VM (refused if PowerShell is missing)
 - `!kill <id|name>` — kill a VM
 - `!status` — VM count plus machine types
-- `!agents` — list Veyra agents
-- `!agent create <name> | <persona>` — create a Veyra agent
-- `!number` — open the real-number section in the Veyra tab
+- `!agents` — list Veyora agents
+- `!agent create <name> | <persona>` — create a Veyora agent
+- `!number` — open the real-number section in the Veyora tab
 - `!whatsapp <number> <message>` — open WhatsApp with the message ready
 - `!buddy` — hatch or view this week's buddy
 - `!help` — list commands
 
-Inside the Veyra task box:
+Inside the Veyora task box:
 - `/call +966501234567 <message>` — outgoing phone call (confirm first)
 - `/mail name@example.com <subject> | <message>` — own-domain email (confirm first)
 - `/whatsapp +966501234567 <message>` — WhatsApp with the message ready (confirm first)
-- `/agent create <name> | <persona>` or `create an agent named Tutor that …` — Veyra creates a new agent and selects it
+- `/agent create <name> | <persona>` or `create an agent named Tutor that …` — Veyora creates a new agent and selects it
 
 ## Cloud-computer HTTP commands
 
@@ -113,13 +113,13 @@ curl -s -X POST localhost:8787/api/cloud/vms/<VM_ID>/kill \
 The `windows` type needs `powershell` on the host. If it is absent, creation
 returns HTTP 409 with a clear message instead of silently failing.
 
-## Veyra outgoing calls
+## Veyora outgoing calls
 Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` in
 `.env` (or the server environment), then restart. If Twilio is missing or
 has an account problem (suspended/closed, no balance, low balance, trial
-limits, bad credentials, rate limit), the call card and **Your Veyra number**
+limits, bad credentials, rate limit), the call card and **Your Veyora number**
 show the exact problem, the fix and a link to the Twilio Console billing
-page; nothing is hidden behind a generic "Twilio needed". In the Veyra panel use the
+page; nothing is hidden behind a generic "Twilio needed". In the Veyora panel use the
 **Outgoing call** card, or type in the task box:
 
 ```
@@ -129,7 +129,7 @@ page; nothing is hidden behind a generic "Twilio needed". In the Veyra panel use
 In the card:
 - **Language** lists all 65 Twilio `<Say>` locales by native name (Auto,
   العربية, English (US), Français, Deutsch, 日本語, 한국어, 中文（普通话）, …).
-  On Auto, Veyra detects the language from the message text: Arabic, Japanese,
+  On Auto, Veyora detects the language from the message text: Arabic, Japanese,
   Korean, Chinese, Hebrew, Russian, Hindi, Thai, Greek and other scripts by
   script; Spanish, French, German, Italian, Portuguese, Dutch, Turkish, Polish,
   Vietnamese and more by words/accents; English otherwise.
@@ -138,7 +138,7 @@ In the card:
   `Polly.Hala-Neural`/`Polly.Zayd-Neural` for Gulf Arabic, `Polly.Celine` for
   French). It is disabled on Auto because the voice follows the detected
   language.
-- **Draft with Veyra** writes a short spoken message from what you typed (or
+- **Draft with Veyora** writes a short spoken message from what you typed (or
   the task box), in the chosen language, which you can edit before calling.
 - **Refresh** pulls the live Twilio status for active calls and fills in
   duration; active calls also refresh themselves while they are ringing.
@@ -187,16 +187,16 @@ curl -s -X POST localhost:8787/api/calls/clear \
   -H 'Content-Type: application/json' -d '{}'
 ```
 
-## Veyra Mail (own-domain email)
-Veyra sends email only from a domain you own — never gmail.com, hotmail.com
-or another consumer mailbox. Default sender: `veyra@northd.email`.
+## Veyora Mail (own-domain email)
+Veyora sends email only from a domain you own — never gmail.com, hotmail.com
+or another consumer mailbox. Default sender: `veyora@northd.email`.
 Set `RESEND_API_KEY` (and `NORTHD_MAIL_DOMAIN=yourdomain.com`) or the
-`SMTP_*` variables, restart, then use the **Veyra Mail** card in the Veyra
+`SMTP_*` variables, restart, then use the **Veyora Mail** card in the Veyora
 tab or type in the task box:
 ```
 /mail friend@example.com Class reminder | Don't forget class starts at 6:30 PM.
 ```
-**Draft with Veyra** writes the subject and message; **Send** always shows a
+**Draft with Veyora** writes the subject and message; **Send** always shows a
 confirmation (sender, recipients, subject) before anything goes out.
 ```bash
 # Is mail configured? (no secrets; shows own-domain address + missing vars)
@@ -215,7 +215,7 @@ curl -s -X POST localhost:8787/api/mail/clear -H 'Content-Type: application/json
 # Inbound webhook (set NORTHD_MAIL_WEBHOOK_SECRET to require the header)
 curl -s -X POST localhost:8787/api/mail/inbound \
   -H 'Content-Type: application/json' -H 'x-northd-mail-secret: <secret>' \
-  -d '{"from":"friend@example.com","to":"veyra@northd.email","subject":"Re: Class","text":"Got it!"}'
+  -d '{"from":"friend@example.com","to":"veyora@northd.email","subject":"Re: Class","text":"Got it!"}'
 ```
 
 ## Persistent cloud computers

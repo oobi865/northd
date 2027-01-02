@@ -227,7 +227,7 @@ async function handleChat(req, res) {
   let chatMessages = messages;
   const chatAgent = typeof body.agent === 'string' ? body.agent.trim() : '';
   if (chatAgent && AgentCore.validId(chatAgent)) {
-    const agentBlock = veyraSystemPromptFor(chatAgent);
+    const agentBlock = veyoraSystemPromptFor(chatAgent);
     if (agentBlock) chatMessages = [{ role: 'system', content: agentBlock }].concat(messages);
   }
 
@@ -1462,7 +1462,7 @@ async function handleSandboxStream(req, res) {
   child.on('close', (code, sig) => finish(code, sig));
 }
 
-/* ---------- Veyra outgoing calls ---------- */
+/* ---------- Veyora outgoing calls ---------- */
 const CALLS_FILE = path.join(process.env.NORTHD_DATA_DIR || path.join(__dirname, 'data'), 'calls.json');
 function loadCalls() {
   try { const a = JSON.parse(fs.readFileSync(CALLS_FILE, 'utf8')); return Array.isArray(a) ? a : []; }
@@ -1484,7 +1484,7 @@ function publicCall(record) {
     messagePreview: record.messagePreview || '',
     voice: record.voice || '',
     language: record.language || '',
-    agent: record.agent || 'veyra',
+    agent: record.agent || 'veyora',
     provider: record.provider || 'twilio',
     duration: Number.isFinite(Number(record.duration)) && record.duration !== null ? Number(record.duration) : null,
     answeredBy: record.answeredBy || null,
@@ -1503,7 +1503,7 @@ function rememberCall(call) {
     messagePreview: String(call.message || '').slice(0, 160),
     voice: call.voice || '',
     language: call.language || '',
-    agent: call.agent || 'veyra',
+    agent: call.agent || 'veyora',
     provider: call.provider || 'twilio',
     duration: null,
     answeredBy: null,
@@ -1707,7 +1707,7 @@ async function handleCallClear(req, res) {
   return sendJson(res, 200, { ok: true, calls: [] });
 }
 
-/* ---------- Veyra Mail: email on NorthD's own domain ---------- */
+/* ---------- Veyora Mail: email on NorthD's own domain ---------- */
 const MAIL_FILE = path.join(DATA_DIR, 'mail.json');
 function loadMail() {
   try { const a = JSON.parse(fs.readFileSync(MAIL_FILE, 'utf8')); return { sent: Array.isArray(a.sent) ? a.sent : [], inbox: Array.isArray(a.inbox) ? a.inbox : [] }; }
@@ -1730,7 +1730,7 @@ function publicMailRecord(record) {
     text: record.text || undefined,
     status: record.status || 'sent',
     provider: record.provider || '',
-    agent: record.agent || 'veyra',
+    agent: record.agent || 'veyora',
     createdAt: record.createdAt || 0,
   };
 }
@@ -1745,7 +1745,7 @@ function rememberSent(message) {
     bodyPreview: message.bodyPreview || '',
     status: 'sent',
     provider: message.provider || '',
-    agent: message.agent || 'veyra',
+    agent: message.agent || 'veyora',
     createdAt: message.createdAt || Date.now(),
   };
   store.sent.unshift(record);
@@ -1800,7 +1800,7 @@ async function handleMailInbound(req, res) {
     text: checked.value.text,
     status: 'received',
     provider: String((body && body.provider) || 'webhook').slice(0, 40),
-    agent: 'veyra',
+    agent: 'veyora',
     createdAt: Date.now(),
   };
   store.inbox.unshift(record);
@@ -1813,23 +1813,23 @@ async function handleMailClear(req, res) {
   return sendJson(res, 200, { ok: true, sent: [], inbox: [] });
 }
 
-/* ---------- Veyra: agents, skills, routines, approvals ---------- */
+/* ---------- Veyora: agents, skills, routines, approvals ---------- */
 // One shared agent store for the whole server (the request handler uses it for
-// /api/veyra/agent, and the routine runner + /api/chat read the same files).
+// /api/veyora/agent, and the routine runner + /api/chat read the same files).
 const AGENT_STORE = AgentCore.createAgentStore({
   dataDir: DATA_DIR,
-  seedDir: path.join(ROOT, 'NorthD', 'veyra', 'agents'),
-  veyraDir: path.join(ROOT, 'NorthD', 'veyra'),
+  seedDir: path.join(ROOT, 'NorthD', 'veyora', 'agents'),
+  veyoraDir: path.join(ROOT, 'NorthD', 'veyora'),
 });
 // System prompt for an agent: identity, soul, memory and its saved skills.
-function veyraSystemPromptFor(agentId, { memoryMax = 4000 } = {}) {
-  const id = AgentCore.validId(agentId) ? agentId : 'veyra';
-  const agent = AGENT_STORE.get(id) || AGENT_STORE.get('veyra');
+function veyoraSystemPromptFor(agentId, { memoryMax = 4000 } = {}) {
+  const id = AgentCore.validId(agentId) ? agentId : 'veyora';
+  const agent = AGENT_STORE.get(id) || AGENT_STORE.get('veyora');
   if (!agent) return '';
   const memory = String(agent.memory || '').trim();
   const skills = SkillCore.promptFor(DATA_DIR, id);
   return [
-    `You are ${agent.name || 'Veyra'}, a NorthD agent.`,
+    `You are ${agent.name || 'Veyora'}, a NorthD agent.`,
     String(agent.identity || '').trim(),
     String(agent.soul || '').trim(),
     memory ? 'Persistent memory (carry across jobs):\n' + (memory.length > memoryMax ? memory.slice(0, memoryMax) + '\n…' : memory) : '',
@@ -1837,7 +1837,7 @@ function veyraSystemPromptFor(agentId, { memoryMax = 4000 } = {}) {
   ].filter((s) => s && String(s).trim()).join('\n\n');
 }
 // One chat completion against a server-side provider (default: the free
-// Pollinations model). Used by routines and by any server-side Veyra task.
+// Pollinations model). Used by routines and by any server-side Veyora task.
 async function chatComplete(messages, { providerId, upstreamModel } = {}) {
   const wanted = String(providerId || process.env.NORTHD_ROUTINE_PROVIDER || 'pollinations');
   const id = PROVIDERS[wanted] ? wanted : 'pollinations';
@@ -1866,13 +1866,13 @@ function queueApproval(res, action, body) {
   delete payload.token;
   delete payload.approvalId;
   const wantedAgent = String(payload.agent || '').trim();
-  const agent = AgentCore.validId(wantedAgent) ? wantedAgent : 'veyra';
+  const agent = AgentCore.validId(wantedAgent) ? wantedAgent : 'veyora';
   const approval = ApprovalCore.request(DATA_DIR, {
     action,
     summary: ApprovalCore.summaryFor(action, payload),
     payload,
     agent,
-    source: payload.via === 'veyra' ? 'veyra' : 'ui',
+    source: payload.via === 'veyora' ? 'veyora' : 'ui',
   });
   if (!approval) return sendJson(res, 400, { error: 'Unknown approval action', code: 'bad_action' });
   return sendJson(res, 428, { ok: false, code: 'approval_required', error: `Waiting for your approval: ${approval.summary}`, approval });
@@ -1941,7 +1941,7 @@ async function executeApproval(action, payload) {
 // Server-side routine runner: runs in the background while the server is up,
 // so routines fire even when no browser has NorthD open.
 const routineRunning = new Set();
-async function runVeyraRoutine(id, { trigger = 'manual' } = {}) {
+async function runVeyoraRoutine(id, { trigger = 'manual' } = {}) {
   if (routineRunning.has(id)) return { ok: false, status: 409, error: 'This routine is already running.', code: 'already_running' };
   const routine = RoutineCore.load(DATA_DIR).find((r) => r.id === id);
   if (!routine) return { ok: false, status: 404, error: 'routine not found', code: 'not_found' };
@@ -1954,7 +1954,7 @@ async function runVeyraRoutine(id, { trigger = 'manual' } = {}) {
       if (sk) skillBlock = `Follow this saved skill:\n### ${sk.name}${sk.description ? ' — ' + sk.description : ''}\n${sk.steps}`;
     }
     const system = [
-      veyraSystemPromptFor(agentId),
+      veyoraSystemPromptFor(agentId),
       skillBlock,
       `This is a scheduled routine named "${routine.name}". Do the work and reply with the result the person should see. Today is ${new Date().toISOString().slice(0, 10)}.`,
     ].filter((x) => x && String(x).trim()).join('\n\n');
@@ -1970,7 +1970,7 @@ async function runVeyraRoutine(id, { trigger = 'manual' } = {}) {
     let delivered = false, deliveryError = '';
     if (routine.deliver === 'mail' && routine.deliverTo) {
       try {
-        const sent = await MailCore.sendMail({ to: routine.deliverTo, subject: `Veyra routine: ${routine.name}`, body: output, agent: agentId, confirm: true }, { env: process.env });
+        const sent = await MailCore.sendMail({ to: routine.deliverTo, subject: `Veyora routine: ${routine.name}`, body: output, agent: agentId, confirm: true }, { env: process.env });
         if (sent.ok) { rememberSent(sent.message); delivered = true; }
         else deliveryError = 'Email delivery failed: ' + (sent.error || 'unknown error');
       } catch (err) { deliveryError = 'Email delivery failed: ' + ((err && err.message) || 'unknown error'); }
@@ -1999,7 +1999,7 @@ function startRoutineRunner() {
     try { due = RoutineCore.due(DATA_DIR); } catch { due = []; }
     for (const r of due) {
       if (routineRunning.has(r.id)) continue;
-      try { await runVeyraRoutine(r.id, { trigger: 'schedule' }); } catch { /* keep the timer alive */ }
+      try { await runVeyoraRoutine(r.id, { trigger: 'schedule' }); } catch { /* keep the timer alive */ }
     }
   }, 20000);
   if (routineTimer.unref) routineTimer.unref();
@@ -2007,6 +2007,12 @@ function startRoutineRunner() {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  // Legacy route alias: clients built before the Veyra -> Veyora rename still
+  // call /api/veyra/*. Rewrite them onto the canonical /api/veyora/* paths so
+  // every handler below answers to both names.
+  if (url.pathname === '/api/veyra' || url.pathname.startsWith('/api/veyra/')) {
+    url.pathname = '/api/veyora' + url.pathname.slice('/api/veyra'.length);
+  }
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
@@ -2018,6 +2024,12 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && (url.pathname === '/api/status' || url.pathname === '/api/config')) {
+    const veyoraStatus = {
+      routines: RoutineCore.load(DATA_DIR).length,
+      skills: SkillCore.list(DATA_DIR).length,
+      pendingApprovals: ApprovalCore.load(DATA_DIR).pending.filter((p) => p.status === 'pending').length,
+      approvalRules: ApprovalCore.getRules(DATA_DIR),
+    };
     return sendJson(res, 200, {
       ok: true,
       providers: {
@@ -2028,12 +2040,9 @@ const server = http.createServer(async (req, res) => {
       },
       calls: CallCore.publicStatus(numbersEnv()),
       mail: MailCore.publicStatus(process.env),
-      veyra: {
-        routines: RoutineCore.load(DATA_DIR).length,
-        skills: SkillCore.list(DATA_DIR).length,
-        pendingApprovals: ApprovalCore.load(DATA_DIR).pending.filter((p) => p.status === 'pending').length,
-        approvalRules: ApprovalCore.getRules(DATA_DIR),
-      },
+      veyora: veyoraStatus,
+      // Legacy alias: clients from before the rename read status.veyra.
+      veyra: veyoraStatus,
       agpt: { deployed: false, note: 'AGPT is Pixel Arts\u2019 internal model family; deployment is not part of this prototype.' },
     });
   }
@@ -2078,10 +2087,10 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  // Veyra agents: per-deployment store in DATA_DIR, seeded from NorthD/veyra.
+  // Veyora agents: per-deployment store in DATA_DIR, seeded from NorthD/veyora.
   // People create their own agents from the UI, ClickGPT commands, or by
-  // asking Veyra; agents remember who created them and built-ins can't be deleted.
-  const VEYRA_STORE = AGENT_STORE;
+  // asking Veyora; agents remember who created them and built-ins can't be deleted.
+  const VEYORA_STORE = AGENT_STORE;
   function veOwner(data, urlObj) {
     const token = String((data && data.token) || (urlObj && urlObj.searchParams.get('token')) || '').trim();
     if (!token) return 'local';
@@ -2093,64 +2102,64 @@ const server = http.createServer(async (req, res) => {
     if (r.code) payload.code = r.code;
     return sendJson(res, r.status || 400, payload);
   }
-  if (req.method === 'GET' && url.pathname === '/api/veyra/agents') {
-    return sendJson(res, 200, VEYRA_STORE.list());
+  if (req.method === 'GET' && url.pathname === '/api/veyora/agents') {
+    return sendJson(res, 200, VEYORA_STORE.list());
   }
-  if (req.method === 'GET' && url.pathname === '/api/veyra/agent') {
-    const id = new URLSearchParams(url.search).get('agent') || 'veyra';
+  if (req.method === 'GET' && url.pathname === '/api/veyora/agent') {
+    const id = new URLSearchParams(url.search).get('agent') || 'veyora';
     if (!AgentCore.validId(id)) return sendJson(res, 400, { error: 'bad agent id' });
-    const agent = VEYRA_STORE.get(id);
+    const agent = VEYORA_STORE.get(id);
     if (!agent) return sendJson(res, 404, { error: 'unknown agent' });
     return sendJson(res, 200, agent);
   }
-  if (req.method === 'POST' && url.pathname === '/api/veyra/agent') {
+  if (req.method === 'POST' && url.pathname === '/api/veyora/agent') {
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const agent = String((data && data.agent) || 'veyra'), name = data && data.name, content = data && data.content;
-    const r = VEYRA_STORE.saveFile(agent, name, content, { owner: veOwner(data, url) });
+    const agent = String((data && data.agent) || 'veyora'), name = data && data.name, content = data && data.content;
+    const r = VEYORA_STORE.saveFile(agent, name, content, { owner: veOwner(data, url) });
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, agent: r.agent, name: r.name });
   }
-  if (req.method === 'POST' && url.pathname === '/api/veyra/agents') {
+  if (req.method === 'POST' && url.pathname === '/api/veyora/agents') {
     if (!rateLimit(req, 60, 'agents-create')) return sendJson(res, 429, { error: 'Too many agent changes. Wait a minute and try again.', code: 'rate_limited' });
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const r = VEYRA_STORE.create({
+    const r = VEYORA_STORE.create({
       id: data && data.id,
       name: data && data.name,
       description: data && data.description,
       persona: data && (data.persona != null ? data.persona : data.identity),
       voice: data && data.voice,
       language: data && data.language,
-      creator: data && data.creator === 'veyra' ? 'veyra' : 'user',
+      creator: data && data.creator === 'veyora' ? 'veyora' : 'user',
       owner: veOwner(data, url),
     });
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 201, { ok: true, id: r.agent.id, agent: r.agent });
   }
-  if (req.method === 'POST' && /^\/api\/veyra\/agents\/[^/]+\/update$/.test(url.pathname)) {
+  if (req.method === 'POST' && /^\/api\/veyora\/agents\/[^/]+\/update$/.test(url.pathname)) {
     const id = decodeURIComponent(url.pathname.split('/')[4] || '');
     if (!rateLimit(req, 60, 'agents-update')) return sendJson(res, 429, { error: 'Too many agent changes. Wait a minute and try again.', code: 'rate_limited' });
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    const r = VEYRA_STORE.updateMeta(id, { name: data && data.name, description: data && data.description, voice: data && data.voice, language: data && data.language }, { owner: veOwner(data, url) });
+    const r = VEYORA_STORE.updateMeta(id, { name: data && data.name, description: data && data.description, voice: data && data.voice, language: data && data.language }, { owner: veOwner(data, url) });
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, agent: r.agent });
   }
-  if (req.method === 'DELETE' && /^\/api\/veyra\/agents\/[^/]+$/.test(url.pathname)) {
+  if (req.method === 'DELETE' && /^\/api\/veyora\/agents\/[^/]+$/.test(url.pathname)) {
     const id = decodeURIComponent(url.pathname.split('/')[4] || '');
     if (!rateLimit(req, 60, 'agents-delete')) return sendJson(res, 429, { error: 'Too many agent changes. Wait a minute and try again.', code: 'rate_limited' });
     let data = null; try { data = await readBody(req); } catch (e) { data = {}; }
-    const r = VEYRA_STORE.remove(id, { owner: veOwner(data, url) });
+    const r = VEYORA_STORE.remove(id, { owner: veOwner(data, url) });
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, id: r.id });
   }
-  // ---- Veyra routines: server-side schedules that run while the app is closed ----
-  if (req.method === 'GET' && url.pathname === '/api/veyra/routines') {
+  // ---- Veyora routines: server-side schedules that run while the app is closed ----
+  if (req.method === 'GET' && url.pathname === '/api/veyora/routines') {
     const now = Date.now();
     return sendJson(res, 200, { routines: RoutineCore.load(DATA_DIR).map((r) => RoutineCore.publicRoutine(r, now)), running: Array.from(routineRunning) });
   }
-  if (req.method === 'POST' && url.pathname === '/api/veyra/routines') {
+  if (req.method === 'POST' && url.pathname === '/api/veyora/routines') {
     if (!rateLimit(req, 30, 'routines')) return sendJson(res, 429, { error: 'Too many routine changes. Wait a minute and try again.', code: 'rate_limited' });
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
-    if (data && data.agent != null && !VEYRA_STORE.get(RoutineCore.sanitizeAgent(data.agent))) return sendJson(res, 404, { error: 'unknown agent', code: 'not_found' });
+    if (data && data.agent != null && !VEYORA_STORE.get(RoutineCore.sanitizeAgent(data.agent))) return sendJson(res, 404, { error: 'unknown agent', code: 'not_found' });
     if (data && data.skill) {
       const sk = SkillCore.get(DATA_DIR, String(data.skill));
       if (!sk) return sendJson(res, 400, { error: 'unknown skill', code: 'unknown_skill' });
@@ -2159,7 +2168,7 @@ const server = http.createServer(async (req, res) => {
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 201, { ok: true, routine: r.routine });
   }
-  if (req.method === 'POST' && /^\/api\/veyra\/routines\/[^/]+\/update$/.test(url.pathname)) {
+  if (req.method === 'POST' && /^\/api\/veyora\/routines\/[^/]+\/update$/.test(url.pathname)) {
     if (!rateLimit(req, 60, 'routines-update')) return sendJson(res, 429, { error: 'Too many routine changes. Wait a minute and try again.', code: 'rate_limited' });
     const id = decodeURIComponent(url.pathname.split('/')[4] || '');
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
@@ -2171,37 +2180,37 @@ const server = http.createServer(async (req, res) => {
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, routine: r.routine });
   }
-  if (req.method === 'DELETE' && /^\/api\/veyra\/routines\/[^/]+$/.test(url.pathname)) {
+  if (req.method === 'DELETE' && /^\/api\/veyora\/routines\/[^/]+$/.test(url.pathname)) {
     if (!rateLimit(req, 60, 'routines-delete')) return sendJson(res, 429, { error: 'Too many routine changes. Wait a minute and try again.', code: 'rate_limited' });
     const id = decodeURIComponent(url.pathname.split('/')[4] || '');
     const r = RoutineCore.remove(DATA_DIR, id);
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, id: r.id });
   }
-  if (req.method === 'POST' && /^\/api\/veyra\/routines\/[^/]+\/run$/.test(url.pathname)) {
+  if (req.method === 'POST' && /^\/api\/veyora\/routines\/[^/]+\/run$/.test(url.pathname)) {
     if (!rateLimit(req, 20, 'routines-run')) return sendJson(res, 429, { error: 'Too many routine runs. Wait a minute and try again.', code: 'rate_limited' });
     const id = decodeURIComponent(url.pathname.split('/')[4] || '');
     if (!RoutineCore.validId(id)) return sendJson(res, 400, { error: 'bad routine id', code: 'bad_id' });
     try { await readBody(req); } catch (e) { /* body is optional for run-now */ }
-    const r = await runVeyraRoutine(id, { trigger: 'manual' });
+    const r = await runVeyoraRoutine(id, { trigger: 'manual' });
     if (!r.ok) return sendJson(res, r.status || 502, { ok: false, error: r.error, code: r.code, routine: r.routine });
     return sendJson(res, 200, { ok: true, routine: r.routine, delivered: r.delivered, deliveryError: r.deliveryError });
   }
-  // ---- Veyra skills: saved procedures an agent follows when they apply ----
-  if (req.method === 'GET' && url.pathname === '/api/veyra/skills') {
+  // ---- Veyora skills: saved procedures an agent follows when they apply ----
+  if (req.method === 'GET' && url.pathname === '/api/veyora/skills') {
     const agent = url.searchParams.get('agent') || '';
-    return sendJson(res, 200, { skills: SkillCore.list(DATA_DIR, agent || undefined), agents: VEYRA_STORE.list().map((a) => ({ id: a.id, name: a.name })) });
+    return sendJson(res, 200, { skills: SkillCore.list(DATA_DIR, agent || undefined), agents: VEYORA_STORE.list().map((a) => ({ id: a.id, name: a.name })) });
   }
-  if (req.method === 'POST' && url.pathname === '/api/veyra/skills') {
+  if (req.method === 'POST' && url.pathname === '/api/veyora/skills') {
     if (!rateLimit(req, 60, 'skills')) return sendJson(res, 429, { error: 'Too many skill changes. Wait a minute and try again.', code: 'rate_limited' });
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
     const agent = SkillCore.sanitizeAgent(data && data.agent);
-    if (!VEYRA_STORE.get(agent)) return sendJson(res, 404, { error: 'unknown agent', code: 'not_found' });
+    if (!VEYORA_STORE.get(agent)) return sendJson(res, 404, { error: 'unknown agent', code: 'not_found' });
     const r = SkillCore.create(DATA_DIR, Object.assign({}, data || {}, { agent }));
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 201, { ok: true, skill: r.skill });
   }
-  if (req.method === 'POST' && /^\/api\/veyra\/skills\/[^/]+\/update$/.test(url.pathname)) {
+  if (req.method === 'POST' && /^\/api\/veyora\/skills\/[^/]+\/update$/.test(url.pathname)) {
     if (!rateLimit(req, 60, 'skills-update')) return sendJson(res, 429, { error: 'Too many skill changes. Wait a minute and try again.', code: 'rate_limited' });
     const id = decodeURIComponent(url.pathname.split('/')[4] || '');
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
@@ -2209,24 +2218,24 @@ const server = http.createServer(async (req, res) => {
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, skill: r.skill });
   }
-  if (req.method === 'DELETE' && /^\/api\/veyra\/skills\/[^/]+$/.test(url.pathname)) {
+  if (req.method === 'DELETE' && /^\/api\/veyora\/skills\/[^/]+$/.test(url.pathname)) {
     if (!rateLimit(req, 60, 'skills-delete')) return sendJson(res, 429, { error: 'Too many skill changes. Wait a minute and try again.', code: 'rate_limited' });
     const id = decodeURIComponent(url.pathname.split('/')[4] || '');
     const r = SkillCore.remove(DATA_DIR, id);
     if (!r.ok) return veFail(res, r);
     return sendJson(res, 200, { ok: true, id: r.id });
   }
-  // ---- Veyra approvals: ask-first rules and the queue of actions waiting ----
-  if (req.method === 'GET' && url.pathname === '/api/veyra/approvals') {
+  // ---- Veyora approvals: ask-first rules and the queue of actions waiting ----
+  if (req.method === 'GET' && url.pathname === '/api/veyora/approvals') {
     return sendJson(res, 200, { rules: ApprovalCore.getRules(DATA_DIR), actions: ApprovalCore.ACTIONS, pending: ApprovalCore.listPending(DATA_DIR) });
   }
-  if (req.method === 'POST' && url.pathname === '/api/veyra/approvals/rules') {
+  if (req.method === 'POST' && url.pathname === '/api/veyora/approvals/rules') {
     if (!rateLimit(req, 60, 'approval-rules')) return sendJson(res, 429, { error: 'Too many changes. Wait a minute and try again.', code: 'rate_limited' });
     let data = null; try { data = await readBody(req); } catch (e) { return sendJson(res, 400, { error: 'Bad JSON' }); }
     const r = ApprovalCore.setRules(DATA_DIR, data || {});
     return sendJson(res, 200, { ok: true, rules: r.rules });
   }
-  if (req.method === 'POST' && /^\/api\/veyra\/approvals\/[^/]+\/(approve|deny)$/.test(url.pathname)) {
+  if (req.method === 'POST' && /^\/api\/veyora\/approvals\/[^/]+\/(approve|deny)$/.test(url.pathname)) {
     if (!rateLimit(req, 60, 'approvals')) return sendJson(res, 429, { error: 'Too many approval actions. Wait a minute and try again.', code: 'rate_limited' });
     const parts = url.pathname.split('/');
     const id = decodeURIComponent(parts[4] || '');
@@ -2239,7 +2248,7 @@ const server = http.createServer(async (req, res) => {
     catch (err) { result = { status: 502, json: { ok: false, error: (err && err.message) || 'The approved action failed.', code: 'action_failed' } }; }
     return sendJson(res, 200, { ok: true, approval: d.approval, result: result.json, resultStatus: result.status });
   }
-  if (req.method === 'POST' && url.pathname === '/api/veyra/approvals/clear') {
+  if (req.method === 'POST' && url.pathname === '/api/veyora/approvals/clear') {
     const r = ApprovalCore.clearDecided(DATA_DIR);
     return sendJson(res, 200, { ok: true, removed: r.removed, pending: r.pending });
   }

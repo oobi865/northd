@@ -36,7 +36,7 @@ const activeTab = () => ({ url: 'http://example.com', newtab: false });
 const errorText = (e) => 'ERR:' + ((e && e.message) || e);
 const data = { clickChat: [] };
 const __created = [];
-const refreshVeyraAgents = async (id) => { __created.push(id); };
+const refreshVeyoraAgents = async (id) => { __created.push(id); };
 const normalizeCallPhone = (v) => { let s = String(v || '').trim().split(/[\\s().-]+/).join(''); if (s.startsWith('00')) s = '+' + s.slice(2); return /^\\+[1-9][0-9]{7,14}$/.test(s) ? s : ''; };
 const saveData = () => {};
 const renderClickChat = () => {};
@@ -45,13 +45,13 @@ global.fetch = async (url, opts) => {
     const body = JSON.parse((opts && opts.body) || '{}');
     return { ok: true, json: async () => ({ ok: true, to: body.to, toMasked: '+96••••••4567', message: body.message, link: 'https://wa.me/966501234567?text=hi', apiConfigured: false }) };
   }
-  if (url === '/api/veyra/agents') {
+  if (url === '/api/veyora/agents') {
     if (opts && opts.method === 'POST') {
       const body = JSON.parse(opts.body || '{}');
       if (body.name === 'Tutor') return { ok: true, status: 201, json: async () => ({ ok: true, id: 'tutor', agent: { id: 'tutor', name: 'Tutor', description: body.description, creator: 'user' } }) };
       return { ok: true, status: 201, json: async () => ({ ok: true, id: 'new-agent', agent: { id: 'new-agent', name: body.name, creator: 'user' } }) };
     }
-    return { ok: true, json: async () => ([{ id: 'veyra', name: 'Veyra', builtin: true }, { id: 'scout', name: 'Scout', builtin: true }, { id: 'tutor', name: 'Tutor', builtin: false, creator: 'user', description: 'Patient math tutor' }]) };
+    return { ok: true, json: async () => ([{ id: 'veyora', name: 'Veyora', builtin: true }, { id: 'scout', name: 'Scout', builtin: true }, { id: 'tutor', name: 'Tutor', builtin: false, creator: 'user', description: 'Patient math tutor' }]) };
   }
   if (url === '/api/cloud/run') return { ok: true, json: async () => ({ output: 'cmd-out', exitCode: 0 }) };
   if (url === '/api/cloud/vms') {
@@ -93,22 +93,22 @@ for (const [input, expectHandled] of cases) {
 __out.length = 0; __created.length = 0;
 await handleChatCommand('/agent create Tutor | Patient math tutor who asks one question at a time.');
 const createdText = __out.map((m) => m.content || '').join('\\n');
-if (__created[0] === 'tutor' && /Created Veyra agent/.test(createdText) && /Tutor/.test(createdText)) pass++;
+if (__created[0] === 'tutor' && /Created Veyora agent/.test(createdText) && /Tutor/.test(createdText)) pass++;
 else { fail++; console.log('FAIL /agent create selects + reports', createdText, __created); }
 __out.length = 0;
 await handleChatCommand('/agents');
 const listText = __out.map((m) => m.content || '').join('\\n');
-if (/Veyra/.test(listText) && /Tutor \\(tutor\\)/.test(listText) && /yours/.test(listText) && /built-in/.test(listText)) pass++;
+if (/Veyora/.test(listText) && /Tutor \\(tutor\\)/.test(listText) && /yours/.test(listText) && /built-in/.test(listText)) pass++;
 else { fail++; console.log('FAIL /agents lists roster', listText); }
 __out.length = 0;
 await handleChatCommand('/agent create');
 if (/Usage: \\/agent create/.test(__out.map((m) => m.content || '').join('\\n'))) pass++;
 else { fail++; console.log('FAIL /agent create without a name shows usage', __out); }
-// /number opens the Veyra tab; /whatsapp opens a wa.me link with the message ready.
+// /number opens the Veyora tab; /whatsapp opens a wa.me link with the message ready.
 __out.length = 0;
 await handleChatCommand('/number');
 const numText = __out.map((m) => m.content || '').join('\\n');
-if (__out.some((m) => m.ui === 'veyra') && /Your Veyra number/.test(numText)) pass++;
+if (__out.some((m) => m.ui === 'veyora') && /Your Veyora number/.test(numText)) pass++;
 else { fail++; console.log('FAIL /number opens the numbers section', __out); }
 __out.length = 0;
 await handleChatCommand('/whatsapp +966501234567 hello there');
@@ -127,7 +127,7 @@ const __waFn = new Function('normalizeCallPhone', __sliceFn('parseWhatsAppComman
 const __ag1 = __agentFn('create an agent named Coach that helps with goals');
 if (__ag1 && __ag1.name === 'Coach' && __ag1.id === 'coach' && __ag1.persona === 'helps with goals') pass++;
 else { fail++; console.log('FAIL natural agent create (named … that …)', __ag1); }
-const __ag2 = __agentFn('make me a veyra agent called Tutor for algebra');
+const __ag2 = __agentFn('make me a veyora agent called Tutor for algebra');
 if (__ag2 && __ag2.name === 'Tutor' && __ag2.persona === 'algebra') pass++;
 else { fail++; console.log('FAIL natural agent create (called … for …)', __ag2); }
 const __ag3 = __agentFn('create an agent named "Fact Checker" who verifies claims');

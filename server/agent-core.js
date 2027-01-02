@@ -1,15 +1,15 @@
 'use strict';
 /**
- * Veyra agents — people (and Veyra itself) can create their own agents.
+ * Veyora agents — people (and Veyora itself) can create their own agents.
  *
  * Every agent is a small folder with identity.md, soul.md and memory.md plus
- * an entry in index.json. Agents live in DATA_DIR/veyra/agents/<id>/ so users
- * never write into the source tree. Built-in agents (Veyra, Scout, Scribe) are
+ * an entry in index.json. Agents live in DATA_DIR/veyora/agents/<id>/ so users
+ * never write into the source tree. Built-in agents (Veyora, Scout, Scribe) are
  * seeded from the repo on first use and can be edited, but never deleted.
  *
  * Created agents remember who made them: `owner` is the signed-in username,
  * or 'local' on an unauthenticated local deployment; `creator` is 'user' or
- * 'veyra' (when Veyra creates the agent on the user's behalf).
+ * 'veyora' (when Veyora creates the agent on the user's behalf).
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,7 +19,7 @@ const NAME_MAX = 60;
 const DESCRIPTION_MAX = 280;
 const PERSONA_MAX = 4000;
 const CONTENT_MAX = 400000;
-const CREATORS = new Set(['user', 'veyra', 'builtin']);
+const CREATORS = new Set(['user', 'veyora', 'builtin']);
 
 function sanitizeName(value, fallback) {
   const s = String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
@@ -48,12 +48,14 @@ function idFromName(name) {
   return slug && AGENT_ID.test(slug) ? slug : 'agent';
 }
 function validId(id) { return typeof id === 'string' && AGENT_ID.test(id); }
+// Legacy agent id: clients from before the rename still ask for 'veyra'.
+function canonicalId(id) { return id === 'veyra' ? 'veyora' : id; }
 
 function identityTemplate(name, description, persona) {
   const lines = [`# ${name} — identity`, '', `Name: ${name}.`];
   if (description) lines.push(`Description: ${description}`);
   if (persona) lines.push('', 'Persona:', persona);
-  lines.push('', 'Role: a Veyra agent. Run jobs within the enabled permissions; be concise, cite sources, and say plainly when you can\'t answer.', '');
+  lines.push('', 'Role: a Veyora agent. Run jobs within the enabled permissions; be concise, cite sources, and say plainly when you can\'t answer.', '');
   return lines.join('\n');
 }
 function soulTemplate(name) {
@@ -72,12 +74,22 @@ Read before each job; append after each job. The user can edit or clear this.
 `;
 }
 
-function createAgentStore({ dataDir, seedDir, veyraDir }) {
-  const root = path.join(dataDir, 'veyra');
+// Data dir for Veyora state. Installs from before the Veyra -> Veyora rename
+// kept agents in DATA_DIR/veyra; move that folder over once so existing agents
+// and their memory are not lost (and fall back to it if the move fails).
+function veyoraDataDir(dataDir) {
+  const next = path.join(dataDir, 'veyora'), prev = path.join(dataDir, 'veyra');
+  if (!fs.existsSync(next) && fs.existsSync(prev)) {
+    try { fs.renameSync(prev, next); } catch { return prev; }
+  }
+  return next;
+}
+function createAgentStore({ dataDir, seedDir, veyoraDir }) {
+  const root = veyoraDataDir(dataDir);
   const agentsDir = path.join(root, 'agents');
   const indexPath = path.join(agentsDir, 'index.json');
   const BUILTINS = [
-    { id: 'veyra', name: 'Veyra', description: 'NorthD’s default browser agent.', default: true },
+    { id: 'veyora', name: 'Veyora', description: 'NorthD’s default browser agent.', default: true },
     { id: 'scout', name: 'Scout', description: 'Research, compare, and synthesize sources.' },
     { id: 'scribe', name: 'Scribe', description: 'Draft, edit, summarize, and format notes/text.' },
   ];
@@ -101,7 +113,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     const dir = agentDir(id);
     if (!dir) return;
     fs.mkdirSync(dir, { recursive: true });
-    const srcDir = id === 'veyra' ? veyraDir : path.join(seedDir, id);
+    const srcDir = id === 'veyora' ? veyoraDir : path.join(seedDir, id);
     for (const key of Object.keys(FILES)) {
       const dest = path.join(dir, FILES[key]);
       if (fs.existsSync(dest)) continue;
@@ -122,6 +134,18 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
       }));
       writeIndex(list);
     }
+    // Legacy: pre-rename installs seeded the default agent under id 'veyra'.
+    // Rename its folder and drop the old entry so its memory carries over and
+    // the old name never shows up in the roster.
+    if (list.some((e) => e && e.id === 'veyra' && e.builtin)) {
+      const hasNew = list.some((e) => e && e.id === 'veyora');
+      const from = path.join(agentsDir, 'veyra'), to = path.join(agentsDir, 'veyora');
+      if (!hasNew && fs.existsSync(from) && !fs.existsSync(to)) {
+        try { fs.renameSync(from, to); } catch { /* the built-in is re-seeded below */ }
+      }
+      list = list.filter((e) => !(e && e.id === 'veyra' && e.builtin));
+      writeIndex(list);
+    }
     // Seed any missing built-in entry or files (e.g. after an upgrade).
     let changed = false;
     for (const b of BUILTINS) {
@@ -139,12 +163,12 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
       id: e.id, name: e.name, description: e.description || '', builtin: !!e.builtin,
       creator: e.creator || (e.builtin ? 'builtin' : 'user'), owner: e.owner || 'local',
       voice: e.voice || '', language: e.language || '',
-      default: e.id === 'veyra', createdAt: e.createdAt || 0, updatedAt: e.updatedAt || 0,
+      default: e.id === 'veyora', createdAt: e.createdAt || 0, updatedAt: e.updatedAt || 0,
     };
   }
   function list() {
     const entries = ensureSeeded().filter((e) => e && validId(e.id));
-    entries.sort((a, b) => (a.id === 'veyra' ? -1 : b.id === 'veyra' ? 1 : 0));
+    entries.sort((a, b) => (a.id === 'veyora' ? -1 : b.id === 'veyora' ? 1 : 0));
     return entries.map(publicMeta);
   }
   function readFile(id, key) {
@@ -153,6 +177,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     try { return fs.readFileSync(path.join(dir, FILES[key]), 'utf8'); } catch { return ''; }
   }
   function get(id) {
+    id = canonicalId(id);
     if (!validId(id)) return null;
     const entries = ensureSeeded();
     const e = entries.find((x) => x && x.id === id);
@@ -174,7 +199,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     const cleanPersona = sanitizePersona(persona);
     const who = String(owner || 'local').slice(0, 64);
     const by = CREATORS.has(creator) && creator !== 'builtin' ? creator : 'user';
-    let wanted = id == null ? '' : String(id).trim().toLowerCase();
+    let wanted = canonicalId(id == null ? '' : String(id).trim().toLowerCase());
     if (wanted && !validId(wanted)) return { status: 400, error: 'bad id', code: 'bad_id' };
     const entries = ensureSeeded();
     if (wanted) {
@@ -182,7 +207,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     } else {
       wanted = uniqueId(idFromName(cleanName));
     }
-    if (wanted === 'veyra') return { status: 400, error: 'bad id', code: 'bad_id' };
+    if (wanted === 'veyora') return { status: 400, error: 'bad id', code: 'bad_id' };
     const entry = {
       id: wanted, name: cleanName, description: cleanDesc, builtin: false, creator: by, owner: who,
       voice: sanitizeVoice(voice), language: sanitizeLanguage(language),
@@ -208,6 +233,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     return String(entry.owner) === String(owner || 'local');
   }
   function saveFile(id, key, content, { owner } = {}) {
+    id = canonicalId(id);
     if (!validId(id)) return { status: 400, error: 'bad agent id', code: 'bad_id' };
     if (!FILES[key]) return { status: 400, error: 'name/content required', code: 'bad_field' };
     if (typeof content !== 'string') return { status: 400, error: 'name/content required', code: 'bad_field' };
@@ -226,6 +252,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     } catch (err) { return { status: 500, error: 'Write failed', code: 'write_failed' }; }
   }
   function updateMeta(id, { name, description, voice, language } = {}, { owner } = {}) {
+    id = canonicalId(id);
     if (!validId(id)) return { status: 400, error: 'bad agent id', code: 'bad_id' };
     const entries = ensureSeeded();
     const e = entries.find((x) => x && x.id === id);
@@ -244,6 +271,7 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
     return { ok: true, agent: get(id) };
   }
   function remove(id, { owner } = {}) {
+    id = canonicalId(id);
     if (!validId(id)) return { status: 400, error: 'bad agent id', code: 'bad_id' };
     const entries = ensureSeeded();
     const e = entries.find((x) => x && x.id === id);
@@ -260,4 +288,4 @@ function createAgentStore({ dataDir, seedDir, veyraDir }) {
   return { list, get, create, saveFile, updateMeta, remove, agentsDir };
 }
 
-module.exports = { createAgentStore, idFromName, sanitizeName, sanitizeVoice, sanitizeLanguage, validId, FILES, AGENT_ID };
+module.exports = { createAgentStore, idFromName, sanitizeName, sanitizeVoice, sanitizeLanguage, validId, canonicalId, FILES, AGENT_ID };

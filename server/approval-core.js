@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Veyra approvals — rules that decide which side-effect actions must wait for
+ * Veyora approvals — rules that decide which side-effect actions must wait for
  * a person, and the queue of actions waiting right now.
  *
  * Actions: "call" (place a phone call), "mail" (send email), "whatsapp" (send
@@ -10,10 +10,10 @@
  *
  * Each action has a rule: "auto" (runs immediately, the default so existing
  * behaviour is unchanged) or "ask" (waits for a person). Turn an action to
- * "ask" in the Veyra panel or via POST /api/veyra/approvals/rules.
+ * "ask" in the Veyora panel or via POST /api/veyora/approvals/rules.
  * A request that needs approval returns 428 { code: 'approval_required',
  * approval: {...} }; approving it executes the action once and returns the
- * real result. Everything lives in DATA_DIR/veyra/approvals.json.
+ * real result. Everything lives in DATA_DIR/veyora/approvals.json.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,7 +26,17 @@ const RULE_VALUES = new Set(['ask', 'auto']);
 const PENDING_TTL_MS = 30 * 60 * 1000; // an approval left waiting for 30 min goes stale
 const SUMMARY_MAX = 300;
 
-function approvalsFile(dataDir) { return path.join(dataDir, 'veyra', 'approvals.json'); }
+// Data dir for Veyora state. Installs from before the Veyra -> Veyora rename
+// kept everything in DATA_DIR/veyra; move that folder over once so existing
+// approval rules and pending actions are not lost.
+function veyoraDataDir(dataDir) {
+  const next = path.join(dataDir, 'veyora'), prev = path.join(dataDir, 'veyra');
+  if (!fs.existsSync(next) && fs.existsSync(prev)) {
+    try { fs.renameSync(prev, next); } catch { return prev; }
+  }
+  return next;
+}
+function approvalsFile(dataDir) { return path.join(veyoraDataDir(dataDir), 'approvals.json'); }
 function emptyStore() { return { rules: Object.assign({}, DEFAULT_RULES), pending: [] }; }
 function load(dataDir) {
   try {
@@ -78,7 +88,7 @@ function request(dataDir, { action, summary, payload, agent, source } = {}) {
   prune(store);
   const rec = {
     id: randomUUID(), action, summary: String(summary || summaryFor(action, payload)).replace(/\s+/g, ' ').slice(0, SUMMARY_MAX),
-    payload: payload && typeof payload === 'object' ? payload : {}, agent: String(agent || 'veyra').slice(0, 64),
+    payload: payload && typeof payload === 'object' ? payload : {}, agent: String(agent || 'veyora').trim() === 'veyra' ? 'veyora' : String(agent || 'veyora').slice(0, 64),
     source: String(source || 'ui').slice(0, 24), status: 'pending', createdAt: Date.now(), decidedAt: null,
   };
   store.pending.push(rec);
@@ -86,7 +96,7 @@ function request(dataDir, { action, summary, payload, agent, source } = {}) {
   return publicPending(rec);
 }
 function publicPending(p) {
-  return { id: p.id, action: p.action, summary: p.summary, payload: p.payload || {}, agent: p.agent || 'veyra', source: p.source || 'ui', status: p.status, createdAt: p.createdAt || 0, decidedAt: p.decidedAt || null };
+  return { id: p.id, action: p.action, summary: p.summary, payload: p.payload || {}, agent: p.agent === 'veyra' ? 'veyora' : (p.agent || 'veyora'), source: p.source || 'ui', status: p.status, createdAt: p.createdAt || 0, decidedAt: p.decidedAt || null };
 }
 function listPending(dataDir) {
   const store = load(dataDir);

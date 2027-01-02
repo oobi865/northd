@@ -1,6 +1,6 @@
-// Tests Veyra routines, skills and approvals (server/routine-core.js,
+// Tests Veyora routines, skills and approvals (server/routine-core.js,
 // server/skill-core.js, server/approval-core.js).
-// Run: node tests/veyra_ops_core.test.mjs
+// Run: node tests/veyora_ops_core.test.mjs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +16,7 @@ const ok = (cond, name, extra) => { if (cond) pass++; else { fail++; console.log
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'northd-ops-'));
 try {
   // ---------- routines ----------
-  ok(RoutineCore.load(dataDir).length === 0 && fs.existsSync(path.join(dataDir, 'veyra')) === false, 'empty routine store before any write');
+  ok(RoutineCore.load(dataDir).length === 0 && fs.existsSync(path.join(dataDir, 'veyora')) === false, 'empty routine store before any write');
   const bad = RoutineCore.create(dataDir, { prompt: 'x' });
   ok(!bad.ok && bad.status === 400 && bad.code === 'name_required', 'routine requires a name', bad);
   ok(RoutineCore.create(dataDir, { name: 'n' }).code === 'prompt_required', 'routine requires a prompt');
@@ -88,15 +88,15 @@ try {
   ok(RoutineCore.markRun(dataDir, 'missing', { ok: true }) === null, 'markRun unknown id → null');
 
   // persistence + sanitizers
-  const raw = JSON.parse(fs.readFileSync(path.join(dataDir, 'veyra', 'routines.json'), 'utf8'));
-  ok(Array.isArray(raw) && raw.length === RoutineCore.load(dataDir).length && raw.every((r) => typeof r.id === 'string'), 'routines persist to veyra/routines.json');
+  const raw = JSON.parse(fs.readFileSync(path.join(dataDir, 'veyora', 'routines.json'), 'utf8'));
+  ok(Array.isArray(raw) && raw.length === RoutineCore.load(dataDir).length && raw.every((r) => typeof r.id === 'string'), 'routines persist to veyora/routines.json');
   ok(RoutineCore.sanitizeTime('25:99') === '09:00' && RoutineCore.sanitizeTime('7:5') === '07:05', 'time sanitizer');
   ok(RoutineCore.sanitizeWeekday(9) === 1 && RoutineCore.sanitizeWeekday(0) === 0 && RoutineCore.sanitizeWeekday('6') === 6, 'weekday sanitizer');
-  ok(RoutineCore.sanitizeAgent('Bad Id!') === 'veyra' && RoutineCore.sanitizeAgent('scout') === 'scout', 'agent sanitizer');
+  ok(RoutineCore.sanitizeAgent('Bad Id!') === 'veyora' && RoutineCore.sanitizeAgent('scout') === 'scout', 'agent sanitizer');
   ok(RoutineCore.sanitizePrompt('  ' + 'x'.repeat(5000)).length === 4000, 'prompt is capped at 4000');
   ok(RoutineCore.sanitizeName('  a\nb  ') === 'a b' && RoutineCore.sanitizeName('x'.repeat(200)).length === 80, 'name is cleaned and capped');
   ok(RoutineCore.remove(dataDir, m1.routine.id).ok && RoutineCore.remove(dataDir, m1.routine.id).status === 404, 'remove deletes once, then 404');
-  ok(!fs.existsSync(path.join(dataDir, 'veyra', 'routines.json.tmp')), 'no temp file left behind');
+  ok(!fs.existsSync(path.join(dataDir, 'veyora', 'routines.json.tmp')), 'no temp file left behind');
 
   // ---------- skills ----------
   ok(SkillCore.list(dataDir).length === 0, 'empty skill store');
@@ -108,9 +108,9 @@ try {
   ok(s2.ok && s2.skill.id === 'source-check-2', 'duplicate names get a numeric suffix', s2);
   ok(SkillCore.create(dataDir, { agent: 'scout', name: 'X', steps: 'y', id: 'source-check' }).code === 'exists' && SkillCore.create(dataDir, { name: 'X', steps: 'y', id: 'source-check' }).status === 409, 'explicit duplicate id → 409');
   ok(SkillCore.create(dataDir, { name: 'X', steps: 'y', id: 'Bad Id' }).code === 'bad_id', 'explicit bad id → 400');
-  const s3 = SkillCore.create(dataDir, { agent: 'veyra', name: 'Daily report', steps: 'Write a short report' });
-  ok(s3.ok && SkillCore.list(dataDir, 'scout').length === 2 && SkillCore.list(dataDir, 'veyra').length === 1 && SkillCore.list(dataDir).length === 3, 'skills are scoped per agent');
-  ok(SkillCore.list(dataDir, 'nobody').length === 0 && SkillCore.list(dataDir, 'Bad!').length === 1, 'unknown agent has no skills; bad agent id falls back to veyra');
+  const s3 = SkillCore.create(dataDir, { agent: 'veyora', name: 'Daily report', steps: 'Write a short report' });
+  ok(s3.ok && SkillCore.list(dataDir, 'scout').length === 2 && SkillCore.list(dataDir, 'veyora').length === 1 && SkillCore.list(dataDir).length === 3, 'skills are scoped per agent');
+  ok(SkillCore.list(dataDir, 'nobody').length === 0 && SkillCore.list(dataDir, 'Bad!').length === 1, 'unknown agent has no skills; bad agent id falls back to veyora');
   const up = SkillCore.update(dataDir, 'source-check', { steps: '1. Find two sources', description: 'Updated' });
   ok(up.ok && up.skill.steps === '1. Find two sources' && up.skill.description === 'Updated' && up.skill.name === 'Source Check!', 'update edits a skill', up);
   ok(SkillCore.update(dataDir, 'source-check', { steps: '  ' }).code === 'steps_required' && SkillCore.update(dataDir, 'missing', {}).status === 404, 'update validates');
@@ -121,7 +121,7 @@ try {
   ok(SkillCore.get(dataDir, 'source-check').name === 'Source Check!' && SkillCore.get(dataDir, 'nope') === null, 'get by id');
   ok(SkillCore.remove(dataDir, 'source-check-2').ok && SkillCore.remove(dataDir, 'source-check-2').status === 404, 'remove skill');
   ok(SkillCore.sanitizeSteps('x'.repeat(9000)).length === 8000 && SkillCore.sanitizeName('x'.repeat(100)).length === 60, 'skill sanitizers cap length');
-  ok(JSON.parse(fs.readFileSync(path.join(dataDir, 'veyra', 'skills.json'), 'utf8')).length === 2, 'skills persist to veyra/skills.json');
+  ok(JSON.parse(fs.readFileSync(path.join(dataDir, 'veyora', 'skills.json'), 'utf8')).length === 2, 'skills persist to veyora/skills.json');
 
   // ---------- approvals ----------
   const defRules = ApprovalCore.getRules(dataDir);
@@ -134,8 +134,8 @@ try {
   ok(ApprovalCore.summaryFor('mail', { to: 'a@b.co', subject: 'Hi' }) === 'Email a@b.co — Hi', 'summaryFor mail');
   ok(ApprovalCore.summaryFor('buy_number', { number: '+1555' }) === 'Buy number +1555', 'summaryFor buy_number');
   ok(ApprovalCore.summaryFor('shell', { command: 'ls -la\nrm x' }) === 'Run command: ls -la', 'summaryFor shell takes the first line');
-  const req1 = ApprovalCore.request(dataDir, { action: 'call', payload: { to: '+966500000000', message: 'Hi', token: 'secret' }, agent: 'scout', source: 'veyra' });
-  ok(req1 && req1.id && req1.status === 'pending' && req1.action === 'call' && req1.summary === 'Call +966500000000: Hi' && req1.source === 'veyra' && req1.agent === 'scout', 'request queues a pending approval', req1);
+  const req1 = ApprovalCore.request(dataDir, { action: 'call', payload: { to: '+966500000000', message: 'Hi', token: 'secret' }, agent: 'scout', source: 'veyora' });
+  ok(req1 && req1.id && req1.status === 'pending' && req1.action === 'call' && req1.summary === 'Call +966500000000: Hi' && req1.source === 'veyora' && req1.agent === 'scout', 'request queues a pending approval', req1);
   ok(ApprovalCore.request(dataDir, { action: 'nope', payload: {} }) === null, 'request rejects unknown actions');
   ok(ApprovalCore.listPending(dataDir).length === 1, 'listPending shows the queued approval');
   ok(ApprovalCore.decide(dataDir, req1.id, 'maybe').code === 'bad_decision', 'decide rejects bad decisions');
@@ -151,15 +151,15 @@ try {
   ok(cleared.ok && cleared.removed === 2 && cleared.pending.length === 0 && ApprovalCore.get(dataDir, req2.id) === null, 'clearDecided removes decided entries', cleared);
   // stale pending approvals expire
   const store = ApprovalCore.load(dataDir);
-  store.pending.push({ id: 'stale-1', action: 'call', summary: 'old', payload: {}, agent: 'veyra', source: 'ui', status: 'pending', createdAt: Date.now() - ApprovalCore.PENDING_TTL_MS - 1000, decidedAt: null });
+  store.pending.push({ id: 'stale-1', action: 'call', summary: 'old', payload: {}, agent: 'veyora', source: 'ui', status: 'pending', createdAt: Date.now() - ApprovalCore.PENDING_TTL_MS - 1000, decidedAt: null });
   ApprovalCore.save(dataDir, store);
   ok(ApprovalCore.listPending(dataDir).length === 0 && ApprovalCore.decide(dataDir, 'stale-1', 'approve').code === 'not_found', 'pending approvals expire after 30 minutes');
-  ok(JSON.parse(fs.readFileSync(path.join(dataDir, 'veyra', 'approvals.json'), 'utf8')).rules.call === 'ask', 'rules persist to veyra/approvals.json');
+  ok(JSON.parse(fs.readFileSync(path.join(dataDir, 'veyora', 'approvals.json'), 'utf8')).rules.call === 'ask', 'rules persist to veyora/approvals.json');
   ok(ApprovalCore.cleanRules({ call: 'ask', x: 1 }).call === 'ask' && ApprovalCore.cleanRules(null).mail === 'auto', 'cleanRules fills defaults');
 } catch (e) {
   fail++; console.log('FAIL harness', e && e.stack || e);
 } finally {
   fs.rmSync(dataDir, { recursive: true, force: true });
 }
-console.log(`veyra ops core: ${pass}/${pass + fail} passed`);
+console.log(`veyora ops core: ${pass}/${pass + fail} passed`);
 if (fail) process.exit(1);

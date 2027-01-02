@@ -6,7 +6,7 @@ import path from 'path';
 const __dirname = new URL('.', import.meta.url).pathname;
 const app = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'index.html'), 'utf8');
-const veyraUi = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra-ui.js'), 'utf8');
+const veyoraUi = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyora-ui.js'), 'utf8');
 
 const polishJs = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'polish.js'), 'utf8');
 let pass = 0, fail = 0;
@@ -24,7 +24,7 @@ if (m) {
 }
 
 // New markup present
-for (const id of ['toolClickgpt', 'toolVeyra', 'aiAppsBtn', 'quickForm', 'quickInput', 'quickSettings', 'ntAiApps', 'ntBackgrounds']) {
+for (const id of ['toolClickgpt', 'toolVeyora', 'aiAppsBtn', 'quickForm', 'quickInput', 'quickSettings', 'ntAiApps', 'ntBackgrounds']) {
   ok(html.includes(`id="${id}"`), `home/toolbar markup has #${id}`);
 }
 ok(html.includes('AhmadGPT'), 'home has AhmadGPT logo text');
@@ -65,45 +65,45 @@ ok(app.includes("name: 'Olive'") && app.includes("name: 'Coral'") && app.include
 ok(app.includes("'olive', 'coral', 'azure', 'plum', 'mint', 'sand'"), 'HERO_ORDER includes the newer wallpapers');
 ok(html.includes('id="ntOsBg"') && app.includes('function setOsWallpaper') && app.includes("'/api/os/wallpaper'"), 'OS wallpaper button + handler + endpoint present');
 
-ok(app.includes("sidebarTab: 'veyra'"), 'default sidebar tab is veyra');
+ok(app.includes("sidebarTab: 'veyora'"), 'default sidebar tab is veyora');
 ok(app.includes('switchSidebarTab(ui.sidebarTab)'), 'startup applies ui.sidebarTab');
-ok(html.includes('data-side="veyra" class="active"') && !html.includes('data-side="clickgpt" class="active"'), 'Veyra tab active by default');
-ok(html.includes('<section class="nd-panel active" id="panel-veyra">') && !html.includes('<section class="nd-panel active" id="panel-clickgpt">'), 'Veyra panel active by default');
-const _ti = html.indexOf('id="toolClickgpt"'), _vi = html.indexOf('id="toolVeyra"');
+ok(html.includes('data-side="veyora" class="active"') && !html.includes('data-side="clickgpt" class="active"'), 'Veyora tab active by default');
+ok(html.includes('<section class="nd-panel active" id="panel-veyora">') && !html.includes('<section class="nd-panel active" id="panel-clickgpt">'), 'Veyora panel active by default');
+const _ti = html.indexOf('id="toolClickgpt"'), _vi = html.indexOf('id="toolVeyora"');
 const _seg = (_ti !== -1 && _vi !== -1) ? html.slice(_ti + 'id="toolClickgpt"'.length, _vi) : '';
-ok(_ti !== -1 && _vi !== -1 && _ti < _vi && !_seg.includes('id="tool'), 'Veyra sits next to ClickGPT in the toolbar (no tool between)');
+ok(_ti !== -1 && _vi !== -1 && _ti < _vi && !_seg.includes('id="tool'), 'Veyora sits next to ClickGPT in the toolbar (no tool between)');
 
-ok((html.match(/veyra-logo\.svg/g) || []).length >= 2, 'Veyra logo referenced in panel + toolbar');
-const _svg = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra-logo.svg'), 'utf8');
-ok(_svg.startsWith('<svg') && _svg.includes('viewBox="0 0 24 24"') && (_svg.match(/<rect/g) || []).length > 200, 'veyra-logo.svg is a 24x24 pixel-art SVG');
-ok(_svg.includes('#7b5cff') && _svg.includes('#3fd6c0'), 'veyra-logo.svg has purple V + cyan wing pixels');
+ok((html.match(/veyora-logo\.svg/g) || []).length >= 2, 'Veyora logo referenced in panel + toolbar');
+const _svg = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyora-logo.svg'), 'utf8');
+ok(_svg.startsWith('<svg') && _svg.includes('viewBox="0 0 24 24"') && (_svg.match(/<rect/g) || []).length > 200, 'veyora-logo.svg is a 24x24 pixel-art SVG');
+ok(_svg.includes('#7b5cff') && _svg.includes('#3fd6c0'), 'veyora-logo.svg has purple V + cyan wing pixels');
 
-// Veyra outgoing calls UI + wiring
-for (const id of ['veyraCall', 'veyraCallState', 'veyraCallTo', 'veyraCallBtn', 'veyraCallMessage', 'veyraCallNote', 'veyraCallLog', 'veyraCallLang', 'veyraCallVoice', 'veyraCallDraft', 'veyraCallRefresh', 'veyraCallClear']) {
-  ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
+// Veyora outgoing calls UI + wiring
+for (const id of ['veyoraCall', 'veyoraCallState', 'veyoraCallTo', 'veyoraCallBtn', 'veyoraCallMessage', 'veyoraCallNote', 'veyoraCallLog', 'veyoraCallLang', 'veyoraCallVoice', 'veyoraCallDraft', 'veyoraCallRefresh', 'veyoraCallClear']) {
+  ok(html.includes(`id="${id}"`), `Veyora panel has #${id}`);
 }
-ok(app.includes('function placeVeyraCall') && app.includes("fetch('/api/calls'") && app.includes("fetch('/api/calls/status')") && app.includes("'/api/calls/end'"), 'app.js wires Veyra call API');
-ok(app.includes('function parseCallCommand') && app.includes('callStatus') && app.includes('veyraConfirm(summary)'), 'app.js parses /call + confirms before dialing');
-ok(app.includes('initVeyraCalls()'), 'app.js initializes Veyra call controls');
+ok(app.includes('function placeVeyoraCall') && app.includes("fetch('/api/calls'") && app.includes("fetch('/api/calls/status')") && app.includes("'/api/calls/end'"), 'app.js wires Veyora call API');
+ok(app.includes('function parseCallCommand') && app.includes('callStatus') && app.includes('veyoraConfirm(summary)'), 'app.js parses /call + confirms before dialing');
+ok(app.includes('initVeyoraCalls()'), 'app.js initializes Veyora call controls');
 ok(html.includes('type="tel"') && html.includes('+966 50 123 4567'), 'call UI uses tel input with E.164 hint');
-const css = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyra.css'), 'utf8');
-ok(css.includes('.vx-calls') && css.includes('.vx-call-item') && css.includes('.vx-calls-tools') && css.includes('.vx-calls-foot'), 'veyra.css styles call block + tools/footer');
+const css = fs.readFileSync(path.join(__dirname, '..', 'NorthD', 'veyora.css'), 'utf8');
+ok(css.includes('.vx-calls') && css.includes('.vx-call-item') && css.includes('.vx-calls-tools') && css.includes('.vx-calls-foot'), 'veyora.css styles call block + tools/footer');
 ok(app.includes('function draftCallMessage') && app.includes('function renderCallVoices') && app.includes('function syncLiveCalls') && app.includes("fetch('/api/calls/refresh'") && app.includes("fetch('/api/calls/clear'"), 'app.js wires voice presets, AI draft, live refresh + clear');
-ok(html.includes('id="veyraCallLang"') && html.includes('id="veyraCallVoice"') && app.includes('callLanguages'), 'call UI has language + voice selectors wired to the Twilio catalogue');
+ok(html.includes('id="veyoraCallLang"') && html.includes('id="veyoraCallVoice"') && app.includes('callLanguages'), 'call UI has language + voice selectors wired to the Twilio catalogue');
 ok(app.includes("sel.disabled = true") && app.includes("'<option value=\"auto\">Voice · Auto (match the message)</option>'"), 'voice selector disables cleanly when language is Auto');
 const coreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'call-core.js'), 'utf8');
 ok(coreSrc.includes("require('./call-languages')") && fs.existsSync(path.join(__dirname, '..', 'server', 'call-languages.js')), 'call-core loads the Twilio language catalogue');
 ok(fs.existsSync(path.join(__dirname, '..', 'server', 'call-core.js')), 'server/call-core.js exists');
-// Veyra Mail UI + wiring (own domain only — never gmail.com / hotmail.com as sender)
-for (const id of ['veyraMail', 'veyraMailState', 'veyraMailFrom', 'veyraMailTo', 'veyraMailSubject', 'veyraMailBody', 'veyraMailDraft', 'veyraMailSend', 'veyraMailNote', 'veyraMailLog', 'veyraMailRefresh', 'veyraMailClear']) {
-  ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
+// Veyora Mail UI + wiring (own domain only — never gmail.com / hotmail.com as sender)
+for (const id of ['veyoraMail', 'veyoraMailState', 'veyoraMailFrom', 'veyoraMailTo', 'veyoraMailSubject', 'veyoraMailBody', 'veyoraMailDraft', 'veyoraMailSend', 'veyoraMailNote', 'veyoraMailLog', 'veyoraMailRefresh', 'veyoraMailClear']) {
+  ok(html.includes(`id="${id}"`), `Veyora panel has #${id}`);
 }
-ok(html.includes('id="veyraMailTo" type="email"') && html.includes('veyra@northd.email'), 'mail card has email input + own-domain address');
-ok(app.includes('function parseMailCommand') && app.includes('function sendVeyraMail') && app.includes('function draftMailMessage') && app.includes('function initVeyraMail'), 'app.js wires Veyra Mail helpers');
-ok(app.includes("fetch('/api/mail'") && app.includes("fetch('/api/mail/status')") && app.includes("'/api/mail/clear'"), 'app.js wires Veyra Mail API');
+ok(html.includes('id="veyoraMailTo" type="email"') && html.includes('veyora@northd.email'), 'mail card has email input + own-domain address');
+ok(app.includes('function parseMailCommand') && app.includes('function sendVeyoraMail') && app.includes('function draftMailMessage') && app.includes('function initVeyoraMail'), 'app.js wires Veyora Mail helpers');
+ok(app.includes("fetch('/api/mail'") && app.includes("fetch('/api/mail/status')") && app.includes("'/api/mail/clear'"), 'app.js wires Veyora Mail API');
 ok(app.includes("MAIL_CONSUMER") && app.includes("domainError === 'consumer_domain'") && app.includes('never gmail.com or hotmail.com'), 'app.js refuses consumer domains as sender');
-ok(app.includes("case 'mail': case 'email':") && app.includes("veyraConfirm(summary)"), 'app.js has /mail command + confirms before sending');
-ok(css.includes('.vx-mail') && css.includes('.vx-mail-from') && css.includes('.vx-mail-log') && css.includes('.vx-mail-item'), 'veyra.css styles the mail card');
+ok(app.includes("case 'mail': case 'email':") && app.includes("veyoraConfirm(summary)"), 'app.js has /mail command + confirms before sending');
+ok(css.includes('.vx-mail') && css.includes('.vx-mail-from') && css.includes('.vx-mail-log') && css.includes('.vx-mail-item'), 'veyora.css styles the mail card');
 const mailCoreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'mail-core.js'), 'utf8');
 ok(fs.existsSync(path.join(__dirname, '..', 'server', 'mail-core.js')) && mailCoreSrc.includes("DEFAULT_DOMAIN = 'northd.email'") && mailCoreSrc.includes("'gmail.com'") && mailCoreSrc.includes("'hotmail.com'"), 'server/mail-core.js exists with own-domain default + consumer-domain blocklist');
 // Persistent cloud computers UI + wiring
@@ -114,36 +114,37 @@ for (const t of ['value="linux"', 'value="mac"', 'value="posix"', 'value="window
 ok(app.includes('function cloudRefreshComputers') && app.includes('function cloudCreateComputer') && app.includes('function cloudStartComputer') && app.includes('function cloudStopComputer') && app.includes('function cloudDeleteComputer') && app.includes('function cloudRunInComputer') && app.includes('function initCloudComputers'), 'app.js wires persistent cloud computer helpers');
 ok(app.includes("fetch('/api/cloud/computers'") && app.includes('/api/cloud/computers/${') , 'app.js calls cloud computers API');
 ok(fs.existsSync(path.join(__dirname, '..', 'server', 'cloud-core.js')), 'server/cloud-core.js exists');
-// Veyra agents: people (and Veyra) create their own agents
-for (const id of ['veyraAgentBar', 'veyraAgentSelect', 'veyraEditAgent', 'veyraNewAgent']) ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
-ok(app.includes('async function createVeyraAgent') && app.includes('async function deleteVeyraAgent') && app.includes('function openVeyraAgent') && app.includes('function agentCreatorLine'), 'app.js wires create/edit/delete Veyra agents');
-ok(app.includes("fetch('/api/veyra/agents', { method: 'POST'") && app.includes("method: 'DELETE'") && app.includes("fetch('/api/veyra/agents/"), 'app.js calls the agents API for create + delete');
+// Veyora agents: people (and Veyora) create their own agents
+for (const id of ['veyoraAgentBar', 'veyoraAgentSelect', 'veyoraEditAgent', 'veyoraNewAgent']) ok(html.includes(`id="${id}"`), `Veyora panel has #${id}`);
+ok(app.includes('async function createVeyoraAgent') && app.includes('async function deleteVeyoraAgent') && app.includes('function openVeyoraAgent') && app.includes('function agentCreatorLine'), 'app.js wires create/edit/delete Veyora agents');
+ok(app.includes("fetch('/api/veyora/agents', { method: 'POST'") && app.includes("method: 'DELETE'") && app.includes("fetch('/api/veyora/agents/"), 'app.js calls the agents API for create + delete');
 ok(app.includes('async function clickAgentCommand') && app.includes('function parseAgentSpec') && app.includes('function parseAgentCommand') && app.includes('async function createAgentFromTask'), 'app.js has /agent commands + task-box agent creation');
 ok(app.includes("name === 'agent' || name === 'agents' || name === 'newagent'") && app.includes('/agent create <name> | <persona>') && app.includes('!agents'), 'help + dispatcher include agent commands');
-ok(app.includes("creator: 'veyra'") && app.includes('Veyra created the agent'), 'Veyra creates agents with creator=veyra');
-ok(css.includes('.vx-agentbar') && css.includes('.vx-agentbar select'), 'veyra.css styles the visible agent bar');
-ok(veyraUi.includes("var bar = el('div', 'vx-agentbar')") && veyraUi.includes("panel.insertBefore(bar, head.nextSibling)"), 'veyra-ui.js keeps the agent bar visible under the header');
+ok(app.includes("creator: 'veyora'") && app.includes('Veyora created the agent'), 'Veyora creates agents with creator=veyora');
+ok(css.includes('.vx-agentbar') && css.includes('.vx-agentbar select'), 'veyora.css styles the visible agent bar');
+ok(veyoraUi.includes("var bar = el('div', 'vx-agentbar')") && veyoraUi.includes("panel.insertBefore(bar, head.nextSibling)"), 'veyora-ui.js keeps the agent bar visible under the header');
 ok(fs.existsSync(path.join(__dirname, '..', 'server', 'agent-core.js')), 'server/agent-core.js exists');
-// Real Veyra number + WhatsApp
-for (const id of ['veyraWhatsAppBtn', 'veyraWhatsAppNote', 'veyraNumbers', 'veyraNumState', 'veyraNumNote', 'veyraNumCountry', 'veyraNumArea', 'veyraNumSearch', 'veyraNumList', 'veyraNumOwned']) ok(html.includes(`id="${id}"`), `Veyra call card has #${id}`);
+// Real Veyora number + WhatsApp
+for (const id of ['veyoraWhatsAppBtn', 'veyoraWhatsAppNote', 'veyoraNumbers', 'veyoraNumState', 'veyoraNumNote', 'veyoraNumCountry', 'veyoraNumArea', 'veyoraNumSearch', 'veyoraNumList', 'veyoraNumOwned']) ok(html.includes(`id="${id}"`), `Veyora call card has #${id}`);
 ok(html.includes('value="SA"') && html.includes('value="US"') && html.includes('value="GB"'), 'number search offers countries incl. Saudi Arabia');
-ok(app.includes('async function searchVeyraNumbers') && app.includes('async function buyVeyraNumber') && app.includes('async function releaseVeyraNumber') && app.includes('async function sendVeyraWhatsApp') && app.includes('function initVeyraNumbers'), 'app.js wires number search/buy/release + WhatsApp');
+ok(app.includes('async function searchVeyoraNumbers') && app.includes('async function buyVeyoraNumber') && app.includes('async function releaseVeyoraNumber') && app.includes('async function sendVeyoraWhatsApp') && app.includes('function initVeyoraNumbers'), 'app.js wires number search/buy/release + WhatsApp');
 ok(app.includes("fetch('/api/calls/numbers/search'") && app.includes("fetch('/api/calls/numbers/buy'") && app.includes("fetch('/api/calls/numbers/release'") && app.includes("fetch('/api/calls/numbers')") && app.includes("fetch('/api/whatsapp/preview'") && app.includes("fetch('/api/whatsapp/send'"), 'app.js calls numbers + WhatsApp endpoints');
 ok(app.includes('function parseWhatsAppCommand') && app.includes('function clickNumbersCommand') && app.includes('function clickWhatsAppCommand') && app.includes('/whatsapp <number> <message>') && app.includes('!number'), 'app.js has /number and /whatsapp commands + task parsing');
-ok(app.includes("veyraConfirm(summary, 'Buy number')") && app.includes("veyraConfirm(summary, preview.apiConfigured ? 'Send on WhatsApp' : 'Open WhatsApp')"), 'buying a number and sending WhatsApp both confirm first');
-ok(css.includes('.vx-num') && css.includes('.vx-calls-wa') && css.includes('.vx-num-item'), 'veyra.css styles the numbers + WhatsApp controls');
+ok(app.includes("veyoraConfirm(summary, 'Buy number')") && app.includes("veyoraConfirm(summary, preview.apiConfigured ? 'Send on WhatsApp' : 'Open WhatsApp')"), 'buying a number and sending WhatsApp both confirm first');
+ok(css.includes('.vx-num') && css.includes('.vx-calls-wa') && css.includes('.vx-num-item'), 'veyora.css styles the numbers + WhatsApp controls');
 const callCoreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'call-core.js'), 'utf8');
 ok(callCoreSrc.includes('searchAvailableNumbers') && callCoreSrc.includes('buyNumber') && callCoreSrc.includes('releaseNumber') && callCoreSrc.includes('whatsappLink') && callCoreSrc.includes('sendWhatsApp'), 'call-core.js provisions real numbers + WhatsApp');
 ok(!/<button[^>]*data-icon="[a-z]+"<\//.test(html), 'no malformed icon buttons in index.html');
 const pix = fs.readFileSync(path.join(__dirname, '..', 'shared', 'pixel.js'), 'utf8');
 ok(pix.includes("providerId: 'pollinations'"), 'Free model routes to pollinations provider');
-// Wave 5 follow-ups: selected Veyra agent persists; Veyra's computer re-attaches the caret after a run clears the screen.
-ok(app.includes("localStorage.getItem('northd.veyraAgent')") && app.includes("localStorage.setItem('northd.veyraAgent', currentAgent)"), 'selected Veyra agent is remembered across reloads');
+// Wave 5 follow-ups: selected Veyora agent persists; Veyora's computer re-attaches the caret after a run clears the screen.
+ok(app.includes("localStorage.getItem('northd.veyoraAgent')") && app.includes("localStorage.setItem('northd.veyoraAgent', currentAgent)"), 'selected Veyora agent is remembered across reloads');
+ok(app.includes("localStorage.getItem('northd.veyoraAgent') || localStorage.getItem('northd.veyraAgent')") && app.includes("savedRaw === 'veyra' ? 'veyora' : savedRaw"), 'the pre-rename agent key + id still load when the new key is empty');
 ok(polishJs.includes("if (caret.parentNode !== screen) screen.appendChild(caret);"), 'computer screen re-attaches caret before inserting lines');
 
 // Wave 6: Twilio billing / account problems are shown, not just "Twilio needed".
-for (const id of ['veyraCallProblem', 'veyraNumHealth']) ok(html.includes(`id="${id}"`), `Twilio problem box #${id} exists`);
-ok(css.includes('.vx-calls-problem') && css.includes('.vx-num-health') && css.includes('.is-warning') && css.includes('Twilio billing / account problem box'), 'veyra.css styles Twilio problem boxes (error + warning)');
+for (const id of ['veyoraCallProblem', 'veyoraNumHealth']) ok(html.includes(`id="${id}"`), `Twilio problem box #${id} exists`);
+ok(css.includes('.vx-calls-problem') && css.includes('.vx-num-health') && css.includes('.is-warning') && css.includes('Twilio billing / account problem box'), 'veyora.css styles Twilio problem boxes (error + warning)');
 ok(app.includes('function twilioIssueOf(') && app.includes('function twilioIssueText(') && app.includes('function twilioIssueHtml('), 'app.js has shared Twilio issue helpers');
 ok(app.includes('data.billing || (data.health && data.health.issue)') && app.includes('err?.payload || err'), 'Twilio issues are read from error payloads and health');
 ok(app.includes("status.health = health") === false && app.includes("health: data.health || null") && app.includes("problem: data.problem || null") && app.includes("healthy: data.healthy !== false"), 'call status captures health, problem and healthy');
@@ -158,17 +159,17 @@ const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'server.j
 const routineCoreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'routine-core.js'), 'utf8');
 const skillCoreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'skill-core.js'), 'utf8');
 const approvalCoreSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'approval-core.js'), 'utf8');
-for (const id of ['veyraReadAloud', 'veyraApprovals', 'veyraApprovalState', 'veyraApprovalRules', 'veyraApprovalList', 'veyraRoutines', 'veyraRoutineState', 'veyraRoutineList', 'veyraRoutineNew', 'veyraRoutineRefresh']) ok(html.includes(`id="${id}"`), `Veyra panel has #${id}`);
-ok(app.includes("initVeyraOps();") && app.includes('function initVeyraOps()'), 'initVeyraOps is defined and called from init');
-ok(app.includes("fetch('/api/veyra/approvals')") && app.includes("fetch('/api/veyra/approvals/rules'") && app.includes('/api/veyra/approvals/${encodeURIComponent(id)}/${decision}'), 'app.js talks to the approvals API (list, rules, approve/deny)');
-ok(app.includes("fetch('/api/veyra/routines')") && app.includes("'/api/veyra/routines'") && app.includes('/api/veyra/routines/${encodeURIComponent(id)}/run') && app.includes('/api/veyra/routines/${encodeURIComponent(cur.id)}/update'), 'app.js talks to the routines API (list, create, update, run, delete)');
-ok(app.includes("fetch('/api/veyra/skills?agent='") && app.includes("fetch('/api/veyra/skills', { method: 'POST'") && app.includes("fetch('/api/veyra/skills/' + encodeURIComponent(del.dataset.skillDel)"), 'app.js talks to the skills API (list, add, delete)');
+for (const id of ['veyoraReadAloud', 'veyoraApprovals', 'veyoraApprovalState', 'veyoraApprovalRules', 'veyoraApprovalList', 'veyoraRoutines', 'veyoraRoutineState', 'veyoraRoutineList', 'veyoraRoutineNew', 'veyoraRoutineRefresh']) ok(html.includes(`id="${id}"`), `Veyora panel has #${id}`);
+ok(app.includes("initVeyoraOps();") && app.includes('function initVeyoraOps()'), 'initVeyoraOps is defined and called from init');
+ok(app.includes("fetch('/api/veyora/approvals')") && app.includes("fetch('/api/veyora/approvals/rules'") && app.includes('/api/veyora/approvals/${encodeURIComponent(id)}/${decision}'), 'app.js talks to the approvals API (list, rules, approve/deny)');
+ok(app.includes("fetch('/api/veyora/routines')") && app.includes("'/api/veyora/routines'") && app.includes('/api/veyora/routines/${encodeURIComponent(id)}/run') && app.includes('/api/veyora/routines/${encodeURIComponent(cur.id)}/update'), 'app.js talks to the routines API (list, create, update, run, delete)');
+ok(app.includes("fetch('/api/veyora/skills?agent='") && app.includes("fetch('/api/veyora/skills', { method: 'POST'") && app.includes("fetch('/api/veyora/skills/' + encodeURIComponent(del.dataset.skillDel)"), 'app.js talks to the skills API (list, add, delete)');
 ok(app.includes('approval_required') && app.includes('function noteApprovalQueued') && app.includes('noteApprovalQueued(err.payload'), '428 approval_required replies queue into the Approvals panel (calls + mail)');
 ok(app.includes("if (res.status === 428 && data.code === 'approval_required')"), 'WhatsApp send + cloud computer runs also hand 428 to the approval queue');
 ok(app.includes("if (data.code === 'approval_required') { noteApprovalQueued(data); return; }"), 'buy/release number hand 428 to the approval queue');
 ok(app.includes("if (res.status === 428 && data && data.code === 'approval_required')"), 'cloud run command + streamed run show the queued message');
-ok(app.includes('speechSynthesis') && app.includes('SpeechSynthesisUtterance') && app.includes('function speakVeyra') && app.includes('stopVeyraSpeech()'), 'read aloud uses the browser speech synthesis and stops on a new run');
-ok(app.includes("$('#veyraReadAloud')") && app.includes('veyraSpeakableText()'), 'the Read aloud button reads #veyraOutput');
+ok(app.includes('speechSynthesis') && app.includes('SpeechSynthesisUtterance') && app.includes('function speakVeyora') && app.includes('stopVeyoraSpeech()'), 'read aloud uses the browser speech synthesis and stops on a new run');
+ok(app.includes("$('#veyoraReadAloud')") && app.includes('veyoraSpeakableText()'), 'the Read aloud button reads #veyoraOutput');
 ok(app.includes('APPROVAL_LABELS') && app.includes("data-approval-rule=") && app.includes("data-approval-approve=") && app.includes("data-approval-deny="), 'approval rules + pending cards render with controls');
 ok(app.includes('function openRoutineModal') && app.includes('function renderRoutines') && app.includes('function refreshRoutines') && app.includes('function runRoutineNow') && app.includes('function toggleRoutine') && app.includes('function deleteRoutine'), 'routine UI functions exist');
 ok(app.includes('id="rtName"') && app.includes('id="rtPrompt"') && app.includes('id="rtFreq"') && app.includes('id="rtTime"') && app.includes('id="rtWeekday"') && app.includes('id="rtEvery"') && app.includes('id="rtAgent"') && app.includes('id="rtSkill"') && app.includes('id="rtDeliver"') && app.includes('id="rtDeliverTo"') && app.includes('id="rtEnabled"') && app.includes('id="rtSave"'), 'routine modal has every field');
@@ -176,26 +177,26 @@ ok(app.includes('ROUTINE_DAYS') && app.includes('Every ${Number(r.everyMinutes) 
 ok(app.includes('function approvalDoneText') && app.includes('function approvalFailText') && app.includes('callErrorText({ code: r.code') && app.includes('mailErrorText({ code: r.code'), 'approving an action reports its real result (including Twilio + mail diagnoses)');
 ok(app.includes('id="veSkills"') && app.includes('id="veSkillList"') && app.includes('id="veSkillName"') && app.includes('id="veSkillDesc"') && app.includes('id="veSkillSteps"') && app.includes('id="veSkillAdd"'), 'agent editor has the skills section');
 ok(app.includes('function bindAgentSkills') && app.includes('function loadAgentSkills') && app.includes('bindAgentSkills(backdrop)'), 'skills load and bind inside the agent editor');
-ok(app.includes('function veyraSkillsPrompt') && app.includes('veyraSkillsText') && app.includes('Skills (saved procedures for this agent; follow them when they apply):'), 'Veyra run prompt includes the agent skills block');
+ok(app.includes('function veyoraSkillsPrompt') && app.includes('veyoraSkillsText') && app.includes('Skills (saved procedures for this agent; follow them when they apply):'), 'Veyora run prompt includes the agent skills block');
 ok(app.includes('function vxAgo') && app.includes('data-routine-run=') && app.includes('data-routine-edit=') && app.includes('data-routine-toggle=') && app.includes('data-routine-del='), 'routine cards have run/edit/pause/delete buttons');
-ok(css.includes('/* Veyra routines, approvals and skills (Wave 7) */') && css.includes('.vx-approvals') && css.includes('.vx-approval-rule') && css.includes('.vx-approval-item') && css.includes('.vx-routines') && css.includes('.vx-routine-item') && css.includes('.vx-skill-item') && css.includes('.vx-rt-grid'), 'veyra.css styles read aloud, approvals, routines and skills');
-ok(serverSrc.includes('function runVeyraRoutine') && serverSrc.includes('function executeApproval') && serverSrc.includes('function queueApproval') && serverSrc.includes('function startRoutineRunner'), 'server wires routines, approvals and the runner');
-ok(serverSrc.includes("'/api/veyra/routines'") && serverSrc.includes("'/api/veyra/skills'") && serverSrc.includes("'/api/veyra/approvals'") && serverSrc.includes("'/api/veyra/approvals/rules'"), 'server exposes the routines, skills and approvals routes');
+ok(css.includes('/* Veyora routines, approvals and skills (Wave 7) */') && css.includes('.vx-approvals') && css.includes('.vx-approval-rule') && css.includes('.vx-approval-item') && css.includes('.vx-routines') && css.includes('.vx-routine-item') && css.includes('.vx-skill-item') && css.includes('.vx-rt-grid'), 'veyora.css styles read aloud, approvals, routines and skills');
+ok(serverSrc.includes('function runVeyoraRoutine') && serverSrc.includes('function executeApproval') && serverSrc.includes('function queueApproval') && serverSrc.includes('function startRoutineRunner'), 'server wires routines, approvals and the runner');
+ok(serverSrc.includes("'/api/veyora/routines'") && serverSrc.includes("'/api/veyora/skills'") && serverSrc.includes("'/api/veyora/approvals'") && serverSrc.includes("'/api/veyora/approvals/rules'"), 'server exposes the routines, skills and approvals routes');
 ok(serverSrc.includes('ApprovalCore.needsApproval(DATA_DIR, ') && serverSrc.includes("queueApproval(res, 'call'") && serverSrc.includes("queueApproval(res, 'mail'") && serverSrc.includes("queueApproval(res, 'whatsapp'") && serverSrc.includes("queueApproval(res, 'buy_number'") && serverSrc.includes("queueApproval(res, 'release_number'") && serverSrc.includes("queueApproval(res, 'shell'"), 'every side-effect action passes through the approval gate');
-ok(serverSrc.includes('const chatAgent = typeof body.agent') && serverSrc.includes('veyraSystemPromptFor(chatAgent)'), '/api/chat can run as a specific agent');
+ok(serverSrc.includes('const chatAgent = typeof body.agent') && serverSrc.includes('veyoraSystemPromptFor(chatAgent)'), '/api/chat can run as a specific agent');
 ok(routineCoreSrc.includes('function due(') && routineCoreSrc.includes('function markRun(') && routineCoreSrc.includes('function nextRun(') && skillCoreSrc.includes('function promptFor(') && approvalCoreSrc.includes('function needsApproval(') && approvalCoreSrc.includes('PENDING_TTL_MS'), 'new server cores export their key functions');
 // Schedule modal regression: #schTimeWrap must exist in the modal markup and
 // every querySelector('#id') in app.js must resolve to an id rendered somewhere.
 ok(app.includes("'<div id=\"schTimeWrap\"><label class=\"label\">Time</label>"), 'schedule modal wraps the time input in #schTimeWrap');
 const allIds = new Set();
-for (const mm of (html + '\n' + app + '\n' + veyraUi + '\n' + polishJs).matchAll(/id="([A-Za-z0-9_-]+)"/g)) allIds.add(mm[1]);
+for (const mm of (html + '\n' + app + '\n' + veyoraUi + '\n' + polishJs).matchAll(/id="([A-Za-z0-9_-]+)"/g)) allIds.add(mm[1]);
 const qRefs = [...app.matchAll(/querySelector\('#([A-Za-z0-9_-]+)'\)/g)].map((x) => x[1]);
 const missingIds = [...new Set(qRefs)].filter((id) => !allIds.has(id));
 ok(missingIds.length === 0, `every querySelector('#id') resolves to markup (missing: ${missingIds.join(', ') || 'none'})`);
 const mulberryDefs = (app.match(/function mulberry32\(/g) || []).length;
 ok(mulberryDefs === 1, `mulberry32 is defined exactly once (got ${mulberryDefs})`);
 // Calls: sounds (WebAudio cues + toggle) and per-agent call voice in the agent editor.
-ok(html.includes('id="veyraCallSound"') && app.includes("$('#veyraCallSound')") && app.includes("localStorage.setItem('northd.callSound'"), 'call panel has a persistent Sounds on/off toggle');
+ok(html.includes('id="veyoraCallSound"') && app.includes("$('#veyoraCallSound')") && app.includes("localStorage.setItem('northd.callSound'"), 'call panel has a persistent Sounds on/off toggle');
 ok(app.includes('function playCallSound') && app.includes('function stopCallRing') && app.includes('function callBeep') && app.includes('AudioContext') && app.includes("kind === 'ring'") && app.includes("kind === 'dial'") && app.includes("kind === 'err'"), 'call sounds synthesize dial, ring, answer, end and error cues with WebAudio');
 ok(app.includes("playCallSound('dial')") && app.includes("playCallSound('ring')") && app.includes("playCallSound('answer')") && app.includes("playCallSound('end')") && app.includes("playCallSound('err')") && app.includes('function noteCallSounds'), 'call flows trigger sounds: dial, ring while queued, answer on in-progress, end on completion, error on failure');
 ok(app.includes('function allCallVoices') && app.includes('function applyAgentCallPrefs') && app.includes('function agentCallPrefs') && app.includes('callLanguages.map((l) => ({ code: l.code'), 'voice picker lists every catalogue voice when language is Auto and follows the agent call prefs');

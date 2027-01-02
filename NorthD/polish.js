@@ -1,11 +1,11 @@
-/* NorthD/polish.js — Veyra cursor + a quieter NorthD UI. Self-contained: injects its own CSS. */
+/* NorthD/polish.js — Veyora cursor + a quieter NorthD UI. Self-contained: injects its own CSS. */
 (function () {
   'use strict';
   if (window.__ndPolish) return; window.__ndPolish = 1;
   function $(id) { return document.getElementById(id); }
 
   var css = [
-    /* Veyra cursor */
+    /* Veyora cursor */
     '.vy-cursor{position:fixed;left:0;top:0;z-index:99999;pointer-events:none;opacity:0;transform:translate(-100px,-100px);transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .25s;}',
     '.vy-cursor.on{opacity:1}',
     '.vy-cursor svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}',
@@ -50,8 +50,8 @@
   var tag = document.querySelector('.nt-tag');
   if (tag && /intelligent companion/i.test(tag.textContent)) tag.textContent = 'A browser with an agent that reads pages and runs commands.';
 
-  /* ---------- Veyra cursor ---------- */
-  var activity = $('veyraActivity'), stop = $('veyraStop');
+  /* ---------- Veyora cursor ---------- */
+  var activity = $('veyoraActivity'), stop = $('veyoraStop');
   if (!activity) return;
   var cur = document.createElement('div'); cur.className = 'vy-cursor'; cur.setAttribute('aria-hidden', 'true');
   cur.innerHTML = '<span class="vy-ring"></span><svg width="18" height="22" viewBox="0 0 18 22"><path d="M1 1l15 9.2-6.6 1.4L13 20l-3 1.3-3.5-8.2L1 17.5z" fill="#e8eaed" stroke="#0b0d10" stroke-width="1.2" stroke-linejoin="round"/></svg><span class="vy-tag"></span>';
@@ -85,14 +85,14 @@
     n.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   new MutationObserver(function (muts) {
-    /* wait a tick so veyra-ui.js can restyle the item first */
+    /* wait a tick so veyora-ui.js can restyle the item first */
     setTimeout(function () { muts.forEach(function (m) { m.addedNodes.forEach(onItem); }); }, 30);
   }).observe(activity, { childList: true });
   if (stop) new MutationObserver(function () {
     clearTimeout(idleTimer);
-    if (running()) { var t = $('veyraTask'); moveTo(t, 'reading task'); }
+    if (running()) { var t = $('veyoraTask'); moveTo(t, 'reading task'); }
     else {
-      var out = $('veyraOutput');
+      var out = $('veyoraOutput');
       if (out && out.textContent.trim()) moveTo(out, 'done');
       idleTimer = setTimeout(hide, 1400);
     }
@@ -129,10 +129,10 @@
   var st = document.createElement('style'); st.id = 'nd-polish-css-2'; st.textContent = css; document.head.appendChild(st);
 
   /* Replaces the browser pop-up before a computer-use run. Resolves true/false. */
-  window.veyraConfirm = function (plan, actionLabel) {
+  window.veyoraConfirm = function (plan, actionLabel) {
     var label = actionLabel || 'Start';
     return new Promise(function (resolve) {
-      var out = document.getElementById('veyraOutput');
+      var out = document.getElementById('veyoraOutput');
       if (!out || !out.parentNode) { resolve(window.confirm(plan + '\n\n' + label + '?')); return; }
       var box = document.createElement('div'); box.className = 'vy-confirm';
       var pre = document.createElement('pre'); pre.textContent = String(plan || '').trim();
@@ -151,11 +151,11 @@
   };
 })();
 
-/* ---------- Veyra's computer: a live screen that opens when computer use starts ---------- */
+/* ---------- Veyora's computer: a live screen that opens when computer use starts ---------- */
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
-  var stop = $('veyraStop'), activity = $('veyraActivity'), cu = $('veyraComputerUse');
+  var stop = $('veyoraStop'), activity = $('veyoraActivity'), cu = $('veyoraComputerUse');
   var host = document.querySelector('.nd-viewport') || document.body;
   if (!stop || !activity) return;
   var css = [
@@ -180,8 +180,8 @@
   ].join('\n');
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
-  var win = document.createElement('div'); win.className = 'vc-win'; win.setAttribute('role', 'log'); win.setAttribute('aria-label', "Veyra's computer");
-  win.innerHTML = '<div class="vc-bar"><b>Veyra’s computer</b><span class="vc-where"></span><span class="vc-state"><i></i><span class="vc-status">idle</span></span><button class="vc-x" type="button" aria-label="Hide">✕</button></div><div class="vc-screen"></div>';
+  var win = document.createElement('div'); win.className = 'vc-win'; win.setAttribute('role', 'log'); win.setAttribute('aria-label', "Veyora's computer");
+  win.innerHTML = '<div class="vc-bar"><b>Veyora’s computer</b><span class="vc-where"></span><span class="vc-state"><i></i><span class="vc-status">idle</span></span><button class="vc-x" type="button" aria-label="Hide">✕</button></div><div class="vc-screen"></div>';
   if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
   host.appendChild(win);
   var screen = win.querySelector('.vc-screen'), statusEl = win.querySelector('.vc-status'), whereEl = win.querySelector('.vc-where');
@@ -205,17 +205,17 @@
   function isComputerRun() { return !cu || cu.checked; }
   function open() {
     runId++; screen.textContent = ''; screen.appendChild(caret); liveNode = null;
-    var sb = $('veyraSandbox');
+    var sb = $('veyoraSandbox');
     whereEl.textContent = sb && sb.checked ? '· Docker container' : '· this machine';
     win.classList.add('on', 'busy'); status('starting');
-    line('vc-note', 'Task: ' + (($('veyraTask') || {}).value || '').trim());
+    line('vc-note', 'Task: ' + (($('veyoraTask') || {}).value || '').trim());
   }
   function finish() {
     var id = runId;
     queue = queue.then(function () {
       if (id !== runId) return;
       win.classList.remove('busy'); status('finished'); caret.remove();
-      var out = $('veyraOutput'); var a = out && out.querySelector('.answer');
+      var out = $('veyoraOutput'); var a = out && out.querySelector('.answer');
       if (a && a.textContent.trim()) line('vc-note', '— ' + a.textContent.trim().split('\n')[0].slice(0, 200));
     });
   }
@@ -230,7 +230,7 @@
     var id = runId;
     muts.forEach(function (m) { m.addedNodes.forEach(function (n) {
       if (n.nodeType !== 1) return;
-      /* Items may arrive raw (from app.js) or already restyled by veyra-ui.js. */
+      /* Items may arrive raw (from app.js) or already restyled by veyora-ui.js. */
       var title, body;
       if (n.classList.contains('vx-cmd')) { title = 'Step 0'; body = 'Running: ' + ((n.querySelector('code') || {}).textContent || ''); }
       else if (n.classList.contains('vx-out')) { title = 'Step 0'; body = (n.querySelector('pre') || n).textContent; }
@@ -258,7 +258,7 @@
   }).observe(activity, { childList: true });
 
   /* Stream live sandbox output into the screen as it arrives. */
-  var out = $('veyraOutput');
+  var out = $('veyoraOutput');
   if (out) new MutationObserver(function () {
     if (!win.classList.contains('busy')) return;
     var pre = out.querySelector('pre.live-out'); if (!pre) return;
@@ -279,5 +279,5 @@
     function up() { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); }
     bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up);
   });
-  window.veyraComputer = { show: function () { win.classList.add('on'); }, hide: function () { win.classList.remove('on'); } };
+  window.veyoraComputer = { show: function () { win.classList.add('on'); }, hide: function () { win.classList.remove('on'); } };
 })();

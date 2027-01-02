@@ -1,9 +1,9 @@
 'use strict';
 /**
- * Veyra routines — scheduled work that runs on the server.
+ * Veyora routines — scheduled work that runs on the server.
  *
- * A routine is a saved prompt for a Veyra agent with a schedule (manual, once,
- * daily, weekly or every N minutes). Routines live in DATA_DIR/veyra/routines.json
+ * A routine is a saved prompt for a Veyora agent with a schedule (manual, once,
+ * daily, weekly or every N minutes). Routines live in DATA_DIR/veyora/routines.json
  * so they survive restarts and keep running when no browser tab is open.
  * The server's runner supplies the model call; this module only owns the
  * data, the schedule math and the validation.
@@ -20,7 +20,17 @@ const MIN_EVERY = 5;
 const MAX_EVERY = 10080; // one week in minutes
 const DELIVER = new Set(['none', 'mail']);
 
-function routinesFile(dataDir) { return path.join(dataDir, 'veyra', 'routines.json'); }
+// Data dir for Veyora state. Installs from before the Veyra -> Veyora rename
+// kept everything in DATA_DIR/veyra; move that folder over once so existing
+// routines are not lost (and fall back to it if the move is not possible).
+function veyoraDataDir(dataDir) {
+  const next = path.join(dataDir, 'veyora'), prev = path.join(dataDir, 'veyra');
+  if (!fs.existsSync(next) && fs.existsSync(prev)) {
+    try { fs.renameSync(prev, next); } catch { return prev; }
+  }
+  return next;
+}
+function routinesFile(dataDir) { return path.join(veyoraDataDir(dataDir), 'routines.json'); }
 function load(dataDir) {
   try {
     const v = JSON.parse(fs.readFileSync(routinesFile(dataDir), 'utf8'));
@@ -56,7 +66,8 @@ function sanitizeEvery(value) {
   if (!Number.isFinite(n)) return 60;
   return Math.max(MIN_EVERY, Math.min(MAX_EVERY, n));
 }
-function sanitizeAgent(value) { const s = String(value == null ? '' : value).trim(); return AGENT_ID.test(s) ? s : 'veyra'; }
+// Legacy agent id: records saved before the rename point at 'veyra'.
+function sanitizeAgent(value) { const s = String(value == null ? '' : value).trim(); if (s === 'veyra') return 'veyora'; return AGENT_ID.test(s) ? s : 'veyora'; }
 function sanitizeSkill(value) { const s = String(value == null ? '' : value).trim(); return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(s) ? s : ''; }
 function sanitizeDeliver(value) { const s = String(value == null ? '' : value).trim(); return DELIVER.has(s) ? s : 'none'; }
 function sanitizeEmail(value) {
@@ -101,7 +112,7 @@ function nextRun(r, now = Date.now()) {
 function publicRoutine(r, now = Date.now()) {
   return {
     id: r.id, name: r.name, prompt: r.prompt, freq: r.freq, time: r.time || '09:00', weekday: r.weekday == null ? 1 : r.weekday,
-    everyMinutes: r.everyMinutes || 60, runAt: r.runAt || null, enabled: !!r.enabled, agent: r.agent || 'veyra', skill: r.skill || '',
+    everyMinutes: r.everyMinutes || 60, runAt: r.runAt || null, enabled: !!r.enabled, agent: sanitizeAgent(r.agent), skill: r.skill || '',
     deliver: r.deliver || 'none', deliverTo: r.deliverTo || '',
     createdAt: r.createdAt || 0, updatedAt: r.updatedAt || 0,
     lastRun: r.lastRun || null, lastOutput: r.lastOutput || '', lastError: r.lastError || '', lastStatus: r.lastStatus || '',

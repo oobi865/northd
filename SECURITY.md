@@ -24,7 +24,7 @@ possible, a minimal reproduction.
 ## Supported versions
 Security fixes are applied to the current `main` branch.
 
-## Email (Veyra Mail)
+## Email (Veyora Mail)
 - Email is sent only from a domain you own. Consumer mailbox domains
   (gmail.com, hotmail.com, outlook.com, yahoo.com, icloud.com, proton.me, …)
   are refused with `domainError: "consumer_domain"`.
@@ -39,10 +39,10 @@ Security fixes are applied to the current `main` branch.
 - Each computer's files live under `DATA_DIR/computers/<id>/workspace`; path
   traversal outside it is rejected. Commands still run as the server user on
   the host — same trust model as `/api/cloud/run`.
-## Veyra agents
-- Agents are stored under `DATA_DIR/veyra/agents/<id>/`; ids must match
+## Veyora agents
+- Agents are stored under `DATA_DIR/veyora/agents/<id>/`; ids must match
   `^[a-z0-9][a-z0-9_-]{0,63}$`, so path traversal is rejected with `400`.
-- Built-in agents (`veyra`, `scout`, `scribe`) can be edited but not deleted
+- Built-in agents (`veyora`, `scout`, `scribe`) can be edited but not deleted
   (`403 builtin_agent`). Agents created by a signed-in user belong to that
   username; other visitors get `403 forbidden` on edit and delete. On a local
   (unsigned) deployment all agents are owned by `local`.
@@ -64,13 +64,13 @@ Security fixes are applied to the current `main` branch.
   preview endpoint never returns them. Sending requires `confirm: true`
   (`428` otherwise). The `wa.me` link contains only the recipient number and
   the message the user typed.
-## Veyra routines, skills and approvals
-- Routines live in `DATA_DIR/veyra/routines.json` and skills in
-  `DATA_DIR/veyra/skills.json`; names/prompts/steps are length-capped and
+## Veyora routines, skills and approvals
+- Routines live in `DATA_DIR/veyora/routines.json` and skills in
+  `DATA_DIR/veyora/skills.json`; names/prompts/steps are length-capped and
   control characters stripped. Routine prompts run as the named agent with
   that agent's identity, memory and skills; they never receive credentials.
   The runner is disabled with `NORTHD_ROUTINE_RUNNER=0`.
-- Approval rules live in `DATA_DIR/veyra/approvals.json`. Defaults are
+- Approval rules live in `DATA_DIR/veyora/approvals.json`. Defaults are
   `auto` (the existing confirmations still apply); `ask` makes the action
   endpoint return `428 approval_required` and queue the request instead of
   acting. Queued payloads drop `token` and `approvalId`, pending requests

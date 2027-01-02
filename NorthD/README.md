@@ -2,7 +2,7 @@
 
 A desktop-first browser with AI built in — designed like a piece of art, not a template.
 
-NorthD is a Chromium-based web experience with 13 custom themes, six painted canvas backdrops, a motion-driven new tab, and a sidebar that gives you ClickGPT (page chat), Veyra (browser agent), and a real terminal — all in one window.
+NorthD is a Chromium-based web experience with 13 custom themes, six painted canvas backdrops, a motion-driven new tab, and a sidebar that gives you ClickGPT (page chat), Veyora (browser agent), and a real terminal — all in one window.
 
 ## Features
 
@@ -11,7 +11,7 @@ NorthD is a Chromium-based web experience with 13 custom themes, six painted can
 - **6 painted backdrops** — Mona Lisa, First Light, Ember, Abyss, Bloom, Aurora — plus your own image.
 - **10 hand-drawn SVG icons** instead of unicode glyphs.
 - **Motion as craft** — named keyframes, staged new-tab entrance, modals scale in, toasts slide. All respects the in-app Animations toggle and `prefers-reduced-motion`.
-- **AI sidebar** — ClickGPT for page conversation, Veyra for browsing tasks with permissions, and a Terminal that runs commands on the host machine.
+- **AI sidebar** — ClickGPT for page conversation, Veyora for browsing tasks with permissions, and a Terminal that runs commands on the host machine.
 - **Sandboxed web** — pages render in a sandboxed iframe. Logins, cookies, and payments are not available in the preview.
 - **Battle banner** — "NorthD vs ChatGPT Atlas: the search engine is Chromium, and NorthD wins by design."
 

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Language + voice catalogue for Veyra outbound calls.
+ * Language + voice catalogue for Veyora outbound calls.
  *
  * Every locale and voice below is taken from Twilio's <Say> voice table
  * (https://www.twilio.com/docs/voice/twiml/say/text-speech, Text-to-Speech).

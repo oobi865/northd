@@ -1,15 +1,32 @@
 # Changelog
 ## Unreleased
-- Veyra calls: sounds + per-agent call voices.
+- **Rename: Veyra -> Veyora** across the app, server, docs and tests.
+  - Every persona string, DOM id, CSS class, function, route, storage key,
+    folder and test suite now says Veyora: `NorthD/veyora-ui.js`,
+    `NorthD/veyora-browser.js`, `NorthD/veyora.css`, `NorthD/veyora-logo.svg`,
+    `NorthD/veyora/` (identity/soul/memory + agents), `/api/veyora/*`,
+    `northd.veyoraAgent`, `DATA_DIR/veyora/*` and
+    `tests/veyora_ops_core.test.mjs`.
+  - Backward compatibility kept: `/api/veyra/*` still resolves to the same
+    handlers (path rewrite at the top of the request handler) and
+    `/api/status` keeps a `veyra` copy of the `veyora` block. The app reads
+    `localStorage['northd.veyraAgent']` when the new key is empty and maps the
+    old default agent id `veyra` -> `veyora`. `DATA_DIR/veyra` is moved to
+    `DATA_DIR/veyora` once so existing agents (with their memory), routines,
+    skills and approvals carry over; a legacy agent id or mail local part
+    `veyra` is treated as `veyora`.
+  - Tests: +5 `agent_core` (41 -> 46), +3 `server_endpoints` (201 -> 204),
+    +1 `ui` (196 -> 197) -> 774 checks across the same ten suites.
+- Veyora calls: sounds + per-agent call voices.
   - **Call sounds** (`NorthD/app.js`, WebAudio, no audio files): dial tone on
     send, repeating ring while the call is queued/ringing, answer chirp when
     it goes `in-progress`, end tone on completion or hang-up, error buzz on
-    failure. A `Sounds on/off` toggle (`#veyraCallSound`) in the Outgoing call
+    failure. A `Sounds on/off` toggle (`#veyoraCallSound`) in the Outgoing call
     panel persists in `localStorage` (`northd.callSound`).
   - **Per-agent call voice**: agents store `voice` + `language`
     (`server/agent-core.js`, sanitized; saved via
-    `POST /api/veyra/agents/:id/update`, accepted on create, returned in
-    `GET /api/veyra/agents`). `POST /api/calls` (preview, dial and approved
+    `POST /api/veyora/agents/:id/update`, accepted on create, returned in
+    `GET /api/veyora/agents`). `POST /api/calls` (preview, dial and approved
     calls) uses the agent's saved voice/language whenever the request leaves
     them unset or `auto`; explicit request values still win
     (`server/server.js` `applyAgentCallDefaults`). The agent editor has
@@ -23,38 +40,38 @@
     for the detected language's default voice.
   - Tests: +4 `call_core` (109 → 113), +10 `server_endpoints` (191 → 201),
     +6 `ui` (190 → 196) → 771 checks.
-- Veyra parity pass against Grok Bot and Hermes Agent — routines, skills,
+- Veyora parity pass against Grok Bot and Hermes Agent — routines, skills,
   approvals and read-aloud:
-  - **Routines** (`server/routine-core.js`, `DATA_DIR/veyra/routines.json`):
+  - **Routines** (`server/routine-core.js`, `DATA_DIR/veyora/routines.json`):
     server-side scheduled prompts (manual, once, daily, weekly, every N
     minutes) that run while NorthD is closed via a 20-second runner
     (`startRoutineRunner`, `NORTHD_ROUTINE_RUNNER=0` disables it), with
-    per-routine agent, optional skill, optional email delivery through Veyra
+    per-routine agent, optional skill, optional email delivery through Veyora
     Mail, run-now, last output/error, and memory write-back. API:
-    `GET/POST /api/veyra/routines`, `POST /api/veyra/routines/:id/update`,
-    `DELETE /api/veyra/routines/:id`, `POST /api/veyra/routines/:id/run`.
-  - **Skills** (`server/skill-core.js`, `DATA_DIR/veyra/skills.json`):
+    `GET/POST /api/veyora/routines`, `POST /api/veyora/routines/:id/update`,
+    `DELETE /api/veyora/routines/:id`, `POST /api/veyora/routines/:id/run`.
+  - **Skills** (`server/skill-core.js`, `DATA_DIR/veyora/skills.json`):
     per-agent saved procedures (unique slug id, name, description, steps)
-    injected into `POST /api/chat` when it carries `agent`, into the Veyra
-    run prompt, and into routines. API: `GET/POST /api/veyra/skills`,
-    `POST /api/veyra/skills/:id/update`, `DELETE /api/veyra/skills/:id`.
-  - **Approvals** (`server/approval-core.js`, `DATA_DIR/veyra/approvals.json`):
+    injected into `POST /api/chat` when it carries `agent`, into the Veyora
+    run prompt, and into routines. API: `GET/POST /api/veyora/skills`,
+    `POST /api/veyora/skills/:id/update`, `DELETE /api/veyora/skills/:id`.
+  - **Approvals** (`server/approval-core.js`, `DATA_DIR/veyora/approvals.json`):
     per-action rules (`call`, `mail`, `whatsapp`, `buy_number`,
     `release_number`, `shell`; default `auto`, opt-in `ask`) and a pending
     queue. With `ask`, the action endpoint returns `428 approval_required`
     instead of acting; approve runs the queued payload once through the same
     core and returns its real result, deny discards it; 30-minute expiry,
     tokens stripped, `409 already_decided` on a second decision. API:
-    `GET /api/veyra/approvals`, `POST /api/veyra/approvals/rules`,
-    `POST /api/veyra/approvals/:id/approve|deny`,
-    `POST /api/veyra/approvals/clear`. `/api/status` adds
-    `veyra:{routines, skills, pendingApprovals, approvalRules}`.
-  - **UI**: Read aloud button (`#veyraReadAloud`), Approvals card (rule
+    `GET /api/veyora/approvals`, `POST /api/veyora/approvals/rules`,
+    `POST /api/veyora/approvals/:id/approve|deny`,
+    `POST /api/veyora/approvals/clear`. `/api/status` adds
+    `veyora:{routines, skills, pendingApprovals, approvalRules}`.
+  - **UI**: Read aloud button (`#veyoraReadAloud`), Approvals card (rule
     selects per action + pending cards with Approve/Deny), Routines card
     (list with schedule, last output, Run now / Edit / Pause / Delete, and a
     create/edit modal), skills section in the agent editor, and 428 handling
     in call, mail, WhatsApp, number buy/release and cloud-run flows.
-  - Tests: new `tests/veyra_ops_core.test.mjs` (82), +68 in
+  - Tests: new `tests/veyora_ops_core.test.mjs` (82), +68 in
     `server_endpoints` (123 → 191, with a mock model + mock Twilio server for
     routine runs, skills-in-prompt and approval flows), +35 in `ui`
     (152 → 187) → 742 checks across ten suites (557 before this wave).
@@ -75,8 +92,8 @@
   fix and billing link). `server/server.js` caches health 45 s, exposes it on
   `GET /api/calls/numbers` and `GET /api/calls/status` (`health`, `healthy`,
   `problem`), spreads `billing` onto error responses and invalidates the
-  cache after a billing failure. UI: the call card and **Your Veyra number**
-  show an error/warning box (`#veyraCallProblem`, `#veyraNumHealth`) with the
+  cache after a billing failure. UI: the call card and **Your Veyora number**
+  show an error/warning box (`#veyoraCallProblem`, `#veyoraNumHealth`) with the
   exact problem, the fix and an "Open Twilio Console" link; states are
   "Twilio needed", "Twilio account is suspended", "No balance left", "Trial
   account", "Low balance", "Twilio rejected the credentials", "Twilio did
@@ -87,25 +104,25 @@
   end-to-end mock Twilio server), +12 in `ui` → 557 checks across nine
   suites. Verified in headless Chromium against the mock (22/22 checks, no
   JS console errors).
-- Veyra agents anyone can create (and Veyra can create too): new
-  `server/agent-core.js` stores agents in `DATA_DIR/veyra/agents/<id>/`
-  (seeded with built-ins Veyra, Scout, Scribe; never written into the repo).
+- Veyora agents anyone can create (and Veyora can create too): new
+  `server/agent-core.js` stores agents in `DATA_DIR/veyora/agents/<id>/`
+  (seeded with built-ins Veyora, Scout, Scribe; never written into the repo).
   Agents record `owner` (signed-in username or `local`), `creator`
-  (`user`/`veyra`/`builtin`), description and timestamps. New/updated API:
-  `POST /api/veyra/agents` (optional id → auto-unique slug, persona,
-  description, `201`), `POST /api/veyra/agents/:id/update`,
-  `DELETE /api/veyra/agents/:id` (built-ins `403 builtin_agent`), ownership
+  (`user`/`veyora`/`builtin`), description and timestamps. New/updated API:
+  `POST /api/veyora/agents` (optional id → auto-unique slug, persona,
+  description, `201`), `POST /api/veyora/agents/:id/update`,
+  `DELETE /api/veyora/agents/:id` (built-ins `403 builtin_agent`), ownership
   checks (`403 forbidden`), rate limits. UI: a visible Agent bar under the
-  Veyra header (select, Edit, **+ New agent**), richer create modal (name, id,
+  Veyora header (select, Edit, **+ New agent**), richer create modal (name, id,
   description, persona), editor shows creator and a Delete button for
   user-created agents. ClickGPT: `/agents`, `/agent create <name> | <persona>`,
-  `!agents`, `!agent create …`, `!newagent …`; the Veyra task box understands
+  `!agents`, `!agent create …`, `!newagent …`; the Veyora task box understands
   `create an agent named Tutor that …`. Auth and poll stores now respect
   `NORTHD_DATA_DIR`.
-- Real Veyra phone number: buy a real Twilio number in the Veyra tab (**Your
-  Veyra number**, or `/number`): search by country/area code, **Buy** (confirm
+- Real Veyora phone number: buy a real Twilio number in the Veyora tab (**Your
+  Veyora number**, or `/number`): search by country/area code, **Buy** (confirm
   — Twilio bills your account), **Release** (confirm). The bought number is
-  saved in `DATA_DIR/numbers.json` and becomes Veyra's caller ID when
+  saved in `DATA_DIR/numbers.json` and becomes Veyora's caller ID when
   `TWILIO_FROM_NUMBER` is unset. Endpoints: `GET /api/calls/numbers`,
   `POST /api/calls/numbers/search`, `POST /api/calls/numbers/buy`,
   `POST /api/calls/numbers/release`.
@@ -115,18 +132,18 @@
   message ready (no API key), or sends directly through the WhatsApp Cloud
   API when `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` are set. Endpoints:
   `POST /api/whatsapp/preview`, `POST /api/whatsapp/send`.
-- Veyra Mail (own domain only): Veyra can now send email from a mailbox on a
-  domain you own — default `veyra@northd.email` — never gmail.com, hotmail.com
+- Veyora Mail (own domain only): Veyora can now send email from a mailbox on a
+  domain you own — default `veyora@northd.email` — never gmail.com, hotmail.com
   or another consumer mailbox (refused with `consumer_domain`). New
   `server/mail-core.js` with validation (max 5 recipients, subject ≤200, body
   ≤20,000), Resend transport (`RESEND_API_KEY`) and zero-dependency SMTP
   transport (`SMTP_HOST/PORT/USER/PASS/SECURE/TLS`, STARTTLS, AUTH LOGIN,
-  UTF-8 MIME), per-agent sender mailboxes (`veyra@…`, `support@…`). New
+  UTF-8 MIME), per-agent sender mailboxes (`veyora@…`, `support@…`). New
   endpoints: `GET /api/mail/status`, `GET /api/mail`, `POST /api/mail`
   (`preview:true`, then `confirm:true`; 428 without confirmation; 503
   `mail_not_configured` with missing vars), `POST /api/mail/inbound` (optional
-  `NORTHD_MAIL_WEBHOOK_SECRET`), `POST /api/mail/clear`. Veyra tab has a
-  **Veyra Mail** card (to, subject, message, Draft with Veyra, Send, Refresh,
+  `NORTHD_MAIL_WEBHOOK_SECRET`), `POST /api/mail/clear`. Veyora tab has a
+  **Veyora Mail** card (to, subject, message, Draft with Veyora, Send, Refresh,
   Clear history) and the task box understands `/mail name@example.com Subject
   | Message`; `/mail` and `!mail` open the card. History lives in
   `DATA_DIR/mail.json`.
@@ -153,22 +170,22 @@
   cloud computers), UI tests to 109, command tests to 20 (344 total). CI
   syntax-checks the new files, greps the new routes and runs both new suites.
 
-- Veyra outgoing calls: Outgoing call card in the Veyra panel plus `/call
+- Veyora outgoing calls: Outgoing call card in the Veyora panel plus `/call
   +<number> <message>` (and "call +<number> say …") in the task box. Server
   endpoints `/api/calls`, `/api/calls/status`, `/api/calls/end` use Twilio when
   `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` are set;
   unconfigured servers return 503 and never fake a call. Every call requires
   confirmation; history masks numbers; optional webhook mode via
   `TWILIO_TWIML_URL`.
-- Veyra calls, smarter: Arabic messages are detected automatically and spoken
+- Veyora calls, smarter: Arabic messages are detected automatically and spoken
   with `Polly.Zeina` (`arb`); default English voice moved from the retired
   Twilio `alice` to `Polly.Joanna`. New voice picker with presets (English
   Joanna/Matthew, Arabic Zeina, Gulf Arabic Hala/Zayd `ar-AE`). **Draft with
-  Veyra** writes a short spoken message from the task text. **Refresh** and
+  Veyora** writes a short spoken message from the task text. **Refresh** and
   automatic polling update live status, duration and answeredBy
   (`POST /api/calls/refresh`), and **Clear history** empties the log
   (`POST /api/calls/clear`). `Ctrl/⌘+Enter` places a call.
-- Veyra calls, all languages: new `server/call-languages.js` catalogue with
+- Veyora calls, all languages: new `server/call-languages.js` catalogue with
   all 65 Twilio `<Say>` locales and 272 verified Polly/Google voices (default
   voice per locale). Auto-detection now covers Arabic, Japanese, Korean,
   Chinese, Hebrew, Russian, Hindi/Bengali/Punjabi/Gujarati/Tamil/Telugu/
@@ -179,7 +196,7 @@
   to Twilio locales. Voices are validated against the chosen locale so a
   mismatched voice falls back to that locale's default instead of failing
   `<Say>`. The call card now has **Language** and **Voice** selectors (Voice
-  lists every Twilio voice for the chosen language) and **Draft with Veyra**
+  lists every Twilio voice for the chosen language) and **Draft with Veyora**
   writes in the selected language.
 - Codespaces: devcontainer now uses Node 22, binds 0.0.0.0, forwards port 8787
   publicly, and waits for the server on attach. Server defaults to 0.0.0.0
@@ -191,13 +208,13 @@
 - Tests: new `tests/call_core.test.mjs`, plus call/SSRF checks in server and UI
   tests; CI runs all suites and syntax-checks new files.
 
-- Veyra logo: new 24x24 16-bit pixel-art "V with wings" SVG (purple V,
-  cyan wing tips, dark outline), used in the Veyra panel header (large) and
-  the toolbar Veyra button (icon).
+- Veyora logo: new 24x24 16-bit pixel-art "V with wings" SVG (purple V,
+  cyan wing tips, dark outline), used in the Veyora panel header (large) and
+  the toolbar Veyora button (icon).
 
-- Default sidebar tab is now Veyra (DEFAULT_UI.sidebarTab='veyra'); startup
-  applies ui.sidebarTab instead of forcing Computer; Veyra tab+panel active in
-  the markup. Veyra sits next to ClickGPT in the toolbar. Quick slash-commands
+- Default sidebar tab is now Veyora (DEFAULT_UI.sidebarTab='veyora'); startup
+  applies ui.sidebarTab instead of forcing Computer; Veyora tab+panel active in
+  the markup. Veyora sits next to ClickGPT in the toolbar. Quick slash-commands
   still open ClickGPT by design.
 
 - Wallpapers: add Olive, Coral, Azure, Plum, Mint, Sand (30 total).
@@ -236,7 +253,7 @@
   Replit, Cursor, Notion AI, Amazon Q, Apple Intelligence, OpenRouter, MiniMax).
 
 ### Added
-- Toolbar: Veyra and ClickGPT buttons plus an AI apps launcher (dropdown of
+- Toolbar: Veyora and ClickGPT buttons plus an AI apps launcher (dropdown of
   famous-company AI apps: ChatGPT, Claude, Gemini, Grok, Perplexity, Copilot,
   DeepSeek, Meta AI, Le Chat, Qwen).
 - A second search-like bar in the navbar with a Settings button and Go.
@@ -263,13 +280,13 @@ Keep a Changelog and this project uses semantic versioning.
   kill, plus machine-type availability (Linux/macOS/Windows, Windows refused
   when PowerShell is absent).
 - A **Computer** tab in the NorthD sidebar for VMs and one-shot commands.
-- Cloud-computer access from ClickGPT (quick action) and Veyra (permission +
+- Cloud-computer access from ClickGPT (quick action) and Veyora (permission +
   code-block/`run:` command execution folded into the answer).
 - A searchable **command palette** (`⌘K` / `Ctrl+K`) with 14 commands, arrow
   navigation and live filtering.
 
 ### Changed
-- README: cloud computer docs, Veyra behavior, positioning section, verification.
+- README: cloud computer docs, Veyora behavior, positioning section, verification.
 - Settings: corrected the "computer control disabled" note to describe the
   real cloud-computer integration.
 
@@ -277,7 +294,7 @@ Keep a Changelog and this project uses semantic versioning.
 
 ### Added
 - NorthD browser: tabs, new tab, private tabs, history/back-forward, bookmarks,
-  downloads, profiles, five tiers, ClickGPT, Veyra (fetch/analyze), split
+  downloads, profiles, five tiers, ClickGPT, Veyora (fetch/analyze), split
   screen, 13 themes, AI themes, painted hero backdrop, easter eggs (Konami,
   address-bar banner).
 - AhmadGPT assistant app.

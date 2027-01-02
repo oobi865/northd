@@ -1,8 +1,8 @@
-/* NorthD/veyra-ui.js — reorganizes the Veyra panel and cleans up its log.
+/* NorthD/veyora-ui.js — reorganizes the Veyora panel and cleans up its log.
    Moves the existing nodes (same IDs, same listeners), so app.js keeps working. */
 (function () {
   'use strict';
-  var panel = document.getElementById('panel-veyra');
+  var panel = document.getElementById('panel-veyora');
   if (!panel || panel.dataset.vx) return;
   panel.dataset.vx = '1';
   panel.classList.add('vx');
@@ -20,15 +20,15 @@
 
   // Header: logo + name. The badge and tagline said nothing.
   var head = panel.querySelector('.nd-panel-head');
-  panel.querySelectorAll('.veyra-tagline, .nd-panel-head .badge').forEach(function (n) { n.remove(); });
+  panel.querySelectorAll('.veyora-tagline, .nd-panel-head .badge').forEach(function (n) { n.remove(); });
   var tag = document.querySelector('.nt-tag');
   if (tag && /intelligent companion/i.test(tag.textContent)) tag.textContent = 'A browser with an agent that reads pages and runs commands.';
 
-  var task = $('veyraTask');
-  var cu = $('veyraComputerUse');
-  var run = $('veyraRun'), stop = $('veyraStop'), mic = $('veyraMic');
-  var steer = $('veyraSteer'), setSteer = $('veyraSetSteer'), pause = $('veyraPause');
-  var activity = $('veyraActivity'), output = $('veyraOutput');
+  var task = $('veyoraTask');
+  var cu = $('veyoraComputerUse');
+  var run = $('veyoraRun'), stop = $('veyoraStop'), mic = $('veyoraMic');
+  var steer = $('veyoraSteer'), setSteer = $('veyoraSetSteer'), pause = $('veyoraPause');
+  var activity = $('veyoraActivity'), output = $('veyoraOutput');
   if (!task || !run || !activity || !output) return;
 
   // Mode switch: two plain choices instead of six toggles.
@@ -41,8 +41,8 @@
     cmd: 'Describe a job for the shell, e.g. "Which Node version does this repo need, and is it installed?"',
   };
   var HINT = {
-    web: 'Veyra fetches one page (or searches), reads it, and answers. /call +<number> <message> places an outgoing call after you confirm.',
-    cmd: 'Veyra runs commands one at a time, reads the output, and stops when it has the answer. You see every command.',
+    web: 'Veyora fetches one page (or searches), reads it, and answers. /call +<number> <message> places an outgoing call after you confirm.',
+    cmd: 'Veyora runs commands one at a time, reads the output, and stops when it has the answer. You see every command.',
   };
   function paintMode() {
     var m = cu && cu.checked ? 'cmd' : 'web';
@@ -74,34 +74,34 @@
 
   // Steer only matters mid-run; CSS shows it while Stop is visible.
   var live = el('div', 'vx-live');
-  if (steer) { steer.placeholder = 'Tell Veyra something mid-run…'; live.appendChild(steer); }
+  if (steer) { steer.placeholder = 'Tell Veyora something mid-run…'; live.appendChild(steer); }
   if (setSteer) { setSteer.textContent = 'Send'; live.appendChild(setSteer); }
   if (steer && setSteer) steer.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); setSteer.click(); } });
 
   // Everything else goes under Options, with names that say what they do.
   var opts = el('details', 'vx-opts', '<summary>Options</summary>');
   // Agent bar stays visible right under the header: pick, edit, or create one.
-  var agentRow = $('veyraAgentSelect') && $('veyraAgentSelect').closest('.row');
+  var agentRow = $('veyoraAgentSelect') && $('veyoraAgentSelect').closest('.row');
   if (agentRow) {
     agentRow.classList.add('vx-agent');
     var bar = el('div', 'vx-agentbar');
     var lab = el('label', 'vx-agentlab', 'Agent');
-    lab.setAttribute('for', 'veyraAgentSelect');
+    lab.setAttribute('for', 'veyoraAgentSelect');
     agentRow.querySelector('label') && agentRow.querySelector('label').remove();
     agentRow.insertBefore(lab, agentRow.firstChild);
     bar.appendChild(agentRow);
     if (head && head.nextSibling) panel.insertBefore(bar, head.nextSibling); else panel.insertBefore(bar, panel.firstChild);
   }
-  relabel('veyraSandbox', 'Run commands in a Docker container', 'Off = commands run on your real machine');
-  relabel('veyraComputer', 'Run commands written in the task', 'Web mode: a ```block``` or run: line gets executed first');
-  relabel('veyraPlan', 'Show a checklist', 'Web mode only');
-  relabel('veyraBrowse', 'Fetch pages');
-  relabel('veyraAI', 'Use the model');
-  ['veyraSandbox', 'veyraComputer', 'veyraPlan', 'veyraBrowse', 'veyraAI'].forEach(function (id) { var l = labelOf($(id)); if (l) opts.appendChild(l); });
-  var forms = labelOf($('veyraForms')); if (forms) forms.remove(); // disabled, never worked here
+  relabel('veyoraSandbox', 'Run commands in a Docker container', 'Off = commands run on your real machine');
+  relabel('veyoraComputer', 'Run commands written in the task', 'Web mode: a ```block``` or run: line gets executed first');
+  relabel('veyoraPlan', 'Show a checklist', 'Web mode only');
+  relabel('veyoraBrowse', 'Fetch pages');
+  relabel('veyoraAI', 'Use the model');
+  ['veyoraSandbox', 'veyoraComputer', 'veyoraPlan', 'veyoraBrowse', 'veyoraAI'].forEach(function (id) { var l = labelOf($(id)); if (l) opts.appendChild(l); });
+  var forms = labelOf($('veyoraForms')); if (forms) forms.remove(); // disabled, never worked here
   if (cu) { var cuLab = labelOf(cu); if (cuLab) cuLab.hidden = true; } // replaced by the mode switch
   var permBlock = panel.querySelector('.perm-block'); if (permBlock) permBlock.remove();
-  var cloudBtn = $('openCloudVeyra');
+  var cloudBtn = $('openCloudVeyora');
   if (cloudBtn) { cloudBtn.textContent = 'Open the Computer tab'; cloudBtn.className = 'vx-link'; opts.appendChild(cloudBtn); }
   panel.querySelectorAll(':scope > .nd-quick-actions').forEach(function (n) { if (!n.children.length) n.remove(); });
 
@@ -109,8 +109,8 @@
   var stepsHead = el('div', 'vx-steps-head', 'Steps');
   activity.classList.add('vx-steps');
   output.classList.add('vx-answer');
-  var callBox = $('veyraCall');
-  var mailBox = $('veyraMail');
+  var callBox = $('veyoraCall');
+  var mailBox = $('veyoraMail');
 
   // Rebuild order.
   var order = [mode, modeHint, taskWrap, actions, live, output, callBox, mailBox, stepsHead, activity, opts];

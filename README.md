@@ -76,8 +76,8 @@ Implemented:
 - Profiles with separate data (`northd.data.<profileId>`).
 - Five tiers with model access, feature gates and per-hour request counters. Switching is a local prototype control; pricing/purchase is not implemented.
 - ClickGPT sidebar with model picker, conversation history, page context, summarize-page, selection ask.
-- Veyra: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController, and cloud-computer command execution (see below). When the Cloud computer permission is on and the task contains a code block or a `run:`/`execute:`/`cmd:` command, Veyra runs it on the server host and folds the output into its answer.
-- Veyra outgoing calls: an **Outgoing call** card in the Veyra panel (phone in
+- Veyora: task input, browse/AI permissions, fetch (URL or search fallback), analyze, activity log, STOP via AbortController, and cloud-computer command execution (see below). When the Cloud computer permission is on and the task contains a code block or a `run:`/`execute:`/`cmd:` command, Veyora runs it on the server host and folds the output into its answer.
+- Veyora outgoing calls: an **Outgoing call** card in the Veyora panel (phone in
   international format + message) and `/call +966501234567 <message>` in the
   task box. All 65 Twilio `<Say>` languages are supported: the language is
   detected from the message (Arabic, Japanese, Korean, Chinese, Hebrew, Russian,
@@ -86,7 +86,7 @@ Implemented:
   Twilio-verified voice for that locale (`Polly.Joanna` en-US, `Polly.Zeina`
   Arabic, `Polly.Hala-Neural`/`Polly.Zayd-Neural` Gulf Arabic, …). Pick a
   language and voice from the card's two selectors, or leave them on Auto.
-  **Draft with Veyra** writes the spoken message in that language from your
+  **Draft with Veyora** writes the spoken message in that language from your
   notes, **Refresh** and live polling pull status/duration from Twilio, and
   **Clear history** empties the log. Every call shows a confirmation with the
   number, caller ID, voice and exact message before dialing. Real calls go
@@ -94,22 +94,22 @@ Implemented:
   `TWILIO_FROM_NUMBER` are set; otherwise the UI says it is not configured and
   nothing is dialed. Call history stores masked numbers only. See
   `docs/API.md`.
-- Veyra routines (Grok Bot / Hermes parity): scheduled prompts that run on the
+- Veyora routines (Grok Bot / Hermes parity): scheduled prompts that run on the
   **server** — `server/routine-core.js` stores them in
-  `DATA_DIR/veyra/routines.json` and a 20-second background runner
+  `DATA_DIR/veyora/routines.json` and a 20-second background runner
   (`startRoutineRunner`, off with `NORTHD_ROUTINE_RUNNER=0`) fires them while
   NorthD is closed. Frequencies: manual, once at a date/time, daily, weekly,
   every N minutes. Each routine names an agent (its identity, soul, memory and
   skills become the system prompt), can attach a saved skill, and can email
-  the result through Veyra Mail. The Veyra panel's **Routines** card lists
+  the result through Veyora Mail. The Veyora panel's **Routines** card lists
   them with next run, last output/error, **Run now**, Edit, Pause and Delete.
   Results are appended to the agent's `memory.md`.
-- Veyra skills: saved procedures per agent (`server/skill-core.js`,
-  `DATA_DIR/veyra/skills.json`, unique slug ids, 60-char names, 8,000-char
+- Veyora skills: saved procedures per agent (`server/skill-core.js`,
+  `DATA_DIR/veyora/skills.json`, unique slug ids, 60-char names, 8,000-char
   steps). Added/deleted in the agent editor, and injected into the prompt of
-  `POST /api/chat` when it carries `agent`, into the Veyra run prompt, and
+  `POST /api/chat` when it carries `agent`, into the Veyora run prompt, and
   into routines that run as that agent.
-- Veyra approvals: per-action rules — **Phone calls, Email, WhatsApp
+- Veyora approvals: per-action rules — **Phone calls, Email, WhatsApp
   messages, Buying a number, Releasing a number, Shell commands** — each set
   to *Allow automatically* (the default) or *Ask first*. With *Ask first* the
   action endpoint returns `428 {code:"approval_required", approval}` instead
@@ -120,7 +120,7 @@ Implemented:
   decision on the same request returns `409 already_decided`. The UI hands
   every 428 (call, mail, WhatsApp, number buy/release, cloud run, cloud
   computer) to the approval queue automatically.
-- **Read aloud** for Veyra's answer (`#veyraReadAloud`) uses the browser's
+- **Read aloud** for Veyora's answer (`#veyoraReadAloud`) uses the browser's
   speech synthesis in the device language and stops when a new run starts.
 - Split screen with its own address bar.
 - Theme presets (Liquid Blue, Midnight, Galaxy, Aqua, Gold, Cyber), custom accent, font, wallpaper upload (Pro/Ultra), animations, sidebar position, AI-generated themes (provider required).
@@ -133,7 +133,7 @@ Not implemented in this build: a real browser engine/tab groups/sync, extension 
 NorthD can run commands on the machine hosting the server and keep persistent
 "virtual machines" (PTY sessions) open between runs. The UI lives behind a new
 **Computer** tab in the sidebar, and is reachable from both ClickGPT
-("Cloud computer" quick action) and Veyra ("Use cloud computer" / the cloud
+("Cloud computer" quick action) and Veyora ("Use cloud computer" / the cloud
 permission).
 
 - **Run a command now** — one-shot, returns stdout/stderr, exit code, and a
@@ -143,7 +143,7 @@ permission).
   `linux` (bash), `mac` (zsh) and `windows` (powershell). A type is marked
   unavailable when its shell is not installed on the host, and creation fails
   loudly rather than pretending a Windows machine exists on a Linux host.
-- **Veyra integration** — with the Cloud computer permission enabled, a task
+- **Veyora integration** — with the Cloud computer permission enabled, a task
   containing a fenced code block or a `run:`/`execute:`/`cmd:` line has that
   command executed in the cloud computer before the page analysis, and the
   output is appended to the model's context.
@@ -187,14 +187,14 @@ default 15 s cap (max 120 s) and a 200 KB output cap. Cloud computers are host
 shells in isolated workspace directories (not containers); the API reports
 whether Docker is present.
 
-## Veyra Mail (own-domain email)
+## Veyora Mail (own-domain email)
 
-Veyra can send email from a mailbox on a domain **you own** — never from
+Veyora can send email from a mailbox on a domain **you own** — never from
 gmail.com, hotmail.com or any other consumer mailbox. Those domains are
 refused as a sender domain (`consumer_domain`), both in the server and in the
-UI. The default address is `veyra@northd.email` (override with
+UI. The default address is `veyora@northd.email` (override with
 `NORTHD_MAIL_DOMAIN` and `NORTHD_MAIL_LOCAL`). Each agent sends from its own
-mailbox on that domain (`veyra@…`, `support@…`).
+mailbox on that domain (`veyora@…`, `support@…`).
 
 Setup (pick one provider):
 
@@ -208,50 +208,50 @@ Setup (pick one provider):
 Without a provider every send returns `503 mail_not_configured` with the
 missing env vars; nothing is faked.
 
-In the Veyra tab use the **Veyra Mail** card (to, subject, message, **Draft
-with Veyra**, **Send**, **Refresh**, **Clear history**) or type in the task
+In the Veyora tab use the **Veyora Mail** card (to, subject, message, **Draft
+with Veyora**, **Send**, **Refresh**, **Clear history**) or type in the task
 box:
 
 ```text
 /mail friend@example.com Class reminder | Don't forget class starts at 6:30 PM.
 ```
 
-Every send shows a confirmation with the exact sender (`Veyra
-<veyra@yourdomain.com>`), recipients and subject first; nothing goes out until
+Every send shows a confirmation with the exact sender (`Veyora
+<veyora@yourdomain.com>`), recipients and subject first; nothing goes out until
 you approve. History is stored in `DATA_DIR/mail.json`; incoming mail can be
 posted to `POST /api/mail/inbound` (protect it with
 `NORTHD_MAIL_WEBHOOK_SECRET`). Full endpoint reference in
 [`docs/API.md`](docs/API.md).
 
-## Veyra agents (people and Veyra can create them)
-Every Veyra agent is its own folder with `identity.md`, `soul.md` and
-`memory.md`. Built-ins are seeded on first run: **Veyra** (default), **Scout**
+## Veyora agents (people and Veyora can create them)
+Every Veyora agent is its own folder with `identity.md`, `soul.md` and
+`memory.md`. Built-ins are seeded on first run: **Veyora** (default), **Scout**
 (research) and **Scribe** (drafting). Built-ins can be edited but never
 deleted.
 Create your own from any of these:
-1. **Veyra tab → Agent bar → + New agent** — name, optional id, description
+1. **Veyora tab → Agent bar → + New agent** — name, optional id, description
    and persona; the new agent is selected right away and opens in the editor.
 2. **ClickGPT** — `/agent create Tutor | Patient math tutor` (or
    `!agent create …`), `/agents` to list, `/newagent …` as a shortcut. Runs
    locally, spends no model request.
-3. **The Veyra task box** — `create an agent named Tutor that helps with
-   algebra` or `/agent create Tutor | Patient math tutor`; Veyra creates it
-   and selects it. Agents Veyra creates are marked `creator: "veyra"`.
-Storage lives in `DATA_DIR/veyra/agents/<id>/` with `index.json` — never in
+3. **The Veyora task box** — `create an agent named Tutor that helps with
+   algebra` or `/agent create Tutor | Patient math tutor`; Veyora creates it
+   and selects it. Agents Veyora creates are marked `creator: "veyora"`.
+Storage lives in `DATA_DIR/veyora/agents/<id>/` with `index.json` — never in
 the repo — so upgrades don't clobber your agents. An agent created while
 signed in belongs to that username (`owner`); a local deployment uses
 `owner: "local"`. Owners (and anyone on a local deployment) can edit and
 delete; other visitors get `403 forbidden`. Deleting a user-created agent
 removes its folder for good; built-ins return `403 builtin_agent`.
-The selected agent is used for Veyra runs (its identity + soul + memory go
+The selected agent is used for Veyora runs (its identity + soul + memory go
 into the prompt, jobs are appended to its memory) and as the sender name for
-Veyra Mail and caller ID for calls.
-## Real Veyra number + WhatsApp
-Veyra can call and text from a **real phone number** you buy through Twilio.
-In the Veyra tab, open **Your Veyra number** (or type `/number`): pick a
+Veyora Mail and caller ID for calls.
+## Real Veyora number + WhatsApp
+Veyora can call and text from a **real phone number** you buy through Twilio.
+In the Veyora tab, open **Your Veyora number** (or type `/number`): pick a
 country (US, GB, SA, AE, CA, AU, DE, FR, IN, EG), optional area code, Search,
 then **Buy** after a confirmation that states Twilio will bill your account.
-The bought number is stored in `DATA_DIR/numbers.json` and becomes Veyra's
+The bought number is stored in `DATA_DIR/numbers.json` and becomes Veyora's
 caller ID for outgoing calls when `TWILIO_FROM_NUMBER` is unset. **Release**
 returns it (confirmation required) so billing stops. Numbers are only
 purchased when `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` (or API key) are set;
@@ -262,7 +262,7 @@ otherwise search/buy return `503 calls_not_configured`.
    at `https://wa.me/<number>?text=<message>` with the message ready; you tap
    send there.
 2. **WhatsApp Cloud API** — set `WHATSAPP_TOKEN` and
-   `WHATSAPP_PHONE_NUMBER_ID` and Veyra sends the message directly; the
+   `WHATSAPP_PHONE_NUMBER_ID` and Veyora sends the message directly; the
    `wa.me` link stays as a fallback if the API refuses.
 Setup for numbers: create a Twilio account, copy the Account SID and Auth
 Token into `.env` (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`), restart, and
@@ -292,7 +292,7 @@ call card plus the numbers panel say exactly what is wrong and how to fix it:
 
 NorthD has a searchable **command palette** (`⌘K` / `Ctrl+K`) with 14 commands —
 open the Cloud computer, run a cloud command, start a Linux/macOS/Windows VM,
-summarize the page, run/stop Veyra, open settings/tiers/bookmarks/history,
+summarize the page, run/stop Veyora, open settings/tiers/bookmarks/history,
 change the painted backdrop, or open the Terminal. Use `↑`/`↓` to navigate and
 `↵` to run; type to filter. Full reference in [`COMMANDS.md`](COMMANDS.md).
 
@@ -317,7 +317,7 @@ rule are documented in [`docs/CLOUD-COMPUTER.md`](docs/CLOUD-COMPUTER.md) and
 - **ClickGPT** is the fast page-answering panel: it is built to beat HeyClicky
   on the everyday job — ask about the page you are already on and get a direct
   answer with the page in context.
-- **Veyra** is the agent layer. It is positioned above Hermes Agent as the
+- **Veyora** is the agent layer. It is positioned above Hermes Agent as the
   browser agent that can both research a page and act on the machine through
   the cloud computer, with a visible activity log and a stop control.
 
@@ -328,25 +328,26 @@ benchmarks; no latency, accuracy or cost numbers are implied.
 
 - `GET /api/status` — which provider keys are configured (no secrets).
 - `POST /api/chat` — `{messages, model, provider, upstreamModel}`.
-- `POST /api/fetch` — `{url}` returns `{title, text}` for Veyra/summarize/download.
+- `POST /api/fetch` — `{url}` returns `{title, text}` for Veyora/summarize/download.
 - `GET /api/view?url=...` — returns a sandboxed HTML document for the iframe.
 - `GET /api/title?url=...` — lightweight title lookup.
 - `POST /api/search` — DuckDuckGo HTML parser; currently flaky in this environment, so NorthD navigates search directly instead.
-- `GET /api/veyra/agents` — agent roster (`id, name, description, voice, language, builtin, creator, owner, default`).
-- `GET /api/veyra/agent?agent=<id>` — one agent with `identity, soul, memory`.
-- `POST /api/veyra/agents` — `{name, id?, description?, persona?, creator?, token?}` creates an agent (auto-unique id; `201`).
-- `POST /api/veyra/agent` — `{agent, name: identity|soul|memory, content}` saves a file.
-- `POST /api/veyra/agents/:id/update` — rename, change description, or set the agent's call voice/language (`voice`, `language`).
-- `DELETE /api/veyra/agents/:id` — delete a user-created agent (built-ins `403`).
-- `GET /api/calls/numbers` — owned Veyra numbers + WhatsApp status.
+- `GET /api/veyora/agents` — agent roster (`id, name, description, voice, language, builtin, creator, owner, default`).
+- `GET /api/veyora/agent?agent=<id>` — one agent with `identity, soul, memory`.
+- `POST /api/veyora/agents` — `{name, id?, description?, persona?, creator?, token?}` creates an agent (auto-unique id; `201`).
+- `POST /api/veyora/agent` — `{agent, name: identity|soul|memory, content}` saves a file.
+- `POST /api/veyora/agents/:id/update` — rename, change description, or set the agent's call voice/language (`voice`, `language`).
+- `DELETE /api/veyora/agents/:id` — delete a user-created agent (built-ins `403`).
+- `GET /api/calls/numbers` — owned Veyora numbers + WhatsApp status.
 - `POST /api/calls/numbers/search` / `buy` / `release` — Twilio inventory, purchase (confirm), release (confirm).
 - `POST /api/whatsapp/preview` / `send` — wa.me link + optional Cloud API send (confirm).
-- `GET /api/veyra/routines` — `{routines:[{id, name, prompt, freq, time, weekday, everyMinutes, runAt, enabled, agent, skill, deliver, deliverTo, lastRun, lastOutput, lastError, lastStatus, runCount, nextRun}], running}`.
-- `POST /api/veyra/routines` — create (`201`); `POST /api/veyra/routines/:id/update`; `DELETE /api/veyra/routines/:id`; `POST /api/veyra/routines/:id/run` runs it now (`502 provider_error` when the model fails).
-- `GET /api/veyra/skills?agent=<id>` — `{skills, agents}`; `POST /api/veyra/skills`; `POST /api/veyra/skills/:id/update`; `DELETE /api/veyra/skills/:id`.
-- `GET /api/veyra/approvals` — `{rules, actions, pending}`; `POST /api/veyra/approvals/rules` — `{call:"ask"|"auto", …}`; `POST /api/veyra/approvals/:id/approve` / `deny`; `POST /api/veyra/approvals/clear`.
+- `GET /api/veyora/routines` — `{routines:[{id, name, prompt, freq, time, weekday, everyMinutes, runAt, enabled, agent, skill, deliver, deliverTo, lastRun, lastOutput, lastError, lastStatus, runCount, nextRun}], running}`.
+- `POST /api/veyora/routines` — create (`201`); `POST /api/veyora/routines/:id/update`; `DELETE /api/veyora/routines/:id`; `POST /api/veyora/routines/:id/run` runs it now (`502 provider_error` when the model fails).
+- `GET /api/veyora/skills?agent=<id>` — `{skills, agents}`; `POST /api/veyora/skills`; `POST /api/veyora/skills/:id/update`; `DELETE /api/veyora/skills/:id`.
+- `GET /api/veyora/approvals` — `{rules, actions, pending}`; `POST /api/veyora/approvals/rules` — `{call:"ask"|"auto", …}`; `POST /api/veyora/approvals/:id/approve` / `deny`; `POST /api/veyora/approvals/clear`.
 - `POST /api/chat` also accepts `agent` — the server prepends that agent's identity, soul, memory and skills as a system message.
 - Any gated action (`/api/calls`, `/api/mail`, `/api/whatsapp/send`, `/api/calls/numbers/buy|release`, `/api/cloud/run`, `/api/cloud/computers/:id/run`) answers `428 {ok:false, code:"approval_required", error:"Waiting for your approval: …", approval}` when its rule is *Ask first*.
+- Legacy aliases from before the Veyra -> Veyora rename: every `/api/veyora/*` route also answers on `/api/veyra/*`, `/api/status` returns the same block under `veyora` and `veyra`, and the agent id `veyra` resolves to `veyora`. `DATA_DIR/veyra` is moved to `DATA_DIR/veyora` on first read.
 
 Security notes: the server blocks localhost/link-local targets for fetch/view, caps body/page sizes, applies per-IP rate limits, and does not log keys. `/api/view` is an open proxy for public http(s) pages by design; restrict it before any public deployment.
 
@@ -358,7 +359,7 @@ Run the whole suite with Node 22+ (no dependencies):
 node tests/commands.test.mjs && node tests/buddy.test.mjs && node tests/plan.test.mjs \
   && node tests/call_core.test.mjs && node tests/mail_core.test.mjs \
   && node tests/cloud_core.test.mjs && node tests/agent_core.test.mjs \
-  && node tests/veyra_ops_core.test.mjs && node tests/server_endpoints.test.mjs \
+  && node tests/veyora_ops_core.test.mjs && node tests/server_endpoints.test.mjs \
   && node tests/ui.test.mjs
 ```
 
@@ -367,20 +368,20 @@ isolated workspace. `call_core.test.mjs` mocks Twilio's REST API and
 `mail_core.test.mjs` mocks Resend plus a local SMTP server, so no real calls,
 emails or credentials are needed. `cloud_core.test.mjs` exercises the saved
 cloud computer registry and workspace files in a temp directory.
-`veyra_ops_core.test.mjs` covers routines, skills and approvals. CI runs the
-same ten suites (771 checks).
+`veyora_ops_core.test.mjs` covers routines, skills and approvals. CI runs the
+same ten suites (774 checks).
 
 ## Verification performed
 
 - AhmadGPT: no-provider error path; successful chat through a local mock OpenAI-compatible endpoint; model picker/status; persistence.
-- NorthD: navigation and search, sandboxed frame, split pane, bookmark/history modals, page-text download, private tab guard, Veyra fetch→analyze with a mock provider, Veyra STOP, Pro tier gating, AI theme generation with a mock provider.
+- NorthD: navigation and search, sandboxed frame, split pane, bookmark/history modals, page-text download, private tab guard, Veyora fetch→analyze with a mock provider, Veyora STOP, Pro tier gating, AI theme generation with a mock provider.
 - Both apps were exercised in a real browser; no console errors in the final paths tested.
 - Cloud computer: `/api/cloud/types` (Linux/macOS available, Windows flagged unavailable when PowerShell is absent), `/api/cloud/run` returning output + exit code, VM create/list/input/SSE/kill round-trip, and buffer replay when attaching after input. `node --check` passes on `server/server.js` and `NorthD/app.js`.
 - Persistent cloud computers: create/list/start (idempotent)/run/stop/delete, workspace file write/read/list, path-traversal rejection, and that computer shells are not listed as throwaway VMs — covered in `tests/server_endpoints.test.mjs` and `tests/cloud_core.test.mjs`.
-- Veyra agents: create/edit/delete, built-in protection, ownership, unique ids, path-traversal rejection — covered in `tests/agent_core.test.mjs`, `tests/server_endpoints.test.mjs`, `tests/commands.test.mjs` and `tests/ui.test.mjs`.
+- Veyora agents: create/edit/delete, built-in protection, ownership, unique ids, path-traversal rejection — covered in `tests/agent_core.test.mjs`, `tests/server_endpoints.test.mjs`, `tests/commands.test.mjs` and `tests/ui.test.mjs`.
 - Real numbers + WhatsApp: Twilio inventory search, buy/release confirmation gates, `wa.me` links and Cloud API payloads — mocked in `tests/call_core.test.mjs` and `tests/server_endpoints.test.mjs`. Buying a number needs real Twilio credentials.
 - Twilio billing diagnostics: account-health checks (active Full with balance, Trial warning, suspended, closed, $0, low balance, 401 bad credentials, network failure, failed balance read), error-code classification, `providerFailure`/`billing` payloads, and an end-to-end mock Twilio server (suspended → 20005 on call; trial → 21404 on buy; active → call placed; 401 → auth problem) — covered in `tests/call_core.test.mjs`, `tests/server_endpoints.test.mjs`, `tests/ui.test.mjs`, and verified live in headless Chromium against the mock (22/22 browser checks, no JS console errors).
-- Veyra Mail: own-domain default `veyra@northd.email`, refusal of gmail.com/hotmail.com as sender domain, Resend request shape (mocked), real SMTP conversation against a local mock server, confirmation gate (`428` without `confirm:true`), inbound webhook + history clear — covered in `tests/mail_core.test.mjs` and `tests/server_endpoints.test.mjs`. Real delivery needs your own domain verified with Resend or an SMTP relay.
+- Veyora Mail: own-domain default `veyora@northd.email`, refusal of gmail.com/hotmail.com as sender domain, Resend request shape (mocked), real SMTP conversation against a local mock server, confirmation gate (`428` without `confirm:true`), inbound webhook + history clear — covered in `tests/mail_core.test.mjs` and `tests/server_endpoints.test.mjs`. Real delivery needs your own domain verified with Resend or an SMTP relay.
 
 The mock endpoints used for testing are not part of the runtime; `tests/` and CI use local mocks only.
 ## Build & publish (scripts/build-and-publish.js)
@@ -438,7 +439,7 @@ DMGs/ZIPs. `scripts/store-submit.js` reuses the same bundles for store packages.
 
 ## Releases & Downloads
 
-NorthD 1.0 is a native windowed browser (tabs, split screen, private tabs, terminal, Veyra, downloads) for macOS, plus iOS and visionOS builds, and a web app.
+NorthD 1.0 is a native windowed browser (tabs, split screen, private tabs, terminal, Veyora, downloads) for macOS, plus iOS and visionOS builds, and a web app.
 
 | Platform | Artifact | Notes |
 | --- | --- | --- |

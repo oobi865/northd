@@ -1,5 +1,5 @@
-/* NorthD/veyra-browser.js: browser actions for Veyra.
-   Adds OPEN / CLICK / TYPE / READ / SCROLL / BACK as commands Veyra can send in its
+/* NorthD/veyora-browser.js: browser actions for Veyora.
+   Adds OPEN / CLICK / TYPE / READ / SCROLL / BACK as commands Veyora can send in its
    CMD: loop. They run on the page in the main viewer; anything else still goes to the shell. */
 (function () {
   'use strict';
@@ -25,7 +25,7 @@
   function label(el) {
     return (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.name || el.title || '').trim().replace(/\s+/g, ' ').slice(0, 80);
   }
-  // Numbered list of things Veyra can click or type into.
+  // Numbered list of things Veyora can click or type into.
   function controls(d) {
     var els = Array.prototype.slice.call(d.querySelectorAll('a[href],button,input:not([type=hidden]),textarea,select,[role=button],[onclick]')).filter(visible).slice(0, 120);
     els.forEach(function (el, i) { el.setAttribute('data-vx-id', String(i + 1)); });
@@ -81,7 +81,7 @@
       var f = find(d, m[1].replace(/"/g, ''));
       if (!f) return { output: 'No field matches "' + m[1] + '".', exitCode: 1 };
       var text = m[2].replace(/\s*\[enter\]$/i, ''), enter = /\[enter\]$/i.test(m[2]);
-      if (/password/i.test(f.type)) return { output: 'Veyra does not type into password fields.', exitCode: 1 };
+      if (/password/i.test(f.type)) return { output: 'Veyora does not type into password fields.', exitCode: 1 };
       f.focus();
       var proto = Object.getPrototypeOf(f), setter = Object.getOwnPropertyDescriptor(proto, 'value');
       if (setter && setter.set) setter.set.call(f, text); else f.value = text;

@@ -104,12 +104,12 @@ ok(!unconf.ok && unconf.status === 503 && unconf.code === 'calls_not_configured'
 // placeCall happy path
 let seenUrl = '', seenOpts = null;
 const okFetch = async (url, opts) => { seenUrl = url; seenOpts = opts; return { ok: true, status: 201, text: async () => JSON.stringify({ sid: 'CA1234567890abcdef1234567890', status: 'queued', direction: 'outbound-api' }) }; };
-const placed = await CallCore.placeCall({ to: '+966 50 123 4567', message: 'Hello from Veyra', confirm: true, agent: 'Tutor' }, { env, fetchImpl: okFetch });
+const placed = await CallCore.placeCall({ to: '+966 50 123 4567', message: 'Hello from Veyora', confirm: true, agent: 'Tutor' }, { env, fetchImpl: okFetch });
 ok(placed.ok && placed.call.sid === 'CA1234567890abcdef1234567890' && placed.call.status === 'queued' && placed.call.to === '+966501234567', 'placeCall returns call record', placed);
 ok(seenUrl === `https://api.twilio.com/2010-04-01/Accounts/${FAKE_SID}/Calls.json`, 'placeCall posts to Twilio Calls endpoint', seenUrl);
 ok(seenOpts.method === 'POST' && seenOpts.headers.Authorization.startsWith('Basic ') && !seenOpts.headers.Authorization.includes('secret-token'), 'placeCall uses Basic auth header without leaking token in body', seenOpts.headers);
 const form = new URLSearchParams(seenOpts.body);
-ok(form.get('To') === '+966501234567' && form.get('From') === '+15550001111' && form.get('Twiml').includes('Hello from Veyra'), 'placeCall sends To/From/Twiml form', seenOpts.body);
+ok(form.get('To') === '+966501234567' && form.get('From') === '+15550001111' && form.get('Twiml').includes('Hello from Veyora'), 'placeCall sends To/From/Twiml form', seenOpts.body);
 
 // placeCall webhook mode
 const wh = await CallCore.placeCall({ to: '+966501234567', message: 'x', confirm: true, mode: 'webhook' }, { env: { ...env, TWILIO_TWIML_URL: 'https://example.com/twiml' }, fetchImpl: okFetch });
@@ -154,18 +154,18 @@ const foundUnconf = await CallCore.searchAvailableNumbers({ country: 'US' }, { e
 ok(!foundUnconf.ok && foundUnconf.status === 503 && foundUnconf.code === 'calls_not_configured', 'search reports unconfigured', foundUnconf);
 const foundErr = await CallCore.searchAvailableNumbers({ country: 'US' }, { env, fetchImpl: async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ message: 'Invalid country' }) }) });
 ok(!foundErr.ok && foundErr.status === 502 && /Invalid country/.test(foundErr.error), 'search surfaces provider error', foundErr);
-const ownedFetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ incoming_phone_numbers: [{ sid: 'PN' + '1'.repeat(32), phone_number: '+15551234567', friendly_name: 'Veyra', capabilities: { voice: true, sms: true } }] }) });
+const ownedFetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ incoming_phone_numbers: [{ sid: 'PN' + '1'.repeat(32), phone_number: '+15551234567', friendly_name: 'Veyora', capabilities: { voice: true, sms: true } }] }) });
 const owned = await CallCore.listOwnedNumbers({ env, fetchImpl: ownedFetch });
 ok(owned.ok && owned.numbers.length === 1 && owned.numbers[0].sid.startsWith('PN') && owned.numbers[0].number === '+15551234567', 'listOwnedNumbers maps owned numbers', owned);
 let buySeen = null;
-const buyFetch = async (url, opts) => { buySeen = { url, opts }; return { ok: true, status: 201, text: async () => JSON.stringify({ sid: 'PN' + '2'.repeat(32), phone_number: '+14155550101', friendly_name: 'Veyra', capabilities: { voice: true, sms: true } }) }; };
+const buyFetch = async (url, opts) => { buySeen = { url, opts }; return { ok: true, status: 201, text: async () => JSON.stringify({ sid: 'PN' + '2'.repeat(32), phone_number: '+14155550101', friendly_name: 'Veyora', capabilities: { voice: true, sms: true } }) }; };
 const buyNo = await CallCore.buyNumber({ number: '+14155550101' }, { env, fetchImpl: buyFetch });
 ok(!buyNo.ok && buyNo.status === 428 && buyNo.code === 'confirmation_required' && buyNo.plan.number === '+14155550101' && !buySeen, 'buyNumber requires confirmation before spending', buyNo);
 const buyBad = await CallCore.buyNumber({ number: 'nope' }, { env, fetchImpl: buyFetch });
 ok(!buyBad.ok && buyBad.status === 400 && buyBad.code === 'invalid_phone', 'buyNumber validates E.164', buyBad);
-const bought = await CallCore.buyNumber({ number: '+14155550101', confirm: true, friendlyName: 'Veyra' }, { env, fetchImpl: buyFetch });
+const bought = await CallCore.buyNumber({ number: '+14155550101', confirm: true, friendlyName: 'Veyora' }, { env, fetchImpl: buyFetch });
 ok(bought.ok && bought.number.sid === 'PN' + '2'.repeat(32) && bought.number.number === '+14155550101', 'buyNumber returns the bought number', bought);
-ok(/\/IncomingPhoneNumbers\.json$/.test(buySeen.url) && buySeen.opts.method === 'POST' && new URLSearchParams(buySeen.opts.body).get('PhoneNumber') === '+14155550101' && new URLSearchParams(buySeen.opts.body).get('FriendlyName') === 'Veyra', 'buyNumber posts PhoneNumber + FriendlyName', buySeen.opts.body);
+ok(/\/IncomingPhoneNumbers\.json$/.test(buySeen.url) && buySeen.opts.method === 'POST' && new URLSearchParams(buySeen.opts.body).get('PhoneNumber') === '+14155550101' && new URLSearchParams(buySeen.opts.body).get('FriendlyName') === 'Veyora', 'buyNumber posts PhoneNumber + FriendlyName', buySeen.opts.body);
 const buyErr = await CallCore.buyNumber({ number: '+14155550101', confirm: true }, { env, fetchImpl: async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ message: 'Number unavailable' }) }) });
 ok(!buyErr.ok && buyErr.status === 502 && /Number unavailable/.test(buyErr.error), 'buyNumber surfaces provider error', buyErr);
 let relSeen = null;

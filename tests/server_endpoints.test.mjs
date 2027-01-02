@@ -145,19 +145,19 @@ try {
   const vmP = await post('/api/cloud/run-vm', { type: 'posix', command: 'echo sh-ok' });
   eq(vmP.status === 200 && /sh-ok/.test(vmP.json.output || '') && vmP.json.exitCode === 0, 'run-vm posix (sh) runs', vmP.json);
 
-  // --- Veyra Mail (own-domain only; unconfigured in tests) ---
+  // --- Veyora Mail (own-domain only; unconfigured in tests) ---
   const ms = await get('/api/mail/status');
-  eq(ms.status === 200 && ms.json.configured === false && ms.json.address === 'veyra@northd.email' && ms.json.domain === 'northd.email', 'mail status defaults to own-domain veyra@northd.email', ms.json);
+  eq(ms.status === 200 && ms.json.configured === false && ms.json.address === 'veyora@northd.email' && ms.json.domain === 'northd.email', 'mail status defaults to own-domain veyora@northd.email', ms.json);
   eq((ms.json.missing || []).some((m) => /RESEND_API_KEY/.test(m)), 'mail status lists missing credentials', ms.json);
   const mp = await post('/api/mail', { to: 'friend@example.com', subject: 'Hi', body: 'Hello', preview: true });
-  eq(mp.status === 503 && mp.json.code === 'mail_not_configured' && mp.json.plan && mp.json.plan.from === 'veyra@northd.email', 'mail preview 503 when unconfigured', mp.json);
+  eq(mp.status === 503 && mp.json.code === 'mail_not_configured' && mp.json.plan && mp.json.plan.from === 'veyora@northd.email', 'mail preview 503 when unconfigured', mp.json);
   const mb = await post('/api/mail', { to: 'not-an-email', subject: 'Hi', body: 'Hello' });
   eq(mb.status === 400, 'mail rejects invalid recipient', mb.json);
   const mnd = await post('/api/mail', { to: 'friend@example.com', subject: 'Hi', body: 'Hello' });
   eq(mnd.status === 503 && mnd.json.code === 'mail_not_configured', 'mail send 503 when unconfigured', mnd.json);
   const mi1 = await post('/api/mail/inbound', { from: 'bad', subject: 'x', text: 'y' });
   eq(mi1.status === 400, 'mail inbound rejects invalid sender', mi1.json);
-  const mi2 = await post('/api/mail/inbound', { from: 'Friend@Example.com', to: 'veyra@northd.email', subject: 'Re: Hi', text: 'Got it, thanks.' });
+  const mi2 = await post('/api/mail/inbound', { from: 'Friend@Example.com', to: 'veyora@northd.email', subject: 'Re: Hi', text: 'Got it, thanks.' });
   eq(mi2.status === 200 && mi2.json.ok && mi2.json.id, 'mail inbound stores message', mi2.json);
   const ml = await get('/api/mail');
   eq(ml.status === 200 && ml.json.inbox.length === 1 && ml.json.inbox[0].from === 'friend@example.com' && ml.json.sent.length === 0, 'mail list shows stored inbox message', ml.json);
@@ -214,7 +214,7 @@ try {
   const os2 = await post('/api/os/wallpaper', { dataUrl: 'not-a-data-url', dryRun: true });
   eq(os2.status === 400, 'os/wallpaper bad dataUrl 400', os2.json);
 
-  // Veyra outgoing calls (unconfigured server → honest 503, no fake call)
+  // Veyora outgoing calls (unconfigured server → honest 503, no fake call)
   const cs = await get('/api/calls/status');
   eq(cs.status === 200 && cs.json.configured === false && Array.isArray(cs.json.missing) && cs.json.missing.length === 3, 'calls/status reports unconfigured with missing vars', cs.json);
   const cl0 = await get('/api/calls');
@@ -256,152 +256,158 @@ try {
   eq(nbuyBad.status === 400 && nbuyBad.json.code === 'invalid_phone', 'number buy validates phone first', nbuyBad.json);
   const nrel = await post('/api/calls/numbers/release', { sid: 'nope', confirm: true });
   eq(nrel.status === 400 && nrel.json.code === 'invalid_number_sid', 'number release validates SID', nrel.json);
-  const wap = await post('/api/whatsapp/preview', { to: '+966 50 123 4567', message: 'Hello from Veyra' });
-  eq(wap.status === 200 && wap.json.ok && wap.json.link === 'https://wa.me/966501234567?text=Hello%20from%20Veyra' && wap.json.apiConfigured === false && wap.json.toMasked === '+96••••••4567', 'whatsapp preview builds wa.me link + masks number', wap.json);
+  const wap = await post('/api/whatsapp/preview', { to: '+966 50 123 4567', message: 'Hello from Veyora' });
+  eq(wap.status === 200 && wap.json.ok && wap.json.link === 'https://wa.me/966501234567?text=Hello%20from%20Veyora' && wap.json.apiConfigured === false && wap.json.toMasked === '+96••••••4567', 'whatsapp preview builds wa.me link + masks number', wap.json);
   const wapBad = await post('/api/whatsapp/preview', { to: '12345', message: 'hi' });
   eq(wapBad.status === 400 && wapBad.json.code === 'invalid_phone', 'whatsapp preview rejects invalid phone', wapBad.json);
   const was = await post('/api/whatsapp/send', { to: '+966501234567', message: 'Hello', confirm: true });
   eq(was.status === 503 && was.json.code === 'whatsapp_not_configured' && was.json.missing.includes('WHATSAPP_TOKEN') && was.json.link.startsWith('https://wa.me/'), 'whatsapp send 503 without Cloud API creds, with fallback link', was.json);
-  // Veyra agents: people (and Veyra) create, edit, delete; built-ins protected.
-  const ag0 = await get('/api/veyra/agents');
-  eq(ag0.status === 200 && Array.isArray(ag0.json) && ag0.json[0].id === 'veyra' && ag0.json[0].default === true && ag0.json.some((a) => a.id === 'scout' && a.builtin) && ag0.json.some((a) => a.id === 'scribe' && a.builtin), 'agents list seeds veyra + scout + scribe', ag0.json);
-  const agv = await get('/api/veyra/agent?agent=veyra');
-  eq(agv.status === 200 && agv.json.identity.length > 0 && agv.json.builtin === true, 'veyra agent detail has identity + builtin flag', Object.keys(agv.json));
-  const agc = await post('/api/veyra/agents', { name: 'Tutor', description: 'Patient math tutor', persona: 'Asks one question at a time.' });
-  eq(agc.status === 201 && agc.json.ok && agc.json.id === 'tutor' && agc.json.agent.creator === 'user' && agc.json.agent.owner === 'local' && agc.json.agent.builtin === false, 'POST /api/veyra/agents creates agent', agc.json);
+  // Veyora agents: people (and Veyora) create, edit, delete; built-ins protected.
+  const ag0 = await get('/api/veyora/agents');
+  eq(ag0.status === 200 && Array.isArray(ag0.json) && ag0.json[0].id === 'veyora' && ag0.json[0].default === true && ag0.json.some((a) => a.id === 'scout' && a.builtin) && ag0.json.some((a) => a.id === 'scribe' && a.builtin), 'agents list seeds veyora + scout + scribe', ag0.json);
+  const agv = await get('/api/veyora/agent?agent=veyora');
+  eq(agv.status === 200 && agv.json.identity.length > 0 && agv.json.builtin === true, 'veyora agent detail has identity + builtin flag', Object.keys(agv.json));
+  // Legacy aliases from before the Veyra -> Veyora rename keep old clients working.
+  const agLegacy = await get('/api/veyra/agents');
+  eq(agLegacy.status === 200 && Array.isArray(agLegacy.json) && agLegacy.json.length === ag0.json.length && agLegacy.json[0].id === 'veyora' && agLegacy.json[0].default === true, 'legacy /api/veyra/agents alias serves the same roster', agLegacy.json);
+  const agLegacyId = await get('/api/veyora/agent?agent=veyra');
+  eq(agLegacyId.status === 200 && agLegacyId.json.id === 'veyora' && agLegacyId.json.builtin === true && agLegacyId.json.identity.length > 0, 'legacy agent id veyra resolves to veyora', agLegacyId.json && agLegacyId.json.id);
+  const agc = await post('/api/veyora/agents', { name: 'Tutor', description: 'Patient math tutor', persona: 'Asks one question at a time.' });
+  eq(agc.status === 201 && agc.json.ok && agc.json.id === 'tutor' && agc.json.agent.creator === 'user' && agc.json.agent.owner === 'local' && agc.json.agent.builtin === false, 'POST /api/veyora/agents creates agent', agc.json);
   eq(agc.json.agent.identity.includes('Asks one question at a time.') && agc.json.agent.soul.length > 0 && agc.json.agent.memory.length > 0, 'new agent gets persona + templates', agc.json.agent && agc.json.agent.identity);
-  const agv2 = await post('/api/veyra/agents', { id: 'tutor', name: 'Tutor' });
+  const agv2 = await post('/api/veyora/agents', { id: 'tutor', name: 'Tutor' });
   eq(agv2.status === 409 && agv2.json.code === 'exists', 'duplicate explicit agent id refused 409', agv2.json);
-  const agv3 = await post('/api/veyra/agents', { name: 'Tutor' });
+  const agv3 = await post('/api/veyora/agents', { name: 'Tutor' });
   eq(agv3.status === 201 && agv3.json.id === 'tutor-2', 'auto id never collides with an existing agent', agv3.json);
-  const agc2 = await post('/api/veyra/agents', { name: 'Tutor' });
+  const agc2 = await post('/api/veyora/agents', { name: 'Tutor' });
   eq(agc2.status === 201 && agc2.json.id === 'tutor-3', 'same name without explicit id gets unique suffix', agc2.json);
-  const agvy = await post('/api/veyra/agents', { name: 'Study Buddy', persona: 'Creates flashcards.', creator: 'veyra' });
-  eq(agvy.status === 201 && agvy.json.id === 'study-buddy' && agvy.json.agent.creator === 'veyra', 'Veyra can create an agent (creator=veyra)', agvy.json);
-  const agbad = await post('/api/veyra/agents', { id: '../evil', name: 'Evil' });
+  const agvy = await post('/api/veyora/agents', { name: 'Study Buddy', persona: 'Creates flashcards.', creator: 'veyora' });
+  eq(agvy.status === 201 && agvy.json.id === 'study-buddy' && agvy.json.agent.creator === 'veyora', 'Veyora can create an agent (creator=veyora)', agvy.json);
+  const agbad = await post('/api/veyora/agents', { id: '../evil', name: 'Evil' });
   eq(agbad.status === 400, 'agent id traversal refused', agbad.json);
-  const agnoname = await post('/api/veyra/agents', { name: '  ' });
+  const agnoname = await post('/api/veyora/agents', { name: '  ' });
   eq(agnoname.status === 400 && agnoname.json.code === 'name_required', 'agent name required', agnoname.json);
-  const ags = await post('/api/veyra/agent', { agent: 'tutor', name: 'soul', content: 'Warm, brief, one question at a time.' });
+  const ags = await post('/api/veyora/agent', { agent: 'tutor', name: 'soul', content: 'Warm, brief, one question at a time.' });
   eq(ags.status === 200 && ags.json.ok, 'save agent soul', ags.json);
-  const ags2 = await get('/api/veyra/agent?agent=tutor');
+  const ags2 = await get('/api/veyora/agent?agent=tutor');
   eq(ags2.status === 200 && ags2.json.soul === 'Warm, brief, one question at a time.', 'saved soul persisted', ags2.json.soul);
-  const agup = await post('/api/veyra/agents/tutor/update', { name: 'Math Tutor', description: 'Algebra and geometry' });
+  const agup = await post('/api/veyora/agents/tutor/update', { name: 'Math Tutor', description: 'Algebra and geometry' });
   eq(agup.status === 200 && agup.json.agent.name === 'Math Tutor' && agup.json.agent.description === 'Algebra and geometry', 'update agent name + description', agup.json);
-  const agmiss = await get('/api/veyra/agent?agent=ghost');
+  const agmiss = await get('/api/veyora/agent?agent=ghost');
   eq(agmiss.status === 404, 'unknown agent detail 404', agmiss.json);
-  const agdelb = await del('/api/veyra/agents/veyra');
-  eq(agdelb.status === 403 && agdelb.json.code === 'builtin_agent', 'built-in veyra cannot be deleted', agdelb.json);
-  const agdels = await del('/api/veyra/agents/scout');
+  const agdelb = await del('/api/veyora/agents/veyora');
+  eq(agdelb.status === 403 && agdelb.json.code === 'builtin_agent', 'built-in veyora cannot be deleted', agdelb.json);
+  const agdels = await del('/api/veyora/agents/scout');
   eq(agdels.status === 403, 'built-in scout cannot be deleted', agdels.json);
-  const agdel = await del('/api/veyra/agents/tutor-2');
+  const agdel = await del('/api/veyora/agents/tutor-2');
   eq(agdel.status === 200 && agdel.json.ok, 'delete user-created agent', agdel.json);
-  const agafter = await get('/api/veyra/agents');
+  const agafter = await get('/api/veyora/agents');
   eq(!agafter.json.some((a) => a.id === 'tutor-2') && agafter.json.some((a) => a.id === 'tutor' && a.name === 'Math Tutor' && a.updatedAt > 0), 'deleted agent gone; edited agent kept', agafter.json);
-  const agdel2 = await del('/api/veyra/agents/tutor-2');
+  const agdel2 = await del('/api/veyora/agents/tutor-2');
   eq(agdel2.status === 404, 'deleting a missing agent 404', agdel2.json);
-  // ---- Veyra routines, skills, approvals: CRUD + approval gate ----
-  const rt0 = await get('/api/veyra/routines');
+  // ---- Veyora routines, skills, approvals: CRUD + approval gate ----
+  const rt0 = await get('/api/veyora/routines');
   eq(rt0.status === 200 && Array.isArray(rt0.json.routines) && rt0.json.routines.length === 0 && Array.isArray(rt0.json.running), 'routines list starts empty', rt0.json);
-  const rtbad = await post('/api/veyra/routines', { prompt: 'no name' });
+  const rtbad = await post('/api/veyora/routines', { prompt: 'no name' });
   eq(rtbad.status === 400 && rtbad.json.code === 'name_required', 'routine create validates name', rtbad.json);
-  const rtbad2 = await post('/api/veyra/routines', { name: 'Once', prompt: 'x', freq: 'once' });
+  const rtbad2 = await post('/api/veyora/routines', { name: 'Once', prompt: 'x', freq: 'once' });
   eq(rtbad2.status === 400 && rtbad2.json.code === 'run_at_required', 'one-time routine needs runAt', rtbad2.json);
-  const rtbad3 = await post('/api/veyra/routines', { name: 'Ghost', prompt: 'x', agent: 'no-such-agent' });
+  const rtbad3 = await post('/api/veyora/routines', { name: 'Ghost', prompt: 'x', agent: 'no-such-agent' });
   eq(rtbad3.status === 404 && rtbad3.json.code === 'not_found', 'routine refuses unknown agent', rtbad3.json);
-  const rtbad4 = await post('/api/veyra/routines', { name: 'Ghost skill', prompt: 'x', skill: 'no-such-skill' });
+  const rtbad4 = await post('/api/veyora/routines', { name: 'Ghost skill', prompt: 'x', skill: 'no-such-skill' });
   eq(rtbad4.status === 400 && rtbad4.json.code === 'unknown_skill', 'routine refuses unknown skill', rtbad4.json);
-  const rt1 = await post('/api/veyra/routines', { name: 'Daily brief', prompt: 'Summarize my day', freq: 'daily', time: '08:15', agent: 'tutor', deliver: 'mail', deliverTo: 'owner@example.com' });
-  eq(rt1.status === 201 && rt1.json.ok && rt1.json.routine.id && rt1.json.routine.freq === 'daily' && rt1.json.routine.agent === 'tutor' && rt1.json.routine.deliverTo === 'owner@example.com' && rt1.json.routine.nextRun > Date.now(), 'POST /api/veyra/routines creates a routine', rt1.json);
+  const rt1 = await post('/api/veyora/routines', { name: 'Daily brief', prompt: 'Summarize my day', freq: 'daily', time: '08:15', agent: 'tutor', deliver: 'mail', deliverTo: 'owner@example.com' });
+  eq(rt1.status === 201 && rt1.json.ok && rt1.json.routine.id && rt1.json.routine.freq === 'daily' && rt1.json.routine.agent === 'tutor' && rt1.json.routine.deliverTo === 'owner@example.com' && rt1.json.routine.nextRun > Date.now(), 'POST /api/veyora/routines creates a routine', rt1.json);
   const rtId = rt1.json.routine.id;
-  const rt2 = await post('/api/veyra/routines/' + rtId + '/update', { time: '07:45', enabled: false });
+  const rt2 = await post('/api/veyora/routines/' + rtId + '/update', { time: '07:45', enabled: false });
   eq(rt2.status === 200 && rt2.json.routine.time === '07:45' && rt2.json.routine.enabled === false && rt2.json.routine.nextRun === null && rt2.json.routine.name === 'Daily brief', 'update routine time + pause', rt2.json);
-  const rt3 = await get('/api/veyra/routines');
+  const rt3 = await get('/api/veyora/routines');
   eq(rt3.status === 200 && rt3.json.routines.length === 1 && rt3.json.routines[0].id === rtId, 'routines list shows the saved routine', rt3.json);
-  const rtupd404 = await post('/api/veyra/routines/does-not-exist/update', { name: 'x' });
+  const rtupd404 = await post('/api/veyora/routines/does-not-exist/update', { name: 'x' });
   eq(rtupd404.status === 404, 'update missing routine → 404', rtupd404.json);
-  const rtrun = await post('/api/veyra/routines/' + rtId + '/run', {});
+  const rtrun = await post('/api/veyora/routines/' + rtId + '/run', {});
   eq(rtrun.status === 404 || rtrun.status === 502 || rtrun.status === 200, 'run-now answers (no network provider in tests)', rtrun.json);
-  const rtdel = await del('/api/veyra/routines/' + rtId);
+  const rtdel = await del('/api/veyora/routines/' + rtId);
   eq(rtdel.status === 200 && rtdel.json.ok && rtdel.json.id === rtId, 'DELETE routine', rtdel.json);
-  eq((await del('/api/veyra/routines/' + rtId)).status === 404, 'deleting a missing routine → 404');
+  eq((await del('/api/veyora/routines/' + rtId)).status === 404, 'deleting a missing routine → 404');
   // skills
-  const sk0 = await get('/api/veyra/skills?agent=tutor');
+  const sk0 = await get('/api/veyora/skills?agent=tutor');
   eq(sk0.status === 200 && Array.isArray(sk0.json.skills) && sk0.json.skills.length === 0 && Array.isArray(sk0.json.agents), 'skills list starts empty', sk0.json);
-  const skbad = await post('/api/veyra/skills', { agent: 'tutor', name: 'No steps' });
+  const skbad = await post('/api/veyora/skills', { agent: 'tutor', name: 'No steps' });
   eq(skbad.status === 400 && skbad.json.code === 'steps_required', 'skill requires steps', skbad.json);
-  const skbad2 = await post('/api/veyra/skills', { agent: 'ghost-agent', name: 'X', steps: 'y' });
+  const skbad2 = await post('/api/veyora/skills', { agent: 'ghost-agent', name: 'X', steps: 'y' });
   eq(skbad2.status === 404, 'skill for unknown agent refused', skbad2.json);
-  const sk1 = await post('/api/veyra/skills', { agent: 'tutor', name: 'Explain Step by Step', description: 'How to teach a topic', steps: '1. Ask what they know\n2. Give one example\n3. Check understanding' });
-  eq(sk1.status === 201 && sk1.json.ok && sk1.json.skill.id === 'explain-step-by-step' && sk1.json.skill.agent === 'tutor', 'POST /api/veyra/skills creates a skill', sk1.json);
-  const skdup = await post('/api/veyra/skills', { agent: 'tutor', name: 'Explain Step by Step', steps: 'other steps' });
+  const sk1 = await post('/api/veyora/skills', { agent: 'tutor', name: 'Explain Step by Step', description: 'How to teach a topic', steps: '1. Ask what they know\n2. Give one example\n3. Check understanding' });
+  eq(sk1.status === 201 && sk1.json.ok && sk1.json.skill.id === 'explain-step-by-step' && sk1.json.skill.agent === 'tutor', 'POST /api/veyora/skills creates a skill', sk1.json);
+  const skdup = await post('/api/veyora/skills', { agent: 'tutor', name: 'Explain Step by Step', steps: 'other steps' });
   eq(skdup.status === 201 && skdup.json.skill.id === 'explain-step-by-step-2', 'duplicate skill name gets a suffix', skdup.json);
-  const skup = await post('/api/veyra/skills/explain-step-by-step/update', { steps: '1. Ask\n2. Example\n3. Check' });
+  const skup = await post('/api/veyora/skills/explain-step-by-step/update', { steps: '1. Ask\n2. Example\n3. Check' });
   eq(skup.status === 200 && skup.json.skill.steps === '1. Ask\n2. Example\n3. Check', 'update skill steps', skup.json);
-  const sklist = await get('/api/veyra/skills?agent=tutor');
+  const sklist = await get('/api/veyora/skills?agent=tutor');
   eq(sklist.status === 200 && sklist.json.skills.length === 2 && sklist.json.skills.every((x) => x.agent === 'tutor'), 'skills are filtered by agent', sklist.json.skills.map((x) => x.id));
-  const skother = await get('/api/veyra/skills?agent=veyra');
+  const skother = await get('/api/veyora/skills?agent=veyora');
   eq(skother.status === 200 && skother.json.skills.length === 0, 'other agents do not see tutor skills', skother.json);
-  eq((await del('/api/veyra/skills/explain-step-by-step-2')).status === 200, 'DELETE skill');
-  eq((await del('/api/veyra/skills/explain-step-by-step-2')).status === 404, 'deleting a missing skill → 404');
+  eq((await del('/api/veyora/skills/explain-step-by-step-2')).status === 200, 'DELETE skill');
+  eq((await del('/api/veyora/skills/explain-step-by-step-2')).status === 404, 'deleting a missing skill → 404');
   // approvals: rules default to auto; flipping to ask queues the action
-  const ap0 = await get('/api/veyra/approvals');
+  const ap0 = await get('/api/veyora/approvals');
   eq(ap0.status === 200 && ap0.json.rules && ap0.json.rules.call === 'auto' && ap0.json.rules.mail === 'auto' && Array.isArray(ap0.json.pending) && ap0.json.actions.length === 6, 'approvals start with auto rules + empty queue', ap0.json);
-  const apr = await post('/api/veyra/approvals/rules', { call: 'ask', mail: 'ask', bogus: 'ask' });
+  const apr = await post('/api/veyora/approvals/rules', { call: 'ask', mail: 'ask', bogus: 'ask' });
   eq(apr.status === 200 && apr.json.rules.call === 'ask' && apr.json.rules.mail === 'ask' && !('bogus' in apr.json.rules), 'set approval rules', apr.json);
   const stV = await get('/api/status');
-  eq(stV.status === 200 && stV.json.veyra && stV.json.veyra.approvalRules.call === 'ask' && stV.json.veyra.skills === 1, 'status reports veyra routines/skills/approvals', stV.json.veyra);
+  eq(stV.status === 200 && stV.json.veyora && stV.json.veyora.approvalRules.call === 'ask' && stV.json.veyora.skills === 1, 'status reports veyora routines/skills/approvals', stV.json.veyora);
+  eq(stV.json.veyra && stV.json.veyra.skills === stV.json.veyora.skills && stV.json.veyra.approvalRules.call === 'ask', 'status keeps the legacy veyra alias for old clients', stV.json.veyra);
   // A preview still answers directly (no approval needed to preview).
   const apPrev = await post('/api/calls', { to: '+966501234567', message: 'hello', preview: true });
   eq(apPrev.status === 503 && apPrev.json.code === 'calls_not_configured' && apPrev.json.code !== 'approval_required', 'preview bypasses the approval gate', apPrev.json);
   // With the rule on "ask", placing a call queues it with 428 and dials nothing.
-  const apCall = await post('/api/calls', { to: '+966501234567', message: 'hello', confirm: true, via: 'veyra' });
-  eq(apCall.status === 428 && apCall.json.code === 'approval_required' && apCall.json.approval && apCall.json.approval.action === 'call' && apCall.json.approval.status === 'pending' && apCall.json.approval.summary.includes('+966501234567') && apCall.json.approval.source === 'veyra' && apCall.json.error.startsWith('Waiting for your approval'), 'ask-first call is queued, not dialed', apCall.json);
+  const apCall = await post('/api/calls', { to: '+966501234567', message: 'hello', confirm: true, via: 'veyora' });
+  eq(apCall.status === 428 && apCall.json.code === 'approval_required' && apCall.json.approval && apCall.json.approval.action === 'call' && apCall.json.approval.status === 'pending' && apCall.json.approval.summary.includes('+966501234567') && apCall.json.approval.source === 'veyora' && apCall.json.error.startsWith('Waiting for your approval'), 'ask-first call is queued, not dialed', apCall.json);
   const apId = apCall.json.approval.id;
-  const apList = await get('/api/veyra/approvals');
+  const apList = await get('/api/veyora/approvals');
   eq(apList.status === 200 && apList.json.pending.length === 1 && apList.json.pending[0].id === apId && apList.json.pending[0].payload.token === undefined, 'pending approval listed without secrets', apList.json);
-  const apDeny = await post('/api/veyra/approvals/' + apId + '/deny', {});
+  const apDeny = await post('/api/veyora/approvals/' + apId + '/deny', {});
   eq(apDeny.status === 200 && apDeny.json.ok && apDeny.json.approval.status === 'denied' && !apDeny.json.result, 'deny closes the approval without running it', apDeny.json);
-  eq((await get('/api/veyra/approvals')).json.pending.length === 0, 'denied approval leaves the queue');
-  eq((await post('/api/veyra/approvals/' + apId + '/approve', {})).status === 409, 'decided approval cannot be approved later');
-  eq((await post('/api/veyra/approvals/nope/approve', {})).status === 404, 'approving unknown id → 404');
+  eq((await get('/api/veyora/approvals')).json.pending.length === 0, 'denied approval leaves the queue');
+  eq((await post('/api/veyora/approvals/' + apId + '/approve', {})).status === 409, 'decided approval cannot be approved later');
+  eq((await post('/api/veyora/approvals/nope/approve', {})).status === 404, 'approving unknown id → 404');
   // Approve → the stored action runs once (Twilio is unconfigured here → a clean not-configured result, not a crash).
-  const apCall2 = await post('/api/calls', { to: '+966501234567', message: 'hello again', confirm: true, via: 'veyra' });
+  const apCall2 = await post('/api/calls', { to: '+966501234567', message: 'hello again', confirm: true, via: 'veyora' });
   eq(apCall2.status === 428 && apCall2.json.approval, 'second call queued again', apCall2.json);
-  const apApprove = await post('/api/veyra/approvals/' + apCall2.json.approval.id + '/approve', {});
+  const apApprove = await post('/api/veyora/approvals/' + apCall2.json.approval.id + '/approve', {});
   eq(apApprove.status === 200 && apApprove.json.ok && apApprove.json.approval.status === 'approved' && apApprove.json.result && apApprove.json.result.ok === false && apApprove.json.result.code && apApprove.json.resultStatus >= 400, 'approve runs the action once and returns its real result', apApprove.json);
   // A shell approval queues when the rule is ask, and approving runs the command.
-  await post('/api/veyra/approvals/rules', { shell: 'ask', call: 'auto' });
-  const apSh = await post('/api/cloud/run', { command: 'echo approved-shell', via: 'veyra' });
+  await post('/api/veyora/approvals/rules', { shell: 'ask', call: 'auto' });
+  const apSh = await post('/api/cloud/run', { command: 'echo approved-shell', via: 'veyora' });
   eq(apSh.status === 428 && apSh.json.code === 'approval_required' && apSh.json.approval.action === 'shell' && apSh.json.approval.summary === 'Run command: echo approved-shell', 'ask-first shell command is queued', apSh.json);
-  const apShOk = await post('/api/veyra/approvals/' + apSh.json.approval.id + '/approve', {});
+  const apShOk = await post('/api/veyora/approvals/' + apSh.json.approval.id + '/approve', {});
   eq(apShOk.status === 200 && apShOk.json.ok && apShOk.json.result && apShOk.json.result.ok !== false && apShOk.json.resultStatus === 200 && String(apShOk.json.result.output).includes('approved-shell'), 'approving a shell command runs it', apShOk.json);
   // With the rule back on auto, calls go straight through (unconfigured Twilio → 503).
-  await post('/api/veyra/approvals/rules', { call: 'auto', shell: 'auto' });
-  const apAuto = await post('/api/calls', { to: '+966501234567', message: 'direct', confirm: true, via: 'veyra' });
+  await post('/api/veyora/approvals/rules', { call: 'auto', shell: 'auto' });
+  const apAuto = await post('/api/calls', { to: '+966501234567', message: 'direct', confirm: true, via: 'veyora' });
   eq(apAuto.status === 503 && apAuto.json.code === 'calls_not_configured', 'auto rule dials directly again', apAuto.json);
-  const apClear = await post('/api/veyra/approvals/clear', {});
+  const apClear = await post('/api/veyora/approvals/clear', {});
   eq(apClear.status === 200 && apClear.json.ok && apClear.json.removed >= 3 && apClear.json.pending.length === 0, 'clear removes decided approvals', apClear.json);
   // Ownership: an agent created by a signed-in user belongs to that user only.
   const reg = await post('/api/auth/register', { username: 'agentowner_' + Date.now().toString(36), password: 'secret123' });
   eq(reg.status === 200 && reg.json.token, 'register user for agent ownership', reg.json);
   const ownTok = reg.json.token;
-  const agown = await post('/api/veyra/agents', { name: 'Private Tutor', token: ownTok });
+  const agown = await post('/api/veyora/agents', { name: 'Private Tutor', token: ownTok });
   eq(agown.status === 201 && agown.json.agent.owner === reg.json.username, 'signed-in creator recorded as owner', agown.json);
   const oid = agown.json.id;
-  const agsteal = await post('/api/veyra/agent', { agent: oid, name: 'soul', content: 'hijacked' });
+  const agsteal = await post('/api/veyora/agent', { agent: oid, name: 'soul', content: 'hijacked' });
   eq(agsteal.status === 403 && agsteal.json.code === 'forbidden', 'another visitor cannot edit a user-owned agent', agsteal.json);
-  const agsteal2 = await del('/api/veyra/agents/' + oid);
+  const agsteal2 = await del('/api/veyora/agents/' + oid);
   eq(agsteal2.status === 403, 'another visitor cannot delete a user-owned agent', agsteal2.json);
-  const agmine = await post('/api/veyra/agent', { agent: oid, name: 'soul', content: 'Owned soul.', token: ownTok });
+  const agmine = await post('/api/veyora/agent', { agent: oid, name: 'soul', content: 'Owned soul.', token: ownTok });
   eq(agmine.status === 200 && agmine.json.ok, 'owner can edit their agent', agmine.json);
-  const agdelmine = await del('/api/veyra/agents/' + oid + '?token=' + ownTok);
+  const agdelmine = await del('/api/veyora/agents/' + oid + '?token=' + ownTok);
   eq(agdelmine.status === 200 && agdelmine.json.ok, 'owner can delete their agent', agdelmine.json);
   // Clean up the local agents created above.
-  eq((await del('/api/veyra/agents/tutor')).status === 200 && (await del('/api/veyra/agents/tutor-3')).status === 200 && (await del('/api/veyra/agents/study-buddy')).status === 200, 'cleanup local test agents');
+  eq((await del('/api/veyora/agents/tutor')).status === 200 && (await del('/api/veyora/agents/tutor-3')).status === 200 && (await del('/api/veyora/agents/study-buddy')).status === 200, 'cleanup local test agents');
   // CORS preflight allows DELETE for agent management.
   const opt = await new Promise((resolve, reject) => {
-    const req = http.request(`${BASE}/api/veyra/agents/tutor`, { method: 'OPTIONS' }, (res) => { res.resume(); resolve({ status: res.statusCode, headers: res.headers }); });
+    const req = http.request(`${BASE}/api/veyora/agents/tutor`, { method: 'OPTIONS' }, (res) => { res.resume(); resolve({ status: res.statusCode, headers: res.headers }); });
     req.on('error', reject); req.end();
   });
   eq(opt.status === 204 && /DELETE/.test(opt.headers['access-control-allow-methods'] || ''), 'CORS preflight allows DELETE', opt.headers['access-control-allow-methods']);
@@ -420,12 +426,12 @@ try {
   // static serving: root, MIME, traversal guard
   const idx = await getRaw('/');
   eq(idx.status === 200 && /<title>NorthD/.test(idx.text), 'root serves NorthD index');
-  const css = await getRaw('/NorthD/veyra.css');
+  const css = await getRaw('/NorthD/veyora.css');
   eq(css.status === 200 && /text\/css/.test(css.headers['content-type'] || '') && css.text.includes('.vx-calls'), 'static CSS served with text/css MIME');
   const trav = await getRaw('/..%2f..%2fetc%2fpasswd');
   eq(trav.status === 403 || trav.status === 404, 'encoded path traversal blocked', trav.status);
   const st = await get('/api/status');
-  eq(st.status === 200 && st.json.calls && st.json.mail && st.json.mail.address === 'veyra@northd.email' && st.json.providers && st.json.providers.pollinations && st.json.providers.pollinations.configured === true, 'status exposes pollinations + calls + mail', st.json);
+  eq(st.status === 200 && st.json.calls && st.json.mail && st.json.mail.address === 'veyora@northd.email' && st.json.providers && st.json.providers.pollinations && st.json.providers.pollinations.configured === true, 'status exposes pollinations + calls + mail', st.json);
 
 
   // ---- Twilio billing diagnostics end-to-end against a local mock Twilio API ----
@@ -582,21 +588,21 @@ try {
     const jpost = (p, payload) => new Promise((resolve, reject) => { const data = JSON.stringify(payload || {}); const req = http.request(BASE3 + p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => { let j = null; try { j = JSON.parse(t); } catch {} resolve({ status: res.statusCode, json: j, text: t }); }); }); req.on('error', reject); req.write(data); req.end(); });
 
     // skills feed the agent's system prompt (routine, and /api/chat with an agent)
-    const sk = await jpost('/api/veyra/skills', { agent: 'scout', name: 'Weekly Digest', description: 'How to write the digest', steps: '1. List the top three items\n2. One line each' });
+    const sk = await jpost('/api/veyora/skills', { agent: 'scout', name: 'Weekly Digest', description: 'How to write the digest', steps: '1. List the top three items\n2. One line each' });
     eq(sk.status === 201 && sk.json.skill.id === 'weekly-digest', 'skill created on mock server', sk.json);
-    const rt = await jpost('/api/veyra/routines', { name: 'Weekly digest', prompt: 'Write my weekly digest', freq: 'daily', time: '07:30', agent: 'scout', skill: 'weekly-digest' });
+    const rt = await jpost('/api/veyora/routines', { name: 'Weekly digest', prompt: 'Write my weekly digest', freq: 'daily', time: '07:30', agent: 'scout', skill: 'weekly-digest' });
     eq(rt.status === 201 && rt.json.routine.skill === 'weekly-digest' && rt.json.routine.nextRun > Date.now(), 'routine attached to a skill', rt.json);
     const rtId3 = rt.json.routine.id;
     modelSeen.length = 0;
-    const run1 = await jpost('/api/veyra/routines/' + rtId3 + '/run', {});
+    const run1 = await jpost('/api/veyora/routines/' + rtId3 + '/run', {});
     eq(run1.status === 200 && run1.json.ok === true && run1.json.routine.lastStatus === 'ok' && run1.json.routine.runCount === 1 && run1.json.routine.lastOutput.startsWith('Routine answer:') && run1.json.routine.lastRun > 0, 'run-now calls the model and stores the output', run1.json);
     eq(modelSeen.length === 1 && modelSeen[0].model === 'mock-model' && Array.isArray(modelSeen[0].messages) && modelSeen[0].messages.length === 2, 'routine makes one chat completion to the configured model', modelSeen.length && modelSeen[0].model);
     const sys = String(modelSeen[0] && modelSeen[0].messages[0] && modelSeen[0].messages[0].content || '');
     eq(sys.includes('Scout') && /Skills \(saved procedures/.test(sys) && sys.includes('### Weekly Digest — How to write the digest') && sys.includes('1. List the top three items') && /Follow this saved skill/.test(sys) && /scheduled routine named "Weekly digest"/.test(sys), 'routine prompt carries agent identity, saved skills and the attached skill', sys.slice(0, 300));
     eq(String(modelSeen[0] && modelSeen[0].messages[1] && modelSeen[0].messages[1].content) === 'Write my weekly digest', 'routine sends its prompt as the user message');
-    const rtAfter = await jget('/api/veyra/routines');
+    const rtAfter = await jget('/api/veyora/routines');
     eq(rtAfter.status === 200 && rtAfter.json.routines[0].runCount === 1 && rtAfter.json.routines[0].lastOutput.startsWith('Routine answer:'), 'run result is persisted for the UI', rtAfter.json.routines[0]);
-    const scoutMem = await jget('/api/veyra/agent?agent=scout');
+    const scoutMem = await jget('/api/veyora/agent?agent=scout');
     eq(scoutMem.status === 200 && scoutMem.json.memory.includes('routine: Weekly digest') && scoutMem.json.memory.includes('Routine answer:'), 'routine run is remembered in the agent memory.md', scoutMem.json.memory.slice(-160));
     modelSeen.length = 0;
     const chatA = await jpost('/api/chat', { provider: 'pollinations', model: 'm', agent: 'scout', messages: [{ role: 'user', content: 'Hello there' }] });
@@ -607,68 +613,68 @@ try {
     eq(chatPlain.status === 200 && modelSeen.length === 1 && modelSeen[0].messages.length === 1 && modelSeen[0].messages[0].content === 'Plain', '/api/chat without agent is unchanged', modelSeen[0] && modelSeen[0].messages && modelSeen[0].messages.length);
     // model failure is recorded, not swallowed
     modelMode = 'fail';
-    const runFail = await jpost('/api/veyra/routines/' + rtId3 + '/run', {});
+    const runFail = await jpost('/api/veyora/routines/' + rtId3 + '/run', {});
     eq(runFail.status === 502 && runFail.json.ok === false && runFail.json.code === 'provider_error' && runFail.json.routine.lastStatus === 'error' && /Provider error 500/.test(runFail.json.routine.lastError) && runFail.json.routine.runCount === 2, 'provider failure is stored on the routine', runFail.json);
     modelMode = 'ok';
     // delivery by mail: unconfigured mail → output still saved, delivery problem noted
-    const rtMail = await jpost('/api/veyra/routines', { name: 'Mail me', prompt: 'Send it', freq: 'manual', deliver: 'mail', deliverTo: 'owner@example.com' });
-    const runMail = await jpost('/api/veyra/routines/' + rtMail.json.routine.id + '/run', {});
+    const rtMail = await jpost('/api/veyora/routines', { name: 'Mail me', prompt: 'Send it', freq: 'manual', deliver: 'mail', deliverTo: 'owner@example.com' });
+    const runMail = await jpost('/api/veyora/routines/' + rtMail.json.routine.id + '/run', {});
     eq(runMail.status === 200 && runMail.json.ok === true && runMail.json.delivered === false && /Email delivery failed/.test(runMail.json.deliveryError || '') && runMail.json.routine.lastStatus === 'ok' && /Email delivery failed/.test(runMail.json.routine.lastError), 'mail delivery failure is reported without losing the output', runMail.json);
-    eq((await jpost('/api/veyra/routines/missing-id/run', {})).status === 404, 'run-now unknown routine → 404');
+    eq((await jpost('/api/veyora/routines/missing-id/run', {})).status === 404, 'run-now unknown routine → 404');
     // approval gate with a real Twilio mock: approve dials once, deny never dials
-    await jpost('/api/veyra/approvals/rules', { call: 'ask' });
-    const q1 = await jpost('/api/calls', { to: '+966501234567', message: 'Approve me', confirm: true, via: 'veyra', agent: 'scout' });
-    eq(q1.status === 428 && q1.json.code === 'approval_required' && q1.json.approval.agent === 'scout' && q1.json.approval.source === 'veyra', 'ask-first call queued on the mock server', q1.json);
+    await jpost('/api/veyora/approvals/rules', { call: 'ask' });
+    const q1 = await jpost('/api/calls', { to: '+966501234567', message: 'Approve me', confirm: true, via: 'veyora', agent: 'scout' });
+    eq(q1.status === 428 && q1.json.code === 'approval_required' && q1.json.approval.agent === 'scout' && q1.json.approval.source === 'veyora', 'ask-first call queued on the mock server', q1.json);
     eq((await jget('/api/calls')).json.calls.length === 0, 'queued call has not been dialed yet');
-    const ok1 = await jpost('/api/veyra/approvals/' + q1.json.approval.id + '/approve', {});
+    const ok1 = await jpost('/api/veyora/approvals/' + q1.json.approval.id + '/approve', {});
     eq(ok1.status === 200 && ok1.json.ok === true && ok1.json.approval.status === 'approved' && ok1.json.resultStatus === 200 && ok1.json.result && ok1.json.result.ok === true && ok1.json.result.call && ok1.json.result.call.sid && ok1.json.result.call.toMasked === '+96••••••4567' && ok1.json.result.call.agent === 'scout' && ok1.json.result.call.status === 'queued', 'approving places the call through Twilio once', ok1.json);
     const callsAfter = (await jget('/api/calls')).json.calls;
     eq(callsAfter.length === 1 && callsAfter[0].sid === ok1.json.result.call.sid && callsAfter[0].messagePreview === 'Approve me', 'approved call is recorded in call history', callsAfter);
-    eq((await jpost('/api/veyra/approvals/' + q1.json.approval.id + '/approve', {})).status === 409, 'approving twice is refused (no double dial)');
+    eq((await jpost('/api/veyora/approvals/' + q1.json.approval.id + '/approve', {})).status === 409, 'approving twice is refused (no double dial)');
     eq((await jget('/api/calls')).json.calls.length === 1, 'double approve did not dial again');
     const q2 = await jpost('/api/calls', { to: '+966501234567', message: 'Deny me', confirm: true });
-    const deny2 = await jpost('/api/veyra/approvals/' + q2.json.approval.id + '/deny', {});
+    const deny2 = await jpost('/api/veyora/approvals/' + q2.json.approval.id + '/deny', {});
     eq(deny2.status === 200 && deny2.json.ok === true && deny2.json.approval.status === 'denied' && deny2.json.result === undefined, 'deny answers without running', deny2.json);
     eq((await jget('/api/calls')).json.calls.length === 1, 'denied call was never dialed');
     // mail approval with unconfigured mail: queued, approved, and the real not-configured result comes back
-    await jpost('/api/veyra/approvals/rules', { mail: 'ask' });
-    const qm = await jpost('/api/mail', { to: 'owner@example.com', subject: 'Routine report', body: 'All good', confirm: true, via: 'veyra' });
+    await jpost('/api/veyora/approvals/rules', { mail: 'ask' });
+    const qm = await jpost('/api/mail', { to: 'owner@example.com', subject: 'Routine report', body: 'All good', confirm: true, via: 'veyora' });
     eq(qm.status === 428 && qm.json.approval && qm.json.approval.action === 'mail' && qm.json.approval.summary === 'Email owner@example.com — Routine report', 'ask-first mail is queued', qm.json);
-    const okm = await jpost('/api/veyra/approvals/' + qm.json.approval.id + '/approve', {});
+    const okm = await jpost('/api/veyora/approvals/' + qm.json.approval.id + '/approve', {});
     eq(okm.status === 200 && okm.json.ok === true && okm.json.result && okm.json.result.ok === false && okm.json.result.code === 'mail_not_configured' && okm.json.resultStatus === 503, 'approving mail returns the real mail result', okm.json);
     // buy_number approval with the Twilio mock: approve buys and stores the owned number
-    await jpost('/api/veyra/approvals/rules', { buy_number: 'ask' });
-    const qb = await jpost('/api/calls/numbers/buy', { number: '+14155550123', confirm: true, via: 'veyra' });
+    await jpost('/api/veyora/approvals/rules', { buy_number: 'ask' });
+    const qb = await jpost('/api/calls/numbers/buy', { number: '+14155550123', confirm: true, via: 'veyora' });
     eq(qb.status === 428 && qb.json.approval && qb.json.approval.action === 'buy_number' && qb.json.approval.summary === 'Buy number +14155550123', 'ask-first number purchase is queued', qb.json);
-    const okb = await jpost('/api/veyra/approvals/' + qb.json.approval.id + '/approve', {});
+    const okb = await jpost('/api/veyora/approvals/' + qb.json.approval.id + '/approve', {});
     eq(okb.status === 200 && okb.json.ok === true && okb.json.resultStatus === 200 && okb.json.result && okb.json.result.ok === true && okb.json.result.number && okb.json.result.number.number === '+14155550123' && Array.isArray(okb.json.result.owned) && okb.json.result.owned.some((n) => n.number === '+14155550123'), 'approving buys the number and records it', okb.json);
     // shell approval on a cloud computer: approve runs the command in its workspace
     const cc = await jpost('/api/cloud/computers', { name: 'Ops box' });
     eq(cc.status === 201 && cc.json.computer && cc.json.computer.id, 'cloud computer created for shell approval', cc.json);
-    await jpost('/api/veyra/approvals/rules', { shell: 'ask' });
-    const qs = await jpost('/api/cloud/computers/' + cc.json.computer.id + '/run', { command: 'echo shell-ok && pwd', via: 'veyra' });
+    await jpost('/api/veyora/approvals/rules', { shell: 'ask' });
+    const qs = await jpost('/api/cloud/computers/' + cc.json.computer.id + '/run', { command: 'echo shell-ok && pwd', via: 'veyora' });
     eq(qs.status === 428 && qs.json.approval && qs.json.approval.action === 'shell' && qs.json.approval.summary === 'Run command: echo shell-ok && pwd', 'ask-first computer command is queued', qs.json);
-    const oks = await jpost('/api/veyra/approvals/' + qs.json.approval.id + '/approve', {});
+    const oks = await jpost('/api/veyora/approvals/' + qs.json.approval.id + '/approve', {});
     eq(oks.status === 200 && oks.json.ok === true && oks.json.resultStatus === 200 && oks.json.result && String(oks.json.result.output).includes('shell-ok') && oks.json.result.computerId === cc.json.computer.id && oks.json.result.exitCode === 0, 'approving the computer command runs it in that computer workspace', oks.json);
-    const pendingNow = await jget('/api/veyra/approvals');
+    const pendingNow = await jget('/api/veyora/approvals');
     eq(pendingNow.status === 200 && pendingNow.json.pending.length === 0 && pendingNow.json.rules.call === 'ask' && pendingNow.json.rules.shell === 'ask', 'no pending approvals remain after decisions', pendingNow.json);
     // ---- Per-agent call voice: saved on the agent, used when the call leaves voice/language on auto ----
-    const av0 = await jget('/api/veyra/agent?agent=scout');
+    const av0 = await jget('/api/veyora/agent?agent=scout');
     eq(av0.status === 200 && av0.json.voice === '' && av0.json.language === '', 'agents start with auto call voice', av0.json);
-    const av1 = await jpost('/api/veyra/agents/scout/update', { voice: 'Polly.Joey', language: 'en-US' });
+    const av1 = await jpost('/api/veyora/agents/scout/update', { voice: 'Polly.Joey', language: 'en-US' });
     eq(av1.status === 200 && av1.json.agent.voice === 'Polly.Joey' && av1.json.agent.language === 'en-US', 'agent call voice + language saved', av1.json);
-    const avList = await jget('/api/veyra/agents');
+    const avList = await jget('/api/veyora/agents');
     eq(avList.json.some((a) => a.id === 'scout' && a.voice === 'Polly.Joey' && a.language === 'en-US'), 'agents list exposes the call voice', avList.json.find((a) => a.id === 'scout'));
-    const avBad = await jpost('/api/veyra/agents/scout/update', { voice: 'bad voice!; drop', language: 'not a locale!!' });
+    const avBad = await jpost('/api/veyora/agents/scout/update', { voice: 'bad voice!; drop', language: 'not a locale!!' });
     eq(avBad.status === 200 && avBad.json.agent.voice === '' && avBad.json.agent.language === '', 'invalid voice/language are dropped, not stored', avBad.json);
-    await jpost('/api/veyra/agents/scout/update', { voice: 'Polly.Joey', language: 'en-US' });
+    await jpost('/api/veyora/agents/scout/update', { voice: 'Polly.Joey', language: 'en-US' });
     const avPrev = await jpost('/api/calls', { to: '+966501234567', message: 'Pick up the kids at five', agent: 'scout', preview: true });
     eq(avPrev.status === 200 && avPrev.json.plan.voice === 'Polly.Joey' && avPrev.json.plan.language === 'en-US' && avPrev.json.plan.agent === 'scout', 'preview uses the agent call voice when voice/language are unset', avPrev.json);
     const avPrevAuto = await jpost('/api/calls', { to: '+966501234567', message: 'Pick up the kids at five', agent: 'scout', voice: 'auto', language: 'auto', preview: true });
     eq(avPrevAuto.status === 200 && avPrevAuto.json.plan.voice === 'Polly.Joey' && avPrevAuto.json.plan.language === 'en-US', 'explicit auto voice/language falls back to the agent call voice', avPrevAuto.json);
     const avPrevOver = await jpost('/api/calls', { to: '+966501234567', message: 'Pick up the kids at five', agent: 'scout', voice: 'Polly.Zeina', language: 'arb', preview: true });
     eq(avPrevOver.status === 200 && avPrevOver.json.plan.voice === 'Polly.Zeina' && avPrevOver.json.plan.language === 'arb', 'explicit voice/language overrides the agent call voice', avPrevOver.json);
-    await jpost('/api/veyra/approvals/rules', { call: 'auto' });
+    await jpost('/api/veyora/approvals/rules', { call: 'auto' });
     twSeen.length = 0;
     const avCall = await jpost('/api/calls', { to: '+966501234567', message: 'Pick up the kids at five', agent: 'scout', confirm: true });
     eq(avCall.status === 200 && avCall.json.call.voice === 'Polly.Joey' && avCall.json.call.language === 'en-US' && avCall.json.call.agent === 'scout', 'placed call records the agent call voice', avCall.json);

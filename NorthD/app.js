@@ -17,27 +17,27 @@
     free: {
       name: 'Free', desc: 'Essential browsing and basic AI help, with the free Pollinations model.', requests: 20,
       models: ['pollinations-free'],
-      features: { veyra: false, split: false, wallpaper: false, voice: true, favorites: false, schedules: true, integrations: true },
+      features: { veyora: false, split: false, wallpaper: false, voice: true, favorites: false, schedules: true, integrations: true },
     },
     plus: {
       name: 'Plus', desc: 'More capable models, voice and better organization.', requests: 60,
       models: ['openai-gpt-4-1-mini', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
-      features: { veyra: true, split: true, wallpaper: false, voice: true, favorites: false },
+      features: { veyora: true, split: true, wallpaper: false, voice: true, favorites: false },
     },
     elite: {
       name: 'Elite', desc: 'Advanced models, research, coding help and automation.', requests: 150,
       models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
-      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: false },
+      features: { veyora: true, split: true, wallpaper: true, voice: true, favorites: false },
     },
     pro: {
-      name: 'Pro', desc: 'Professional workspace with approval-based Veyra actions.', requests: 400,
+      name: 'Pro', desc: 'Professional workspace with approval-based Veyora actions.', requests: 400,
       models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
-      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: true, schedules: true, integrations: true },
+      features: { veyora: true, split: true, wallpaper: true, voice: true, favorites: true, schedules: true, integrations: true },
     },
     ultra: {
       name: 'Ultra', desc: 'The complete NorthD experience, all in one workspace.', requests: 1000,
       models: ['openai-gpt-4-1-mini', 'openai-gpt-4-1', 'anthropic-sonnet-4-5', 'google-gemini-2-5-pro'],
-      features: { veyra: true, split: true, wallpaper: true, voice: true, favorites: true, schedules: true, integrations: true, automation: true, everything: true },
+      features: { veyora: true, split: true, wallpaper: true, voice: true, favorites: true, schedules: true, integrations: true, automation: true, everything: true },
     },
   };
 
@@ -53,7 +53,7 @@
     return LAYOUTS[tierId] || LAYOUTS.free;
   }
 
-  const FEATURE_LABELS = { veyra: 'Veyra agent', split: 'Split screen', wallpaper: 'Custom wallpapers', voice: 'Voice', favorites: 'Favorites', schedules: 'Schedules', integrations: 'Integrations', automation: 'Automation', everything: 'Everything' };
+  const FEATURE_LABELS = { veyora: 'Veyora agent', split: 'Split screen', wallpaper: 'Custom wallpapers', voice: 'Voice', favorites: 'Favorites', schedules: 'Schedules', integrations: 'Integrations', automation: 'Automation', everything: 'Everything' };
   function featureList(t) { return Object.keys(FEATURE_LABELS).filter((k) => t.features[k]); }
 
   const THEMES = {
@@ -254,7 +254,7 @@
 
   const DEFAULT_UI = () => ({
     sidebarOpen: true,
-    sidebarTab: 'veyra',
+    sidebarTab: 'veyora',
     split: false,
     custom: null,
     theme: 'liquid',
@@ -279,7 +279,7 @@
   let splitTab = null;
   let frameUrl = null;
   let splitFrameUrl = null;
-  let veyraController = null;
+  let veyoraController = null;
 
   function makeTab(partial = {}) {
     return Object.assign({
@@ -406,21 +406,21 @@
     $('#ntTierDesc').textContent = tier().desc;
     $('#ntLayoutName').textContent = `${layoutForTier(activeProfile().tier).name} layout`;
     $('#sidebarBtn').textContent = ui.sidebarOpen ? '◧' : '☰';
-    renderVeyraLock();
+    renderVeyoraLock();
     updateStatus();
   }
 
-  function renderVeyraLock() {
-    const run = $('#veyraRun');
+  function renderVeyoraLock() {
+    const run = $('#veyoraRun');
     if (!run) return;
-    if (can('veyra')) {
+    if (can('veyora')) {
       run.disabled = false;
-      run.textContent = 'Run Veyra';
-      run.title = 'Run Veyra with the current permissions';
+      run.textContent = 'Run Veyora';
+      run.title = 'Run Veyora with the current permissions';
     } else {
       run.disabled = true;
       run.textContent = 'Not on this plan';
-      run.title = 'Veyra is not included in this plan. Switch plans in Settings.';
+      run.title = 'Veyora is not included in this plan. Switch plans in Settings.';
     }
     if (typeof syncCallButton === 'function') syncCallButton();
   }
@@ -760,7 +760,7 @@
   }
 
   function appendLive(text) {
-    const out = document.getElementById('veyraOutput');
+    const out = document.getElementById('veyoraOutput');
     if (!out) return;
     if (!out.dataset.live) { out.innerHTML = '<pre class="live-out"></pre>'; out.dataset.live = '1'; }
     out.querySelector('pre').textContent += text;
@@ -799,7 +799,7 @@
   }
 
   function sandboxMode() {
-    const el = document.getElementById('veyraSandbox');
+    const el = document.getElementById('veyoraSandbox');
     return el ? el.checked : true;
   }
 
@@ -850,20 +850,20 @@
     '!mac             start a macOS VM (zsh)\n' +
     '!kill <id|name>  kill a VM\n' +
     '!status          VM count plus machine types\n' +
-    '!mail            open Veyra Mail (own-domain email)\n' +
-    '!agents          list Veyra agents (built-in and yours)\n' +
-    '!agent create <name> | <persona>   create a Veyra agent\n' +
-    '!number          buy a real Veyra phone number (Twilio)\n' +
+    '!mail            open Veyora Mail (own-domain email)\n' +
+    '!agents          list Veyora agents (built-in and yours)\n' +
+    '!agent create <name> | <persona>   create a Veyora agent\n' +
+    '!number          buy a real Veyora phone number (Twilio)\n' +
     '!whatsapp <number> <message>   open WhatsApp with the message ready\n' +
     '!help            this list\n' +
     '!buddy           hatch or view this week\'s buddy';
 
   const SLASH_HELP =
     '/cloud or /computer   open the Cloud computer tab\n' +
-    '/mail                 open Veyra Mail (email on our own domain)\n' +
-    '/agents               list Veyra agents (built-in and yours)\n' +
-    '/agent create <name> | <persona>   create a Veyra agent and select it\n' +
-    '/number               buy a real Veyra phone number (Twilio)\n' +
+    '/mail                 open Veyora Mail (email on our own domain)\n' +
+    '/agents               list Veyora agents (built-in and yours)\n' +
+    '/agent create <name> | <persona>   create a Veyora agent and select it\n' +
+    '/number               buy a real Veyora phone number (Twilio)\n' +
     '/whatsapp <number> <message>   open WhatsApp with the message ready\n' +
     '/summary              summarize the current page\n' +
     '/clear                clear this chat\n' +
@@ -995,8 +995,8 @@
           reply('Opened the Cloud computer tab.');
           return true;
         case 'mail': case 'email':
-          switchSidebarTab('veyra');
-          reply('Veyra Mail is in the Veyra tab — it sends from our own domain, never gmail.com or hotmail.com. Or type /mail name@example.com <subject> | <message> in the Veyra task box.');
+          switchSidebarTab('veyora');
+          reply('Veyora Mail is in the Veyora tab — it sends from our own domain, never gmail.com or hotmail.com. Or type /mail name@example.com <subject> | <message> in the Veyora task box.');
           return true;
         case 'summary': case 'summarize': case 'summarise':
           summarizeCurrentPage();
@@ -1103,11 +1103,11 @@
     return false;
   }
 
-  // /number opens the real-number section in the Veyra tab.
+  // /number opens the real-number section in the Veyora tab.
   function clickNumbersCommand(reply) {
-    switchSidebarTab('veyra');
-    try { if (typeof document !== 'undefined') { const d = document.getElementById('veyraNumbers'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } } } catch (e) {}
-    reply('Veyra numbers live in the Veyra tab under “Your Veyra number”. Search a country, buy a real Twilio number, and it becomes Veyra’s caller ID for calls. If Twilio needs setup or has a billing problem, the panel says exactly what to fix.');
+    switchSidebarTab('veyora');
+    try { if (typeof document !== 'undefined') { const d = document.getElementById('veyoraNumbers'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } } } catch (e) {}
+    reply('Veyora numbers live in the Veyora tab under “Your Veyora number”. Search a country, buy a real Twilio number, and it becomes Veyora’s caller ID for calls. If Twilio needs setup or has a billing problem, the panel says exactly what to fix.');
   }
   // /whatsapp +966… <message> opens WhatsApp with the message ready to send.
   async function clickWhatsAppCommand(arg, reply) {
@@ -1131,10 +1131,10 @@
     const verb = (rest.split(/\s+/)[0] || '').toLowerCase();
     if (name === 'agents' || name === 'agent' && (!rest || /^(list|ls|show|all)$/i.test(rest))) {
       try {
-        const r = await fetch('/api/veyra/agents');
+        const r = await fetch('/api/veyora/agents');
         const list = r.ok ? await r.json() : [];
-        if (!Array.isArray(list) || !list.length) { reply('No Veyra agents yet — create one with /agent create Tutor | Patient math tutor.'); return; }
-        reply('Veyra agents:\n' + list.map((a) => `• ${a.name} (${a.id}) — ${a.builtin || a.id === 'veyra' ? 'built-in' : a.creator === 'veyra' ? 'created by Veyra' : 'yours'}${a.description ? ': ' + a.description : ''}`).join('\n') + '\n\nCreate one with /agent create <name> | <persona>.');
+        if (!Array.isArray(list) || !list.length) { reply('No Veyora agents yet — create one with /agent create Tutor | Patient math tutor.'); return; }
+        reply('Veyora agents:\n' + list.map((a) => `• ${a.name} (${a.id}) — ${a.builtin || a.id === 'veyora' ? 'built-in' : a.creator === 'veyora' ? 'created by Veyora' : 'yours'}${a.description ? ': ' + a.description : ''}`).join('\n') + '\n\nCreate one with /agent create <name> | <persona>.');
       } catch (e) { reply('Could not load agents: ' + errorText(e)); }
       return;
     }
@@ -1143,19 +1143,19 @@
       const parsed = parseAgentSpec(tail);
       if (!parsed || !parsed.name) { reply('Usage: /agent create <name> | <persona>. Example: /agent create Tutor | Patient math tutor who asks one question at a time.'); return; }
       try {
-        const r = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: parsed.name, description: parsed.description, persona: parsed.persona, creator: 'user' }) });
+        const r = await fetch('/api/veyora/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: parsed.name, description: parsed.description, persona: parsed.persona, creator: 'user' }) });
         const data = await r.json().catch(() => ({}));
         if (!r.ok || !data.ok) {
           reply(data.error === 'exists' ? `An agent with the id “${data.id || parsed.id}” already exists. Pick another name or edit that one.` : ('Could not create the agent: ' + (data.error || r.status)));
           return;
         }
         const a = data.agent || {};
-        if (typeof refreshVeyraAgents === 'function') await refreshVeyraAgents(data.id);
-        reply(`Created Veyra agent “${a.name || parsed.name}” (id: ${data.id}). It's selected in the Veyra tab — run a task with it, or open Edit to tune its identity, soul and memory.`);
+        if (typeof refreshVeyoraAgents === 'function') await refreshVeyoraAgents(data.id);
+        reply(`Created Veyora agent “${a.name || parsed.name}” (id: ${data.id}). It's selected in the Veyora tab — run a task with it, or open Edit to tune its identity, soul and memory.`);
       } catch (e) { reply('Could not create the agent: ' + errorText(e)); }
       return;
     }
-    reply('Agent commands:\n/agents — list Veyra agents\n/agent create <name> | <persona> — create one and select it\n\nInside the Veyra task box you can also write: create an agent named Tutor that helps with algebra.');
+    reply('Agent commands:\n/agents — list Veyora agents\n/agent create <name> | <persona> — create one and select it\n\nInside the Veyora task box you can also write: create an agent named Tutor that helps with algebra.');
   }
   // "Tutor | Patient math tutor" → {name, description, persona}
   function parseAgentSpec(text) {
@@ -1501,10 +1501,10 @@
   }
   document.getElementById('openPages')?.addEventListener('click', () => renderPagesModal());
 
-  /* ---------- Veyra ---------- */
+  /* ---------- Veyora ---------- */
 
   function addActivity(title, detail, state = 'run') {
-    const box = $('#veyraActivity');
+    const box = $('#veyoraActivity');
     const el = document.createElement('div');
     el.className = 'activity-item';
     el.innerHTML = `<div class="a-top"><span class="a-title">${esc(title)}</span><span class="a-dot ${state}"></span></div><div>${esc(detail)}</div>`;
@@ -1513,7 +1513,7 @@
   }
 
   const COMPUTER_USE_SYSTEM = [
-    'You are Veyra, NorthD\u2019s browser agent with computer use.',
+    'You are Veyora, NorthD\u2019s browser agent with computer use.',
     'You can run shell commands on the NorthD cloud computer (Linux/macOS/Windows VM).',
     'Work step by step: each reply must be exactly one line, either',
     '  CMD:<shell command to run next>',
@@ -1523,29 +1523,29 @@
     'When you have the answer, reply DONE:<answer>. Keep commands simple and one at a time.',
   ].join('\n');
 
-  let veyraSteer = '';
-  let veyraPaused = false;
-  let veyraPauseResolve = null;
-  function veyraGetSteer() { return veyraSteer; }
-  function veyraConsumeSteer() { veyraSteer = ''; }
-  function veyraWaitIfPaused() {
-    if (!veyraPaused) return Promise.resolve();
-    return new Promise((res) => { veyraPauseResolve = res; });
+  let veyoraSteer = '';
+  let veyoraPaused = false;
+  let veyoraPauseResolve = null;
+  function veyoraGetSteer() { return veyoraSteer; }
+  function veyoraConsumeSteer() { veyoraSteer = ''; }
+  function veyoraWaitIfPaused() {
+    if (!veyoraPaused) return Promise.resolve();
+    return new Promise((res) => { veyoraPauseResolve = res; });
   }
-  function toggleVeyraPause(btn) {
-    veyraPaused = !veyraPaused;
-    if (!veyraPaused && veyraPauseResolve) { const r = veyraPauseResolve; veyraPauseResolve = null; r(); }
-    if (btn) btn.textContent = veyraPaused ? '\u25b6 Resume' : '\u275a\u275a Pause';
+  function toggleVeyoraPause(btn) {
+    veyoraPaused = !veyoraPaused;
+    if (!veyoraPaused && veyoraPauseResolve) { const r = veyoraPauseResolve; veyoraPauseResolve = null; r(); }
+    if (btn) btn.textContent = veyoraPaused ? '\u25b6 Resume' : '\u275a\u275a Pause';
   }
-  (function wireVeyraControls() {
-    const setSteer = document.getElementById('veyraSetSteer');
+  (function wireVeyoraControls() {
+    const setSteer = document.getElementById('veyoraSetSteer');
     if (setSteer) setSteer.addEventListener('click', () => {
-      const v = ((document.getElementById('veyraSteer') || {}).value || '').trim();
-      if (v) { veyraSteer = v; const inp = document.getElementById('veyraSteer'); if (inp) inp.value = ''; P.toast('Steer set — applies to the next step.', 'done'); }
+      const v = ((document.getElementById('veyoraSteer') || {}).value || '').trim();
+      if (v) { veyoraSteer = v; const inp = document.getElementById('veyoraSteer'); if (inp) inp.value = ''; P.toast('Steer set — applies to the next step.', 'done'); }
     });
-    const pause = document.getElementById('veyraPause');
-    if (pause) pause.addEventListener('click', () => toggleVeyraPause(pause));
-    const mic = document.getElementById('veyraMic');
+    const pause = document.getElementById('veyoraPause');
+    if (pause) pause.addEventListener('click', () => toggleVeyoraPause(pause));
+    const mic = document.getElementById('veyoraMic');
     if (mic) {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { mic.addEventListener('click', () => P.toast('Speech recognition not supported in this browser.', 'warn')); return; }
@@ -1553,7 +1553,7 @@
         const rec = new SR(); rec.lang = 'en-US'; let said = '';
         rec.onresult = (e) => { said = Array.from(e.results).map((r) => r[0].transcript).join(''); };
         rec.onerror = (e) => P.toast('Mic error: ' + (e.error || 'unknown'), 'warn');
-        rec.onend = () => { const ta = document.getElementById('veyraTask'); if (ta && said) { ta.value = said; ta.dispatchEvent(new Event('input', { bubbles: true })); } };
+        rec.onend = () => { const ta = document.getElementById('veyoraTask'); if (ta && said) { ta.value = said; ta.dispatchEvent(new Event('input', { bubbles: true })); } };
         try { rec.start(); } catch (err) { P.toast('Mic unavailable: ' + err.message, 'warn'); }
       });
     }
@@ -1613,7 +1613,7 @@
     }
     const { res, data, blocked } = await runCloudExecuted(command);
     if (blocked) return { output: data.message || 'Cancelled.', exitCode: 1 };
-    if (res.status === 428 && data && data.code === 'approval_required') { noteApprovalQueued(data); return { output: (data.error || 'Waiting for your approval.') + ' Approve it under Veyra → Approvals and it runs once.', exitCode: 1 }; }
+    if (res.status === 428 && data && data.code === 'approval_required') { noteApprovalQueued(data); return { output: (data.error || 'Waiting for your approval.') + ' Approve it under Veyora → Approvals and it runs once.', exitCode: 1 }; }
     if (!res.ok) return { output: 'Command failed: ' + (data.error || res.status), exitCode: 1 };
     return { output: data.output || '', exitCode: 0 };
   }
@@ -1641,14 +1641,14 @@
     }
   })();
 
-  async function runVeyraComputerUse(task) {
-    if (!can('veyra')) return openTiers();
-    veyraController = new AbortController();
-    $('#veyraActivity').innerHTML = '';
-    $('#veyraOutput').innerHTML = ''; delete $('#veyraOutput').dataset.live;
-    $('#veyraStop').hidden = false;
-    if ($('#veyraPause')) $('#veyraPause').hidden = false;
-    veyraPaused = false; veyraPauseResolve = null;
+  async function runVeyoraComputerUse(task) {
+    if (!can('veyora')) return openTiers();
+    veyoraController = new AbortController();
+    $('#veyoraActivity').innerHTML = '';
+    $('#veyoraOutput').innerHTML = ''; delete $('#veyoraOutput').dataset.live;
+    $('#veyoraStop').hidden = false;
+    if ($('#veyoraPause')) $('#veyoraPause').hidden = false;
+    veyoraPaused = false; veyoraPauseResolve = null;
     const sandbox = sandboxMode();
     const modeNote = sandbox
       ? '\n\nExecution: isolated Docker container (separate hostname, no host files, no network by default; opt-in networking available).'
@@ -1656,8 +1656,8 @@
     addActivity('Computer use', 'Task received. Planning an autonomous command loop.', 'run');
     const plan = ComputerUseCore.computerUsePlan(task) + modeNote;
     addActivity('Plan', plan, 'run');
-    if (!await window.veyraConfirm(plan + '\n\nStart?')) { addActivity('Cancelled', 'Stopped before starting.', 'stopped'); veyraController = null; $('#veyraStop').hidden = true; return; }
-    const chat = async (o) => P.chat({ model: clickModel(), signal: veyraController.signal, messages: [
+    if (!await window.veyoraConfirm(plan + '\n\nStart?')) { addActivity('Cancelled', 'Stopped before starting.', 'stopped'); veyoraController = null; $('#veyoraStop').hidden = true; return; }
+    const chat = async (o) => P.chat({ model: clickModel(), signal: veyoraController.signal, messages: [
       { role: 'system', content: o.system || '' },
       { role: 'user', content: o.user || '' },
     ]});
@@ -1679,8 +1679,8 @@
         chat, runCommand, task,
         maxSteps: 6,
         systemPrompt: COMPUTER_USE_SYSTEM,
-        shouldStop: () => !!(veyraController && veyraController.signal.aborted),
-        getSteer: veyraGetSteer, consumeSteer: veyraConsumeSteer, waitIfPaused: veyraWaitIfPaused,
+        shouldStop: () => !!(veyoraController && veyoraController.signal.aborted),
+        getSteer: veyoraGetSteer, consumeSteer: veyoraConsumeSteer, waitIfPaused: veyoraWaitIfPaused,
         onStep: (s) => {
           if (s.phase === 'run') addActivity('Step ' + s.step, 'Running: ' + s.command.split('\n')[0].slice(0, 120));
           else addActivity('Step ' + s.step, (s.output || '').split('\n').slice(0, 6).join('\n'), (s.exitCode === 0 ? 'done' : 'error'));
@@ -1689,86 +1689,86 @@
       if (result.stopped) { addActivity('Stopped', 'Stopped by the user.', 'stopped'); return; }
       if (result.limit) {
         addActivity('Limit', 'Step limit reached.', 'error');
-        $('#veyraOutput').innerHTML = '<div class="answer">' + esc('Reached the step limit without a final answer.\n\n' +
+        $('#veyoraOutput').innerHTML = '<div class="answer">' + esc('Reached the step limit without a final answer.\n\n' +
           result.steps.map((h) => 'Step ' + h.step + ':\n$' + h.command + '\n' + String(h.output).slice(0, 800)).join('\n\n')) + '</div>';
         return;
       }
       addActivity('Done', 'Finished.', 'done');
-      $('#veyraOutput').innerHTML = '<div class="answer">' + P.md(result.answer) + '</div>';
+      $('#veyoraOutput').innerHTML = '<div class="answer">' + P.md(result.answer) + '</div>';
       try {
-        const agent = await loadVeyraAgent(currentAgent);
+        const agent = await loadVeyoraAgent(currentAgent);
         const entry = '\n\n## ' + new Date().toISOString().slice(0, 10) + ' — computer use\nTask: ' + task + '\nOutcome: ' + String(result.answer).replace(/\s+/g, ' ').slice(0, 400);
         const newMemory = (agent.memory || '') + entry;
-        if (await saveVeyraAgent('memory', newMemory)) veyraAgent.memory = newMemory;
+        if (await saveVeyoraAgent('memory', newMemory)) veyoraAgent.memory = newMemory;
       } catch (e) { /* memory optional */ }
     } catch (err) {
       const stopped = err && err.name === 'AbortError';
       addActivity(stopped ? 'Stopped' : 'Error', stopped ? 'Stopped by the user.' : errorText(err), stopped ? 'stopped' : 'error');
-      if (!stopped) $('#veyraOutput').innerHTML = '<div class="answer">' + esc(errorText(err)) + '</div>';
+      if (!stopped) $('#veyoraOutput').innerHTML = '<div class="answer">' + esc(errorText(err)) + '</div>';
     } finally {
-      veyraController = null;
-      $('#veyraStop').hidden = true;
-      if ($('#veyraPause')) { $('#veyraPause').hidden = true; $('#veyraPause').textContent = '\u275a\u275a Pause'; }
-      veyraPaused = false; veyraPauseResolve = null;
+      veyoraController = null;
+      $('#veyoraStop').hidden = true;
+      if ($('#veyoraPause')) { $('#veyoraPause').hidden = true; $('#veyoraPause').textContent = '\u275a\u275a Pause'; }
+      veyoraPaused = false; veyoraPauseResolve = null;
     }
   }
 
-  async function runVeyra() {
-    if (!can('veyra')) return openTiers();
-    const task = $('#veyraTask').value.trim();
-    if (!task) return P.toast('Describe what Veyra should do.', 'warn');
+  async function runVeyora() {
+    if (!can('veyora')) return openTiers();
+    const task = $('#veyoraTask').value.trim();
+    if (!task) return P.toast('Describe what Veyora should do.', 'warn');
     const callCmd = parseCallCommand(task);
     if (callCmd) {
       if (callCmd.malformed) return P.toast(callCmd.error || 'Use /call +966501234567 <message>.', 'warn');
       if (!callCmd.to) return P.toast('Enter a phone number in international format, e.g. +966501234567.', 'warn');
-      if (!callCmd.message) return P.toast('Add what Veyra should say on the call.', 'warn');
-      const result = await placeVeyraCall({ to: callCmd.to, message: callCmd.message });
-      if (result && result.ok) $('#veyraTask').value = '';
+      if (!callCmd.message) return P.toast('Add what Veyora should say on the call.', 'warn');
+      const result = await placeVeyoraCall({ to: callCmd.to, message: callCmd.message });
+      if (result && result.ok) $('#veyoraTask').value = '';
       return;
     }
     const mailCmd = parseMailCommand(task);
     if (mailCmd) {
       if (mailCmd.malformed) return P.toast(mailCmd.error || 'Use /mail name@example.com <subject> | <message>.', 'warn');
-      const result = await sendVeyraMail({ to: mailCmd.to, subject: mailCmd.subject, body: mailCmd.body });
-      if (result && result.ok) $('#veyraTask').value = '';
+      const result = await sendVeyoraMail({ to: mailCmd.to, subject: mailCmd.subject, body: mailCmd.body });
+      if (result && result.ok) $('#veyoraTask').value = '';
       return;
     }
     const agentCmd = parseAgentCommand(task);
     if (agentCmd) {
       if (agentCmd.malformed) return P.toast(agentCmd.error || 'Use /agent create Name | persona.', 'warn');
       const result = await createAgentFromTask(agentCmd);
-      if (result && result.ok) $('#veyraTask').value = '';
+      if (result && result.ok) $('#veyoraTask').value = '';
       return;
     }
     const waCmd = parseWhatsAppCommand(task);
     if (waCmd) {
       if (waCmd.malformed) return P.toast(waCmd.error || 'Use /whatsapp +966501234567 <message>.', 'warn');
-      const result = await sendVeyraWhatsApp({ to: waCmd.to, message: waCmd.message });
-      if (result && result.ok) $('#veyraTask').value = '';
+      const result = await sendVeyoraWhatsApp({ to: waCmd.to, message: waCmd.message });
+      if (result && result.ok) $('#veyoraTask').value = '';
       return;
     }
     if (!useRequest()) return;
-    if ($('#veyraComputerUse') && $('#veyraComputerUse').checked) { await runVeyraComputerUse(task); return; }
+    if ($('#veyoraComputerUse') && $('#veyoraComputerUse').checked) { await runVeyoraComputerUse(task); return; }
 
-    stopVeyraSpeech();
-    $('#veyraActivity').innerHTML = '';
-    $('#veyraOutput').innerHTML = '';
-    $('#veyraStop').hidden = false;
-    veyraController = new AbortController();
+    stopVeyoraSpeech();
+    $('#veyoraActivity').innerHTML = '';
+    $('#veyoraOutput').innerHTML = '';
+    $('#veyoraStop').hidden = false;
+    veyoraController = new AbortController();
 
     addActivity('Plan', 'Task received. Checking permissions and building a fetch/analyze plan.');
     try {
-      if (!$('#veyraBrowse').checked) throw new Error('Enable the Browse web permission first.');
-      if (!$('#veyraAI').checked) throw new Error('Enable the Use AI model permission first.');
+      if (!$('#veyoraBrowse').checked) throw new Error('Enable the Browse web permission first.');
+      if (!$('#veyoraAI').checked) throw new Error('Enable the Use AI model permission first.');
 
-      const steer = veyraGetSteer(); if (steer) veyraConsumeSteer();
+      const steer = veyoraGetSteer(); if (steer) veyoraConsumeSteer();
       const effectiveTask = steer ? task + '\n\nSTEER: ' + steer : task;
-      const cloudCmd = $('#veyraComputer').checked ? extractCloudCommand(effectiveTask) : null;
+      const cloudCmd = $('#veyoraComputer').checked ? extractCloudCommand(effectiveTask) : null;
       let cloudOutput = '';
       if (cloudCmd) {
         addActivity('Computer', `Running a command in the cloud computer: ${cloudCmd.split('\n')[0].slice(0, 80)}`);
         try {
-          const streamed = await runCloudStreamed(cloudCmd, $('#veyraOutput'));
+          const streamed = await runCloudStreamed(cloudCmd, $('#veyoraOutput'));
           cloudOutput = streamed.output || '';
           addActivity('Computer', 'Command finished.' + (streamed.exitCode === 0 ? '' : ' (exit ' + streamed.exitCode + ')'), streamed.exitCode === 0 ? 'done' : 'error');
         } catch (err) {
@@ -1781,10 +1781,10 @@
       let page;
       if (explicitUrl) {
         addActivity('Fetch', 'Downloading page text…');
-        page = await P.fetchPage(explicitUrl, veyraController.signal);
+        page = await P.fetchPage(explicitUrl, veyoraController.signal);
       } else {
         addActivity('Search', 'No URL in the task — searching for it…');
-        page = await P.fetchPage(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(task)}`, veyraController.signal);
+        page = await P.fetchPage(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(task)}`, veyoraController.signal);
         if (!page.text || page.text.length < 300) throw new Error('Search results were empty or unreadable. Include a full URL in the task.');
       }
 
@@ -1792,51 +1792,51 @@
 
       await loadAgents();
       refreshAgentSelect();
-      const agent = await loadVeyraAgent(currentAgent);
-      const veyraSkillsText = await veyraSkillsPrompt(currentAgent);
-      const veyraSystemPrompt = [
-        'You are Veyra, NorthD’s browser agent.',
+      const agent = await loadVeyoraAgent(currentAgent);
+      const veyoraSkillsText = await veyoraSkillsPrompt(currentAgent);
+      const veyoraSystemPrompt = [
+        'You are Veyora, NorthD’s browser agent.',
         (agent.identity || '').trim(),
         (agent.soul || '').trim(),
         'Persistent memory (carry across jobs):',
         trimMemory(agent.memory, 8000) || '(empty)',
-        veyraSkillsText,
+        veyoraSkillsText,
         'Answer the task using only the page text. Be concise, cite the URL when useful, and say plainly when the page does not contain the answer.',
       ].filter((s) => s && s.trim()).join('\n\n');
       const answer = await P.chat({
         model: clickModel(),
-        signal: veyraController.signal,
+        signal: veyoraController.signal,
         messages: [
-          { role: 'system', content: veyraSystemPrompt },
+          { role: 'system', content: veyoraSystemPrompt },
           { role: 'user', content: `Task: ${effectiveTask}\n\nPage: ${page.title || page.url}\nURL: ${page.url}\n\n${page.text.slice(0, 40000)}${cloudOutput ? `\n\nCloud computer output:\n${cloudOutput.slice(0, 20000)}` : ''}` },
         ],
       });
       addActivity('Analyze', 'Answer ready.', 'done');
       const entry = `\n\n## ${new Date().toISOString().slice(0, 10)} — job\nTask: ${task}\nOutcome: ${answer.replace(/\s+/g, ' ').slice(0, 400)}`;
       const newMemory = (agent.memory || '') + entry;
-      if (await saveVeyraAgent('memory', newMemory)) { veyraAgent.memory = newMemory; addActivity('Memory', 'Saved this job to memory.md.', 'done'); }
+      if (await saveVeyoraAgent('memory', newMemory)) { veyoraAgent.memory = newMemory; addActivity('Memory', 'Saved this job to memory.md.', 'done'); }
       let html = `<div class="answer">${P.md(answer)}</div>`;
-      if ($('#veyraPlan').checked) {
+      if ($('#veyoraPlan').checked) {
         const steps = parsePlan(answer);
         if (steps.length) html = renderPlanChecklist(steps) + html;
       }
-      $('#veyraOutput').innerHTML = html;
+      $('#veyoraOutput').innerHTML = html;
     } catch (err) {
       const stopped = err?.name === 'AbortError';
       addActivity(stopped ? 'Stopped' : 'Error', stopped ? 'Stopped by the user.' : errorText(err), stopped ? 'stopped' : 'error');
-      if (!stopped) $('#veyraOutput').innerHTML = `<div class="answer">${esc(errorText(err))}</div>`;
+      if (!stopped) $('#veyoraOutput').innerHTML = `<div class="answer">${esc(errorText(err))}</div>`;
     } finally {
-      veyraController = null;
-      $('#veyraStop').hidden = true;
+      veyoraController = null;
+      $('#veyoraStop').hidden = true;
     }
   }
 
-  function stopVeyra() {
-    veyraController?.abort();
+  function stopVeyora() {
+    veyoraController?.abort();
     addActivity('Stop', 'Stop requested.', 'stopped');
   }
 
-  /* ---------- Veyra outgoing calls ---------- */
+  /* ---------- Veyora outgoing calls ---------- */
   let callStatus = { configured: false, from: '', missing: [], checked: false, health: null, problem: null, healthy: false };
   let callVoices = [];
   let callLanguages = [];
@@ -1860,7 +1860,7 @@
     if (m) {
       const rest = (m[1] || '').trim();
       const pm = rest.match(/^(\+?\d[\d\s().\-]{6,}\d)\s*([\s\S]*)$/);
-      if (!pm) return { malformed: true, error: 'Use /call +966501234567 <what Veyra should say>.' };
+      if (!pm) return { malformed: true, error: 'Use /call +966501234567 <what Veyora should say>.' };
       return { to: normalizeCallPhone(pm[1]), rawTo: pm[1], message: pm[2].trim() };
     }
     m = text.match(/^(?:make\s+a\s+|place\s+a\s+|phone\s+)?call\s+(\+?\d[\d\s().\-]{6,}\d)\s*(?:and\s+)?(?:say|saying|tell\s+them|about|to\s+say|:|-|—)?\s*([\s\S]*)$/i);
@@ -1884,8 +1884,8 @@
     if (m && m[2].trim()) return { to: normalizeCallPhone(m[1]), rawTo: m[1], message: m[2].trim() };
     return null;
   }
-  // Inside the Veyra task box, "create an agent named Tutor that …" or
-  // "/agent create Tutor | persona" makes Veyra create a new agent (no model spend).
+  // Inside the Veyora task box, "create an agent named Tutor that …" or
+  // "/agent create Tutor | persona" makes Veyora create a new agent (no model spend).
   function parseAgentCommand(task) {
     const text = String(task || '').trim();
     let m = text.match(/^\/(?:agent|newagent)\s+(?:create|new|make|add)?\s*([\s\S]+)$/i);
@@ -1894,7 +1894,7 @@
       if (!spec || !spec.name) return { malformed: true, error: 'Use /agent create <name> | <persona>.' };
       return spec;
     }
-    m = text.match(/^(?:please\s+)?(?:create|make|build|spawn|add|start)\s+(?:me\s+)?(?:(?:a|an|the)\s+)?(?:new\s+)?(?:veyra\s+)?agent\s+(?:(?:called|named)\s+|(?:to\s+be)\s+)?["“']?([^"”'.,:;\n]{1,60}?)(?:["”']?)(?:(?:\s+(?:that|who|which|whose)\b|\s+(?:to\s+be|for|to)\b|\s*[,:—–-]\s*)\s*([\s\S]*))?$/i);
+    m = text.match(/^(?:please\s+)?(?:create|make|build|spawn|add|start)\s+(?:me\s+)?(?:(?:a|an|the)\s+)?(?:new\s+)?(?:veyora\s+)?agent\s+(?:(?:called|named)\s+|(?:to\s+be)\s+)?["“']?([^"”'.,:;\n]{1,60}?)(?:["”']?)(?:(?:\s+(?:that|who|which|whose)\b|\s+(?:to\s+be|for|to)\b|\s*[,:—–-]\s*)\s*([\s\S]*))?$/i);
     if (m && m[1] && m[1].trim()) {
       const name = m[1].trim();
       if (/^(?:that|who|which|whose|to|for|it|me|you|us|them|him|her|them)\b/i.test(name)) return null;
@@ -1929,20 +1929,20 @@
     if (err?.code === 'confirmation_required') return 'Confirm the call before it is placed.';
     if (err?.code === 'approval_required') return err.message || 'Waiting for your approval.';
     if (err?.code === 'invalid_phone') return err.message || 'Enter a phone number in international format, e.g. +966501234567.';
-    if (err?.code === 'invalid_message') return err.message || 'What should Veyra say on the call?';
+    if (err?.code === 'invalid_message') return err.message || 'What should Veyora say on the call?';
     if (err?.status === 429) return 'Too many calls in a short time. Wait a minute and try again.';
     return err?.message || 'The call could not be placed.';
   }
 
   function syncCallButton() {
-    const btn = $('#veyraCallBtn');
+    const btn = $('#veyoraCallBtn');
     if (!btn) return;
-    btn.disabled = callBusy || !callStatus.configured || !can('veyra');
+    btn.disabled = callBusy || !callStatus.configured || !can('veyora');
     btn.textContent = callBusy ? 'Calling…' : 'Call';
   }
 
   function renderCallStatus() {
-    const stateEl = $('#veyraCallState'), noteEl = $('#veyraCallNote'), probEl = $('#veyraCallProblem');
+    const stateEl = $('#veyoraCallState'), noteEl = $('#veyoraCallNote'), probEl = $('#veyoraCallProblem');
     const health = callStatus.health || null;
     const issue = callStatus.problem || (health && health.issue) || null;
     const healthy = callStatus.configured && (!issue || issue.warning === true);
@@ -1958,7 +1958,7 @@
       noteEl.textContent = !callStatus.checked ? ''
         : !callStatus.configured ? `Twilio needed: add ${(callStatus.missing || []).join(', ') || 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN'} to the server's .env and restart.`
         : blocked ? (issue.fix || 'Twilio refused this account.')
-        : 'Veyra will ask before dialing. Keep the message short and clear.';
+        : 'Veyora will ask before dialing. Keep the message short and clear.';
     }
     if (probEl) {
       const show = Boolean(issue && callStatus.checked && (callStatus.configured || issue.kind === 'missing'));
@@ -2023,7 +2023,7 @@
     else if (kind === 'end') { stopCallRing(); callBeep(480, 0, 140, 0.06, 'sine'); callBeep(330, 150, 220, 0.06, 'sine'); }
   }
   function syncCallSoundButton() {
-    const btn = $('#veyraCallSound');
+    const btn = $('#veyoraCallSound');
     if (!btn) return;
     btn.textContent = callSoundMuted ? 'Sounds off' : 'Sounds on';
     btn.setAttribute('aria-pressed', callSoundMuted ? 'false' : 'true');
@@ -2038,14 +2038,14 @@
   }
   function callVoiceLabel(v) { return String(v || '').replace(/^Polly\./, '').replace(/^Google\./, 'Google '); }
   function renderCallVoices() {
-    const langSel = $('#veyraCallLang');
+    const langSel = $('#veyoraCallLang');
     if (langSel && callLanguages.length) {
       const currentLang = langSel.value || 'auto';
       langSel.innerHTML = '<option value="auto">Language · Auto</option>' + callLanguages
         .map((l) => `<option value="${esc(l.code)}">${esc(l.native || l.label || l.code)}</option>`).join('');
       langSel.value = callLanguages.some((l) => l.code === currentLang) ? currentLang : 'auto';
     }
-    const sel = $('#veyraCallVoice');
+    const sel = $('#veyoraCallVoice');
     if (!sel) return;
     const lang = langSel ? langSel.value : 'auto';
     const entry = lang !== 'auto' ? callLanguages.find((l) => l.code === lang) : null;
@@ -2071,9 +2071,9 @@
       }
     }
   }
-  // The saved call voice/language of an agent (from /api/veyra/agents).
+  // The saved call voice/language of an agent (from /api/veyora/agents).
   function agentCallPrefs(agentId) {
-    const meta = agentMeta(agentId || currentAgent || 'veyra');
+    const meta = agentMeta(agentId || currentAgent || 'veyora');
     return { voice: meta && meta.voice ? meta.voice : '', language: meta && meta.language ? meta.language : '' };
   }
   // Apply the current agent's saved call voice/language to the pickers (used on
@@ -2081,8 +2081,8 @@
   // agent changes again.
   function applyAgentCallPrefs() {
     const prefs = agentCallPrefs(currentAgent);
-    const langSel = $('#veyraCallLang');
-    const voiceSel = $('#veyraCallVoice');
+    const langSel = $('#veyoraCallLang');
+    const voiceSel = $('#veyoraCallVoice');
     if (langSel) {
       const known = prefs.language && callLanguages.some((l) => l.code === prefs.language);
       langSel.value = known ? prefs.language : 'auto';
@@ -2095,9 +2095,9 @@
   }
 
   function selectedCallVoice() {
-    const langSel = $('#veyraCallLang');
+    const langSel = $('#veyoraCallLang');
     const lang = langSel ? langSel.value : 'auto';
-    const sel = $('#veyraCallVoice');
+    const sel = $('#veyoraCallVoice');
     const out = {};
     if (lang && lang !== 'auto') out.language = lang;
     const voice = sel ? sel.value : 'auto';
@@ -2106,14 +2106,14 @@
   }
 
   async function draftCallMessage() {
-    if (!can('veyra')) { openTiers(); return; }
-    const msgEl = $('#veyraCallMessage'), noteEl = $('#veyraCallNote');
-    const seed = ((msgEl && msgEl.value) || '').trim() || (($('#veyraTask') || {}).value || '').trim();
+    if (!can('veyora')) { openTiers(); return; }
+    const msgEl = $('#veyoraCallMessage'), noteEl = $('#veyoraCallNote');
+    const seed = ((msgEl && msgEl.value) || '').trim() || (($('#veyoraTask') || {}).value || '').trim();
     if (!seed) {
       P.toast('Type what the call is about first, then Draft.', 'warn');
       return;
     }
-    const btn = $('#veyraCallDraft');
+    const btn = $('#veyoraCallDraft');
     if (btn) { btn.disabled = true; btn.textContent = 'Drafting…'; }
     try {
       const chosen = selectedCallVoice();
@@ -2122,7 +2122,7 @@
         ? ` Write the message in ${langEntry.native || langEntry.label || chosen.language}.`
         : ' Match the language of the request.';
       const text = await P.chat({ model: clickModel(), messages: [
-        { role: 'system', content: 'You write short spoken messages for an outgoing phone call made by Veyra, an AI assistant. Reply with only the words to say: one to three natural sentences, no stage directions, no quotes, no markdown.' + langRule },
+        { role: 'system', content: 'You write short spoken messages for an outgoing phone call made by Veyora, an AI assistant. Reply with only the words to say: one to three natural sentences, no stage directions, no quotes, no markdown.' + langRule },
         { role: 'user', content: seed },
       ] });
       const clean = String(text || '').replace(/^["'\s]+|["'\s]+$/g, '').slice(0, 1500);
@@ -2132,7 +2132,7 @@
     } catch (err) {
       P.toast('Could not draft a message: ' + errorText(err), 'warn');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Draft with Veyra'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Draft with Veyora'; }
     }
   }
 
@@ -2173,7 +2173,7 @@
     }
   }
   function renderCallHistory() {
-    const box = $('#veyraCallLog');
+    const box = $('#veyoraCallLog');
     if (!box) return;
     noteCallSounds(callHistory);
     box.innerHTML = callHistory.slice(0, 8).map((c) => {
@@ -2230,24 +2230,24 @@
       callHistory = [];
       callPollCount = 0;
       renderCallHistory();
-      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = 'Call history cleared.';
+      if ($('#veyoraCallNote')) $('#veyoraCallNote').textContent = 'Call history cleared.';
       P.toast('Call history cleared.', 'ok');
     } catch (err) { P.toast(err.message || 'Could not clear history.', 'error'); }
   }
 
-  async function placeVeyraCall({ to, message, agent, voice, language } = {}) {
-    if (!can('veyra')) { openTiers(); return { ok: false }; }
+  async function placeVeyoraCall({ to, message, agent, voice, language } = {}) {
+    if (!can('veyora')) { openTiers(); return { ok: false }; }
     const phone = normalizeCallPhone(to);
     const text = String(message || '').trim();
     if (!phone) {
       const err = 'Enter a phone number in international format, e.g. +966501234567.';
-      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = err;
+      if ($('#veyoraCallNote')) $('#veyoraCallNote').textContent = err;
       P.toast(err, 'warn');
       return { ok: false, error: err };
     }
     if (!text) {
-      const err = 'What should Veyra say on the call?';
-      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = err;
+      const err = 'What should Veyora say on the call?';
+      if ($('#veyoraCallNote')) $('#veyoraCallNote').textContent = err;
       P.toast(err, 'warn');
       return { ok: false, error: err };
     }
@@ -2259,13 +2259,13 @@
     await refreshCallStatus();
     if (!callStatus.configured) {
       const err = callErrorText({ code: 'calls_not_configured', payload: { missing: callStatus.missing } });
-      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = err;
+      if ($('#veyoraCallNote')) $('#veyoraCallNote').textContent = err;
       P.toast('Outbound calling is not configured on the server.', 'warn');
       return { ok: false, error: err };
     }
     const voiceOpts = selectedCallVoice();
     const payload = {
-      to: phone, message: text, agent: agent || currentAgent || 'veyra',
+      to: phone, message: text, agent: agent || currentAgent || 'veyora',
       voice: voice || voiceOpts.voice, language: language || voiceOpts.language,
     };
     let preview;
@@ -2276,7 +2276,7 @@
       preview = data.plan || {};
     } catch (err) {
       const msg = callErrorText(err);
-      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = msg;
+      if ($('#veyoraCallNote')) $('#veyoraCallNote').textContent = msg;
       P.toast(msg, 'error');
       return { ok: false, error: msg };
     }
@@ -2286,12 +2286,12 @@
       `To: ${phone}`,
       `From: ${preview.fromMasked || callStatus.from || 'Twilio number'}`,
       `Voice: ${preview.voice || 'Polly.Joanna'} (${preview.language || 'en-US'}${preview.languageLabel ? ' · ' + preview.languageLabel : ''})`,
-      `Veyra will say: "${text}"`,
+      `Veyora will say: "${text}"`,
       '',
       'This dials a real phone number.',
     ].join('\n');
-    const confirmed = typeof window.veyraConfirm === 'function'
-      ? await window.veyraConfirm(summary)
+    const confirmed = typeof window.veyoraConfirm === 'function'
+      ? await window.veyoraConfirm(summary)
       : window.confirm(summary);
     if (!confirmed) return { ok: false, cancelled: true };
     callBusy = true; syncCallButton();
@@ -2306,19 +2306,19 @@
       else playCallSound('ok');
       addActivity('Call', `Placed a call to ${call.toMasked || phone} · ${call.status || 'queued'}`, 'done');
       P.toast('Call placed.', 'ok');
-      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = `Call ${call.status || 'queued'} · ${call.toMasked || phone}`;
+      if ($('#veyoraCallNote')) $('#veyoraCallNote').textContent = `Call ${call.status || 'queued'} · ${call.toMasked || phone}`;
       await refreshCallHistory();
       return { ok: true, call };
     } catch (err) {
       if (err && err.code === 'approval_required') {
         const queued = noteApprovalQueued(err.payload || { code: 'approval_required', error: err.message, approval: err.payload && err.payload.approval });
-        if ($('#veyraCallNote')) $('#veyraCallNote').textContent = queued.error;
+        if ($('#veyoraCallNote')) $('#veyoraCallNote').textContent = queued.error;
         return queued;
       }
       const msg = callErrorText(err);
       playCallSound('err');
       addActivity('Call', msg, 'error');
-      if ($('#veyraCallNote')) $('#veyraCallNote').textContent = msg;
+      if ($('#veyoraCallNote')) $('#veyoraCallNote').textContent = msg;
       P.toast(msg, 'error');
       return { ok: false, error: msg };
     } finally {
@@ -2326,7 +2326,7 @@
     }
   }
 
-  async function endVeyraCall(sid) {
+  async function endVeyoraCall(sid) {
     if (!sid) return;
     try {
       const res = await fetch('/api/calls/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid }) });
@@ -2338,34 +2338,34 @@
     await refreshCallHistory();
   }
 
-  function initVeyraCalls() {
-    const btn = $('#veyraCallBtn');
+  function initVeyoraCalls() {
+    const btn = $('#veyoraCallBtn');
     if (!btn) return;
     btn.addEventListener('click', () => {
-      const to = ($('#veyraCallTo') || {}).value || '';
-      const message = ($('#veyraCallMessage') || {}).value || '';
-      placeVeyraCall({ to, message }).then((r) => {
-        if (r && r.ok) { if ($('#veyraCallTo')) $('#veyraCallTo').value = ''; if ($('#veyraCallMessage')) $('#veyraCallMessage').value = ''; }
+      const to = ($('#veyoraCallTo') || {}).value || '';
+      const message = ($('#veyoraCallMessage') || {}).value || '';
+      placeVeyoraCall({ to, message }).then((r) => {
+        if (r && r.ok) { if ($('#veyoraCallTo')) $('#veyoraCallTo').value = ''; if ($('#veyoraCallMessage')) $('#veyoraCallMessage').value = ''; }
       });
     });
-    const toEl = $('#veyraCallTo');
+    const toEl = $('#veyoraCallTo');
     if (toEl) toEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } });
-    const msgEl = $('#veyraCallMessage');
+    const msgEl = $('#veyoraCallMessage');
     if (msgEl) msgEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); btn.click(); } });
-    const logEl = $('#veyraCallLog');
+    const logEl = $('#veyoraCallLog');
     if (logEl) logEl.addEventListener('click', (e) => {
       const end = e.target.closest('[data-call-end]');
-      if (end) endVeyraCall(end.dataset.callEnd);
+      if (end) endVeyoraCall(end.dataset.callEnd);
     });
-    const draftBtn = $('#veyraCallDraft');
+    const draftBtn = $('#veyoraCallDraft');
     if (draftBtn) draftBtn.addEventListener('click', draftCallMessage);
-    const langEl = $('#veyraCallLang');
+    const langEl = $('#veyoraCallLang');
     if (langEl) langEl.addEventListener('change', renderCallVoices);
-    const refreshBtn = $('#veyraCallRefresh');
+    const refreshBtn = $('#veyoraCallRefresh');
     if (refreshBtn) refreshBtn.addEventListener('click', async () => { await syncLiveCalls(); await refreshCallHistory(); });
-    const clearBtn = $('#veyraCallClear');
+    const clearBtn = $('#veyoraCallClear');
     if (clearBtn) clearBtn.addEventListener('click', clearCallHistory);
-    const soundBtn = $('#veyraCallSound');
+    const soundBtn = $('#veyoraCallSound');
     if (soundBtn) { syncCallSoundButton(); soundBtn.addEventListener('click', () => {
       callSoundMuted = !callSoundMuted;
       try { localStorage.setItem('northd.callSound', callSoundMuted ? 'off' : 'on'); } catch (e) {}
@@ -2389,7 +2389,7 @@
     return numbersState;
   }
   function renderNumbers() {
-    const stateEl = $('#veyraNumState'), noteEl = $('#veyraNumNote'), ownedEl = $('#veyraNumOwned'), searchBtn = $('#veyraNumSearch'), healthEl = $('#veyraNumHealth');
+    const stateEl = $('#veyoraNumState'), noteEl = $('#veyoraNumNote'), ownedEl = $('#veyoraNumOwned'), searchBtn = $('#veyoraNumSearch'), healthEl = $('#veyoraNumHealth');
     const health = numbersState.health || null;
     const issue = (health && health.issue) || (numbersState.checked && !numbersState.configured ? { kind: 'missing', title: 'Twilio needed', fix: `Add ${(numbersState.missing || []).join(', ') || 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN'} to the server's .env and restart.` } : null);
     const blocked = Boolean(issue && issue.warning !== true);
@@ -2404,8 +2404,8 @@
     if (noteEl) {
       noteEl.textContent = !numbersState.checked ? 'Checking your Twilio account…'
         : blocked ? (issue.fix || 'Twilio refused this account.')
-        : numbersState.owned.length ? 'Your number is Veyra’s caller ID for calls.'
-        : 'Search below and buy a real number for Veyra to call from.';
+        : numbersState.owned.length ? 'Your number is Veyora’s caller ID for calls.'
+        : 'Search below and buy a real number for Veyora to call from.';
     }
     if (healthEl) {
       const show = Boolean(issue && numbersState.checked);
@@ -2416,14 +2416,14 @@
     if (searchBtn) searchBtn.disabled = !usable;
     if (ownedEl) ownedEl.innerHTML = numbersState.owned.map((n) => `<div class="vx-num-item"><span>${esc(n.number)}</span><span class="loc">${esc([n.locality, n.region, n.country].filter(Boolean).join(', '))}</span><button type="button" class="btn btn-sm" data-num-release="${esc(n.sid)}">Release</button></div>`).join('');
   }
-  async function searchVeyraNumbers() {
-    const listEl = $('#veyraNumList'); if (!listEl) return;
+  async function searchVeyoraNumbers() {
+    const listEl = $('#veyoraNumList'); if (!listEl) return;
     await refreshNumbersStatus();
     if (!numbersState.configured) { const iss = numbersState.health && numbersState.health.issue; P.toast(iss ? twilioIssueText(iss) : 'Twilio needed: add TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN on the server to buy a real number.', 'warn'); return; }
     const blockedIssue = numbersState.health && numbersState.health.issue && numbersState.health.issue.warning !== true ? numbersState.health.issue : null;
     if (blockedIssue) { P.toast(twilioIssueText(blockedIssue), 'warn'); return; }
-    const country = ($('#veyraNumCountry') || {}).value || 'US';
-    const areaCode = (($('#veyraNumArea') || {}).value || '').trim();
+    const country = ($('#veyoraNumCountry') || {}).value || 'US';
+    const areaCode = (($('#veyoraNumArea') || {}).value || '').trim();
     listEl.innerHTML = '<div class="vx-num-empty">Searching…</div>';
     try {
       const res = await fetch('/api/calls/numbers/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ country, areaCode }) });
@@ -2438,10 +2438,10 @@
       listEl.innerHTML = data.numbers.map((n) => `<div class="vx-num-item"><span>${esc(n.number)}</span><span class="loc">${esc([n.locality, n.region].filter(Boolean).join(', '))}</span><button type="button" class="btn btn-sm btn-primary" data-num-buy="${esc(n.number)}">Buy</button></div>`).join('');
     } catch (err) { listEl.innerHTML = `<div class="vx-num-empty">${esc(err.message || 'Search failed.')}</div>`; }
   }
-  async function buyVeyraNumber(number) {
+  async function buyVeyoraNumber(number) {
     if (!number) return;
-    const summary = `Buy ${number} for Veyra?\n\nTwilio bills your account a monthly fee for this number, plus usage. It becomes Veyra's caller ID for calls.`;
-    const ok = typeof window.veyraConfirm === 'function' ? await window.veyraConfirm(summary, 'Buy number') : window.confirm(summary);
+    const summary = `Buy ${number} for Veyora?\n\nTwilio bills your account a monthly fee for this number, plus usage. It becomes Veyora's caller ID for calls.`;
+    const ok = typeof window.veyoraConfirm === 'function' ? await window.veyoraConfirm(summary, 'Buy number') : window.confirm(summary);
     if (!ok) return;
     try {
       const res = await fetch('/api/calls/numbers/buy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number, confirm: true }) });
@@ -2450,18 +2450,18 @@
       if (!res.ok || !data.ok) {
         const iss = twilioIssueOf(data);
         P.toast(iss ? twilioIssueText(iss) : (data.error || 'Could not buy the number.'), 'error');
-        if (iss) { const listEl = $('#veyraNumList'); if (listEl) listEl.innerHTML = `<div class="vx-num-empty">${esc(twilioIssueText(iss))}</div>`; await refreshNumbersStatus(true); await refreshCallStatus(true); }
+        if (iss) { const listEl = $('#veyoraNumList'); if (listEl) listEl.innerHTML = `<div class="vx-num-empty">${esc(twilioIssueText(iss))}</div>`; await refreshNumbersStatus(true); await refreshCallStatus(true); }
         return;
       }
-      P.toast(`Bought ${data.number.number} — Veyra can call from it now.`, 'ok');
-      const listEl = $('#veyraNumList'); if (listEl) listEl.innerHTML = '';
+      P.toast(`Bought ${data.number.number} — Veyora can call from it now.`, 'ok');
+      const listEl = $('#veyoraNumList'); if (listEl) listEl.innerHTML = '';
       await refreshNumbersStatus(true); await refreshCallStatus(true);
     } catch (err) { P.toast(err.message || 'Could not buy the number.', 'error'); }
   }
-  async function releaseVeyraNumber(sid) {
+  async function releaseVeyoraNumber(sid) {
     if (!sid) return;
     const summary = `Release this number?\n\nIt stops billing immediately and can't be recovered from here.`;
-    const ok = typeof window.veyraConfirm === 'function' ? await window.veyraConfirm(summary, 'Release number') : window.confirm(summary);
+    const ok = typeof window.veyoraConfirm === 'function' ? await window.veyoraConfirm(summary, 'Release number') : window.confirm(summary);
     if (!ok) return;
     try {
       const res = await fetch('/api/calls/numbers/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, confirm: true }) });
@@ -2473,11 +2473,11 @@
     } catch (err) { P.toast(err.message || 'Could not release the number.', 'error'); }
   }
   // WhatsApp: wa.me link (no API needed) or Cloud API send when configured. Always confirms first.
-  async function sendVeyraWhatsApp({ to, message } = {}) {
-    if (!can('veyra')) { openTiers(); return { ok: false }; }
+  async function sendVeyoraWhatsApp({ to, message } = {}) {
+    if (!can('veyora')) { openTiers(); return { ok: false }; }
     const phone = normalizeCallPhone(to);
     const text = String(message || '').trim();
-    const note = $('#veyraWhatsAppNote');
+    const note = $('#veyoraWhatsAppNote');
     if (!phone) { const err = 'Enter a phone number in international format, e.g. +966501234567.'; P.toast(err, 'warn'); return { ok: false, error: err }; }
     if (!text) { const err = 'Write the WhatsApp message first.'; P.toast(err, 'warn'); return { ok: false, error: err }; }
     if (text.length > 1500) { const err = 'Keep the WhatsApp message under 1500 characters.'; P.toast(err, 'warn'); return { ok: false, error: err }; }
@@ -2494,9 +2494,9 @@
       `To: ${preview.to || phone}`,
       `Message: "${text}"`,
       '',
-      preview.apiConfigured ? 'Veyra sends it through the WhatsApp Cloud API.' : 'WhatsApp opens with the message ready — tap send there.',
+      preview.apiConfigured ? 'Veyora sends it through the WhatsApp Cloud API.' : 'WhatsApp opens with the message ready — tap send there.',
     ].join('\n');
-    const confirmed = typeof window.veyraConfirm === 'function' ? await window.veyraConfirm(summary, preview.apiConfigured ? 'Send on WhatsApp' : 'Open WhatsApp') : window.confirm(summary);
+    const confirmed = typeof window.veyoraConfirm === 'function' ? await window.veyoraConfirm(summary, preview.apiConfigured ? 'Send on WhatsApp' : 'Open WhatsApp') : window.confirm(summary);
     if (!confirmed) return { ok: false, cancelled: true };
     if (preview.apiConfigured) {
       try {
@@ -2521,25 +2521,25 @@
     P.toast('WhatsApp opened with the message ready.', 'ok');
     return { ok: true, link };
   }
-  function initVeyraNumbers() {
-    const searchBtn = $('#veyraNumSearch'); if (!searchBtn) return;
-    searchBtn.addEventListener('click', searchVeyraNumbers);
-    const details = $('#veyraNumbers');
+  function initVeyoraNumbers() {
+    const searchBtn = $('#veyoraNumSearch'); if (!searchBtn) return;
+    searchBtn.addEventListener('click', searchVeyoraNumbers);
+    const details = $('#veyoraNumbers');
     if (details) details.addEventListener('toggle', () => { if (details.open) { refreshNumbersStatus(true); refreshCallStatus(true); } });
-    const listEl = $('#veyraNumList');
-    if (listEl) listEl.addEventListener('click', (e) => { const b = e.target.closest('[data-num-buy]'); if (b) buyVeyraNumber(b.dataset.numBuy); });
-    const ownedEl = $('#veyraNumOwned');
-    if (ownedEl) ownedEl.addEventListener('click', (e) => { const b = e.target.closest('[data-num-release]'); if (b) releaseVeyraNumber(b.dataset.numRelease); });
-    const waBtn = $('#veyraWhatsAppBtn');
+    const listEl = $('#veyoraNumList');
+    if (listEl) listEl.addEventListener('click', (e) => { const b = e.target.closest('[data-num-buy]'); if (b) buyVeyoraNumber(b.dataset.numBuy); });
+    const ownedEl = $('#veyoraNumOwned');
+    if (ownedEl) ownedEl.addEventListener('click', (e) => { const b = e.target.closest('[data-num-release]'); if (b) releaseVeyoraNumber(b.dataset.numRelease); });
+    const waBtn = $('#veyoraWhatsAppBtn');
     if (waBtn) waBtn.addEventListener('click', () => {
-      const to = ($('#veyraCallTo') || {}).value || '';
-      const message = ($('#veyraCallMessage') || {}).value || '';
-      sendVeyraWhatsApp({ to, message }).then((r) => { if (r && r.ok && r.sent) { if ($('#veyraCallTo')) $('#veyraCallTo').value = ''; if ($('#veyraCallMessage')) $('#veyraCallMessage').value = ''; } });
+      const to = ($('#veyoraCallTo') || {}).value || '';
+      const message = ($('#veyoraCallMessage') || {}).value || '';
+      sendVeyoraWhatsApp({ to, message }).then((r) => { if (r && r.ok && r.sent) { if ($('#veyoraCallTo')) $('#veyoraCallTo').value = ''; if ($('#veyoraCallMessage')) $('#veyoraCallMessage').value = ''; } });
     });
     refreshNumbersStatus();
   }
 
-  /* ---------- Veyra Mail: email on NorthD's own domain (never gmail/hotmail) ---------- */
+  /* ---------- Veyora Mail: email on NorthD's own domain (never gmail/hotmail) ---------- */
   let mailStatus = { configured: false, address: '', domain: '', missing: [], checked: false, domainError: null };
   let mailHistory = { sent: [], inbox: [] };
   let mailBusy = false;
@@ -2571,7 +2571,7 @@
       const tail = m[2].trim();
       if (tail.includes('|')) {
         const pipe = tail.split('|');
-        return { to: m[1], subject: pipe[0].trim() || 'Message from Veyra', body: pipe.slice(1).join('|').trim() };
+        return { to: m[1], subject: pipe[0].trim() || 'Message from Veyora', body: pipe.slice(1).join('|').trim() };
       }
       return { to: m[1], subject: tail.split('\n')[0].slice(0, 80), body: tail };
     }
@@ -2581,10 +2581,10 @@
   function mailErrorText(err) {
     if (err?.code === 'mail_not_configured') {
       if (err.payload?.domainError === 'consumer_domain') {
-        return 'Veyra Mail needs its own domain. Gmail.com, Hotmail.com and other consumer mailboxes are not allowed — set NORTHD_MAIL_DOMAIN to a domain you own.';
+        return 'Veyora Mail needs its own domain. Gmail.com, Hotmail.com and other consumer mailboxes are not allowed — set NORTHD_MAIL_DOMAIN to a domain you own.';
       }
       const miss = Array.isArray(err.payload?.missing) && err.payload.missing.length ? ` Missing: ${err.payload.missing.join(', ')}.` : '';
-      return 'Veyra Mail is not configured on the server. Add a domain and an email provider (RESEND_API_KEY, or SMTP_HOST/SMTP_USER/SMTP_PASS) to .env and restart.' + miss;
+      return 'Veyora Mail is not configured on the server. Add a domain and an email provider (RESEND_API_KEY, or SMTP_HOST/SMTP_USER/SMTP_PASS) to .env and restart.' + miss;
     }
     if (err?.code === 'confirmation_required') return 'Confirm the email before it is sent.';
     if (err?.code === 'invalid_to') return err.message || 'Enter a valid recipient email address.';
@@ -2595,14 +2595,14 @@
   }
 
   function syncMailButton() {
-    const btn = $('#veyraMailSend');
+    const btn = $('#veyoraMailSend');
     if (!btn) return;
-    btn.disabled = mailBusy || !mailStatus.configured || !can('veyra');
+    btn.disabled = mailBusy || !mailStatus.configured || !can('veyora');
     btn.textContent = mailBusy ? 'Sending…' : 'Send';
   }
 
   function renderMailStatus() {
-    const stateEl = $('#veyraMailState'), noteEl = $('#veyraMailNote'), fromEl = $('#veyraMailFrom');
+    const stateEl = $('#veyoraMailState'), noteEl = $('#veyoraMailNote'), fromEl = $('#veyoraMailFrom');
     if (fromEl) fromEl.textContent = mailStatus.address || (mailStatus.domain ? `@${mailStatus.domain}` : '');
     if (stateEl) {
       stateEl.className = 'vx-calls-state' + (mailStatus.configured ? ' ok' : ' warn');
@@ -2612,10 +2612,10 @@
     }
     if (noteEl && !noteEl.dataset.keep) {
       noteEl.textContent = mailStatus.configured
-        ? 'Veyra sends from its own domain and asks before sending. Gmail and Hotmail addresses are not used.'
+        ? 'Veyora sends from its own domain and asks before sending. Gmail and Hotmail addresses are not used.'
         : (mailStatus.checked
           ? (mailStatus.domainError === 'consumer_domain'
-            ? 'Veyra Mail needs its own domain. Gmail.com, Hotmail.com and other consumer mailboxes are not allowed — set NORTHD_MAIL_DOMAIN to a domain you own.'
+            ? 'Veyora Mail needs its own domain. Gmail.com, Hotmail.com and other consumer mailboxes are not allowed — set NORTHD_MAIL_DOMAIN to a domain you own.'
             : `Add ${(mailStatus.missing || []).join(', ') || 'a domain and email provider'} on the server to enable real email.`)
           : '');
     }
@@ -2623,7 +2623,7 @@
   }
 
   function renderMailHistory() {
-    const box = $('#veyraMailLog');
+    const box = $('#veyoraMailLog');
     if (!box) return;
     const rows = [];
     (mailHistory.sent || []).slice(0, 6).forEach((m) => rows.push(`<div class="vx-mail-item"><span>→ ${esc((m.to || []).join(', '))} · ${esc(m.subject || '')}</span><span class="st ok">sent</span></div>`));
@@ -2673,15 +2673,15 @@
   }
 
   async function draftMailMessage() {
-    if (!can('veyra')) { openTiers(); return; }
-    const bodyEl = $('#veyraMailBody'), subjectEl = $('#veyraMailSubject'), noteEl = $('#veyraMailNote');
-    const seed = ((bodyEl && bodyEl.value) || '').trim() || (($('#veyraTask') || {}).value || '').trim();
+    if (!can('veyora')) { openTiers(); return; }
+    const bodyEl = $('#veyoraMailBody'), subjectEl = $('#veyoraMailSubject'), noteEl = $('#veyoraMailNote');
+    const seed = ((bodyEl && bodyEl.value) || '').trim() || (($('#veyoraTask') || {}).value || '').trim();
     if (!seed) { P.toast('Type what the email is about first, then Draft.', 'warn'); return; }
-    const btn = $('#veyraMailDraft');
+    const btn = $('#veyoraMailDraft');
     if (btn) { btn.disabled = true; btn.textContent = 'Drafting…'; }
     try {
       const raw = await P.chat({ model: clickModel(), messages: [
-        { role: 'system', content: 'You write short, clear emails for Veyra, an AI assistant. Reply with JSON only: {"subject":"...","body":"..."} — plain text body, 2 to 5 sentences, no markdown, no quotes around the JSON. Write in the language of the request.' },
+        { role: 'system', content: 'You write short, clear emails for Veyora, an AI assistant. Reply with JSON only: {"subject":"...","body":"..."} — plain text body, 2 to 5 sentences, no markdown, no quotes around the JSON. Write in the language of the request.' },
         { role: 'user', content: seed },
       ] });
       let parsed = null;
@@ -2695,16 +2695,16 @@
     } catch (err) {
       P.toast('Could not draft an email: ' + errorText(err), 'warn');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Draft with Veyra'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Draft with Veyora'; }
     }
   }
 
-  async function sendVeyraMail({ to, subject, body, agent } = {}) {
-    if (!can('veyra')) { openTiers(); return { ok: false }; }
+  async function sendVeyoraMail({ to, subject, body, agent } = {}) {
+    if (!can('veyora')) { openTiers(); return { ok: false }; }
     const addr = normalizeMailAddress(to);
     const subj = String(subject || '').replace(/[\r\n]+/g, ' ').trim();
     const text = String(body || '').trim();
-    const noteEl = $('#veyraMailNote');
+    const noteEl = $('#veyoraMailNote');
     const fail = (msg, toast = 'warn') => {
       if (noteEl) { delete noteEl.dataset.keep; noteEl.textContent = msg; }
       P.toast(msg, toast);
@@ -2719,7 +2719,7 @@
       const msg = mailErrorText({ code: 'mail_not_configured', payload: { missing: mailStatus.missing, domainError: mailStatus.domainError } });
       return fail(msg, 'error');
     }
-    const payload = { to: addr, subject: subj, body: text, agent: agent || currentAgent || 'veyra' };
+    const payload = { to: addr, subject: subj, body: text, agent: agent || currentAgent || 'veyora' };
     let preview;
     try {
       const res = await fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, preview: true }) });
@@ -2740,9 +2740,9 @@
       '',
       text.length > 800 ? text.slice(0, 800) + '…' : text,
       '',
-      "This sends a real email from Veyra's own domain.",
+      "This sends a real email from Veyora's own domain.",
     ].join('\n');
-    const confirmed = typeof window.veyraConfirm === 'function' ? await window.veyraConfirm(summary, 'Send email') : window.confirm(summary);
+    const confirmed = typeof window.veyoraConfirm === 'function' ? await window.veyoraConfirm(summary, 'Send email') : window.confirm(summary);
     if (!confirmed) return { ok: false, cancelled: true };
     mailBusy = true; syncMailButton();
     try {
@@ -2768,95 +2768,98 @@
     }
   }
 
-  function initVeyraMail() {
-    const sendBtn = $('#veyraMailSend');
+  function initVeyoraMail() {
+    const sendBtn = $('#veyoraMailSend');
     if (!sendBtn) return;
     sendBtn.addEventListener('click', () => {
-      const to = ($('#veyraMailTo') || {}).value || '';
-      const subject = ($('#veyraMailSubject') || {}).value || '';
-      const body = ($('#veyraMailBody') || {}).value || '';
-      sendVeyraMail({ to, subject, body }).then((r) => {
+      const to = ($('#veyoraMailTo') || {}).value || '';
+      const subject = ($('#veyoraMailSubject') || {}).value || '';
+      const body = ($('#veyoraMailBody') || {}).value || '';
+      sendVeyoraMail({ to, subject, body }).then((r) => {
         if (r && r.ok) {
-          if ($('#veyraMailTo')) $('#veyraMailTo').value = '';
-          if ($('#veyraMailSubject')) $('#veyraMailSubject').value = '';
-          if ($('#veyraMailBody')) $('#veyraMailBody').value = '';
+          if ($('#veyoraMailTo')) $('#veyoraMailTo').value = '';
+          if ($('#veyoraMailSubject')) $('#veyoraMailSubject').value = '';
+          if ($('#veyoraMailBody')) $('#veyoraMailBody').value = '';
         }
       });
     });
-    const draftBtn = $('#veyraMailDraft');
+    const draftBtn = $('#veyoraMailDraft');
     if (draftBtn) draftBtn.addEventListener('click', draftMailMessage);
-    const refreshBtn = $('#veyraMailRefresh');
+    const refreshBtn = $('#veyoraMailRefresh');
     if (refreshBtn) refreshBtn.addEventListener('click', async () => { await refreshMailStatus(true); await refreshMailHistory(); });
-    const clearBtn = $('#veyraMailClear');
+    const clearBtn = $('#veyoraMailClear');
     if (clearBtn) clearBtn.addEventListener('click', clearMailHistory);
     refreshMailStatus();
     refreshMailHistory();
   }
 
-  /* ---------- Veyra multi-agent: roster, each with identity/soul/memory ---------- */
-  let agents = [{ id: 'veyra', name: 'Veyra', default: true }];
-  let currentAgent = 'veyra';
-  let veyraAgent = { id: 'veyra', name: 'Veyra', identity: '', soul: '', memory: '' };
+  /* ---------- Veyora multi-agent: roster, each with identity/soul/memory ---------- */
+  let agents = [{ id: 'veyora', name: 'Veyora', default: true }];
+  let currentAgent = 'veyora';
+  let veyoraAgent = { id: 'veyora', name: 'Veyora', identity: '', soul: '', memory: '' };
   async function loadAgents() {
-    try { const r = await fetch('/api/veyra/agents'); if (r.ok) { const list = await r.json(); if (Array.isArray(list) && list.length) agents = list; } } catch (e) {}
-    if (!agents.some((x) => x.id === 'veyra')) agents.unshift({ id: 'veyra', name: 'Veyra', default: true });
+    try { const r = await fetch('/api/veyora/agents'); if (r.ok) { const list = await r.json(); if (Array.isArray(list) && list.length) agents = list; } } catch (e) {}
+    if (!agents.some((x) => x.id === 'veyora')) agents.unshift({ id: 'veyora', name: 'Veyora', default: true });
     try {
-      const saved = localStorage.getItem('northd.veyraAgent');
+      // Legacy key from before the rename: read it when the new key is empty,
+      // and map the old default agent id 'veyra' onto the new 'veyora'.
+      const savedRaw = localStorage.getItem('northd.veyoraAgent') || localStorage.getItem('northd.veyraAgent');
+      const saved = savedRaw === 'veyra' ? 'veyora' : savedRaw;
       if (saved && agents.some((x) => x.id === saved)) currentAgent = saved;
-      else if (!agents.some((x) => x.id === currentAgent)) currentAgent = 'veyra';
+      else if (!agents.some((x) => x.id === currentAgent)) currentAgent = 'veyora';
     } catch (e) {}
     return agents;
   }
   function agentMeta(id) { return agents.find((x) => x.id === id) || { id, name: id }; }
-  async function refreshVeyraAgents(id) {
+  async function refreshVeyoraAgents(id) {
     await loadAgents();
-    if (id && agents.some((x) => x.id === id)) { currentAgent = id; await loadVeyraAgent(id); }
+    if (id && agents.some((x) => x.id === id)) { currentAgent = id; await loadVeyoraAgent(id); }
     await refreshAgentSelect();
   }
-  // Veyra creating an agent on the user's behalf (from the task box or a command).
+  // Veyora creating an agent on the user's behalf (from the task box or a command).
   async function createAgentFromTask(spec) {
     if (!spec || !spec.name) { P.toast('Give the agent a name.', 'warn'); return { ok: false }; }
     try {
-      const r = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: spec.name, description: spec.description || '', persona: spec.persona || '', creator: 'veyra' }) });
+      const r = await fetch('/api/veyora/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: spec.name, description: spec.description || '', persona: spec.persona || '', creator: 'veyora' }) });
       const data = await r.json().catch(() => ({}));
       if (!r.ok || !data.ok) { P.toast(data.error === 'exists' ? 'An agent with that id already exists.' : (data.error || 'Could not create agent.'), 'error'); return { ok: false, error: data.error }; }
-      await refreshVeyraAgents(data.id);
+      await refreshVeyoraAgents(data.id);
       const a = data.agent || {};
-      P.toast(`Veyra created the agent “${a.name || spec.name}” — it's selected now.`, 'ok');
+      P.toast(`Veyora created the agent “${a.name || spec.name}” — it's selected now.`, 'ok');
       return { ok: true, id: data.id, agent: a };
     } catch (e) { P.toast('Could not create the agent.', 'error'); return { ok: false, error: 'network' }; }
   }
-  async function loadVeyraAgent(id) {
+  async function loadVeyoraAgent(id) {
     if (id) currentAgent = id;
     try {
-      const r = await fetch('/api/veyra/agent?agent=' + encodeURIComponent(currentAgent));
-      if (r.ok) veyraAgent = Object.assign({ id: currentAgent }, await r.json());
-      else if (currentAgent !== 'veyra') { currentAgent = 'veyra'; const r2 = await fetch('/api/veyra/agent?agent=veyra'); if (r2.ok) veyraAgent = Object.assign({ id: 'veyra' }, await r2.json()); }
+      const r = await fetch('/api/veyora/agent?agent=' + encodeURIComponent(currentAgent));
+      if (r.ok) veyoraAgent = Object.assign({ id: currentAgent }, await r.json());
+      else if (currentAgent !== 'veyora') { currentAgent = 'veyora'; const r2 = await fetch('/api/veyora/agent?agent=veyora'); if (r2.ok) veyoraAgent = Object.assign({ id: 'veyora' }, await r2.json()); }
     } catch (e) {}
-    return veyraAgent;
+    return veyoraAgent;
   }
   function trimMemory(s, n) {
     n = n || 8000; const t = (s || '').trim();
     return t.length > n ? t.slice(0, n) + '\n…' : t;
   }
-  async function saveVeyraAgent(name, content) {
-    try { const r = await fetch('/api/veyra/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: currentAgent, name, content }) }); return r.ok; }
+  async function saveVeyoraAgent(name, content) {
+    try { const r = await fetch('/api/veyora/agent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: currentAgent, name, content }) }); return r.ok; }
     catch (e) { return false; }
   }
   async function refreshAgentSelect() {
-    const sel = document.getElementById('veyraAgentSelect');
+    const sel = document.getElementById('veyoraAgentSelect');
     if (!sel) return;
-    sel.innerHTML = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}${x.builtin || x.id === 'veyra' ? '' : ' · yours'}</option>`).join('');
+    sel.innerHTML = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}${x.builtin || x.id === 'veyora' ? '' : ' · yours'}</option>`).join('');
     sel.value = currentAgent;
-    try { localStorage.setItem('northd.veyraAgent', currentAgent); } catch (e) {}
+    try { localStorage.setItem('northd.veyoraAgent', currentAgent); } catch (e) {}
   }
   function suggestId(name) { return (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'agent'; }
   function agentCreatorLine(a) {
-    const who = a.creator === 'veyra' ? 'Created by Veyra' : a.creator === 'builtin' || a.builtin ? 'Built-in agent' : 'Created by you';
+    const who = a.creator === 'veyora' ? 'Created by Veyora' : a.creator === 'builtin' || a.builtin ? 'Built-in agent' : 'Created by you';
     const desc = (a.description || '').trim();
     return desc ? `${who} · ${desc}` : who;
   }
-  async function createVeyraAgent() {
+  async function createVeyoraAgent() {
     const body = `
       <div class="stack gap-sm">
         <label class="tiny faint" for="veNewName">Name</label>
@@ -2871,7 +2874,7 @@
           <span class="row"><button class="btn btn-sm" data-ve-cancel>Cancel</button><button class="btn btn-sm btn-primary" data-ve-create>Create agent</button></span>
         </div>
       </div>`;
-    const backdrop = P.showModal({ title: 'New Veyra agent', body, foot: `<button class="btn" data-close>Close</button>` });
+    const backdrop = P.showModal({ title: 'New Veyora agent', body, foot: `<button class="btn" data-close>Close</button>` });
     const nameEl = backdrop.querySelector('#veNewName'), idEl = backdrop.querySelector('#veNewId'), descEl = backdrop.querySelector('#veNewDesc'), perEl = backdrop.querySelector('#veNewPersona');
     let editedId = false;
     nameEl.addEventListener('input', () => { if (!editedId) idEl.value = suggestId(nameEl.value); });
@@ -2888,38 +2891,38 @@
       const persona = perEl.value.trim();
       const description = descEl.value.trim() || persona.split(/\n/)[0].slice(0, 160);
       createBtn.disabled = true;
-      const res = await fetch('/api/veyra/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id || undefined, name, description, persona }) })
+      const res = await fetch('/api/veyora/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id || undefined, name, description, persona }) })
         .then(async (r) => Object.assign({ ok: r.ok }, await r.json().catch(() => ({})))).catch(() => ({ ok: false, error: 'Network error' }));
       createBtn.disabled = false;
       if (!res.ok) { P.toast(res.error === 'exists' ? 'An agent with that id already exists.' : (res.error || 'Could not create agent.'), 'error'); return; }
       const madeId = res.id || (res.agent && res.agent.id);
-      await loadAgents(); currentAgent = madeId; await loadVeyraAgent(madeId);
-      await refreshAgentSelect(); openVeyraAgent(); P.toast(`Agent “${name}” created — customize it below.`, 'ok');
+      await loadAgents(); currentAgent = madeId; await loadVeyoraAgent(madeId);
+      await refreshAgentSelect(); openVeyoraAgent(); P.toast(`Agent “${name}” created — customize it below.`, 'ok');
     });
     setTimeout(() => nameEl.focus(), 30);
   }
-  async function deleteVeyraAgent(id) {
+  async function deleteVeyoraAgent(id) {
     const meta = agentMeta(id);
-    if (meta.builtin || id === 'veyra') { P.toast('Built-in agents can be edited but not deleted.', 'warn'); return false; }
+    if (meta.builtin || id === 'veyora') { P.toast('Built-in agents can be edited but not deleted.', 'warn'); return false; }
     const ok = await P.confirmDialog({
       title: `Delete ${esc(meta.name || id)}?`,
       body: `Its identity, soul and memory will be removed for good. This can't be undone.`,
       confirmLabel: 'Delete agent', danger: true,
     });
     if (!ok) return false;
-    const r = await fetch('/api/veyra/agents/' + encodeURIComponent(id), { method: 'DELETE' })
+    const r = await fetch('/api/veyora/agents/' + encodeURIComponent(id), { method: 'DELETE' })
       .then(async (x) => Object.assign({ ok: x.ok }, await x.json().catch(() => ({})))).catch(() => ({ ok: false, error: 'Network error' }));
     if (!r.ok) { P.toast(r.error || 'Could not delete agent.', 'error'); return false; }
     await loadAgents();
-    if (currentAgent === id) { currentAgent = 'veyra'; await loadVeyraAgent('veyra'); }
+    if (currentAgent === id) { currentAgent = 'veyora'; await loadVeyoraAgent('veyora'); }
     await refreshAgentSelect();
     P.toast(`Deleted ${meta.name || id}.`, 'ok');
     return true;
   }
-  function openVeyraAgent() {
-    const al = veyraAgent || {};
-    const opts = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}${x.builtin || x.id === 'veyra' ? '' : ' · yours'}</option>`).join('');
-    const builtin = !!(al.builtin || currentAgent === 'veyra');
+  function openVeyoraAgent() {
+    const al = veyoraAgent || {};
+    const opts = agents.map((x) => `<option value="${esc(x.id)}"${x.id === currentAgent ? ' selected' : ''}>${esc(x.name)}${x.builtin || x.id === 'veyora' ? '' : ' · yours'}</option>`).join('');
+    const builtin = !!(al.builtin || currentAgent === 'veyora');
     const body = `
       <div class="stack gap-sm">
         <div class="row between">
@@ -2952,7 +2955,7 @@
           <span class="row">${builtin ? '' : '<button class="btn btn-sm" data-ve-delete>Delete</button>'}<button class="btn btn-sm" data-ve-new>New agent</button><button class="btn btn-sm" data-ve-reload>Reload</button><button class="btn btn-sm btn-primary" data-ve-save>Save all</button></span>
         </div>
       </div>`;
-    const backdrop = P.showModal({ title: `Veyra agents — ${al.name || currentAgent}`, body, foot: `<button class="btn" data-close>Close</button>` });
+    const backdrop = P.showModal({ title: `Veyora agents — ${al.name || currentAgent}`, body, foot: `<button class="btn" data-close>Close</button>` });
     const get = (k) => backdrop.querySelector(`[data-ve="${k}"]`).value;
     bindAgentSkills(backdrop);
     // Call voice pickers for this agent: language list from the Twilio catalogue,
@@ -2991,33 +2994,33 @@
       const voice = veVoice ? veVoice.value : 'auto';
       const language = veLang ? veLang.value : 'auto';
       try {
-        const r = await fetch('/api/veyra/agents/' + encodeURIComponent(currentAgent) + '/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice, language }) });
+        const r = await fetch('/api/veyora/agents/' + encodeURIComponent(currentAgent) + '/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice, language }) });
         return r.ok;
       } catch (e) { return false; }
     }
     backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
-    backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadAgents(); await loadVeyraAgent(currentAgent); P.toast('Reloaded.', 'ok'); openVeyraAgent(); });
-    backdrop.querySelector('[data-ve-new]').addEventListener('click', () => { P.closeModal(); createVeyraAgent(); });
+    backdrop.querySelector('[data-ve-reload]').addEventListener('click', async () => { await loadAgents(); await loadVeyoraAgent(currentAgent); P.toast('Reloaded.', 'ok'); openVeyoraAgent(); });
+    backdrop.querySelector('[data-ve-new]').addEventListener('click', () => { P.closeModal(); createVeyoraAgent(); });
     const delBtn = backdrop.querySelector('[data-ve-delete]');
-    if (delBtn) delBtn.addEventListener('click', async () => { const gone = await deleteVeyraAgent(currentAgent); if (gone) openVeyraAgent(); });
+    if (delBtn) delBtn.addEventListener('click', async () => { const gone = await deleteVeyoraAgent(currentAgent); if (gone) openVeyoraAgent(); });
     backdrop.querySelector('[data-ve-save]').addEventListener('click', async () => {
-      const ok1 = await saveVeyraAgent('identity', get('identity'));
-      const ok2 = await saveVeyraAgent('soul', get('soul'));
-      const ok3 = await saveVeyraAgent('memory', get('memory'));
+      const ok1 = await saveVeyoraAgent('identity', get('identity'));
+      const ok2 = await saveVeyoraAgent('soul', get('soul'));
+      const ok3 = await saveVeyoraAgent('memory', get('memory'));
       const ok4 = await saveAgentCallPrefs();
-      if (ok1 && ok2 && ok3 && ok4) { await loadAgents(); await loadVeyraAgent(currentAgent); applyAgentCallPrefs(); P.toast('Agent saved.', 'ok'); openVeyraAgent(); }
+      if (ok1 && ok2 && ok3 && ok4) { await loadAgents(); await loadVeyoraAgent(currentAgent); applyAgentCallPrefs(); P.toast('Agent saved.', 'ok'); openVeyoraAgent(); }
       else P.toast('Save failed.', 'error');
     });
     const sel = backdrop.querySelector('#veAgentSel');
-    if (sel) sel.addEventListener('change', async () => { currentAgent = sel.value; await loadVeyraAgent(currentAgent); refreshAgentSelect(); P.toast('Agent: ' + (veyraAgent.name || currentAgent), 'ok'); openVeyraAgent(); });
+    if (sel) sel.addEventListener('change', async () => { currentAgent = sel.value; await loadVeyoraAgent(currentAgent); refreshAgentSelect(); P.toast('Agent: ' + (veyoraAgent.name || currentAgent), 'ok'); openVeyoraAgent(); });
   }
   // panel selector + init
   document.addEventListener('change', (e) => {
-    if (e.target && e.target.id === 'veyraAgentSelect') { currentAgent = e.target.value; loadVeyraAgent(currentAgent); refreshAgentSelect(); applyAgentCallPrefs(); P.toast('Agent: ' + (agentMeta(currentAgent).name || currentAgent), 'ok'); }
+    if (e.target && e.target.id === 'veyoraAgentSelect') { currentAgent = e.target.value; loadVeyoraAgent(currentAgent); refreshAgentSelect(); applyAgentCallPrefs(); P.toast('Agent: ' + (agentMeta(currentAgent).name || currentAgent), 'ok'); }
   });
-  loadAgents().then(async () => { await refreshAgentSelect(); const s = document.getElementById('veyraAgentSelect'); if (s) s.value = currentAgent; });
-  const nb = document.getElementById('veyraNewAgent'); if (nb) nb.addEventListener('click', () => createVeyraAgent());
-  const eb = document.getElementById('veyraEditAgent'); if (eb) eb.addEventListener('click', () => openVeyraAgent());
+  loadAgents().then(async () => { await refreshAgentSelect(); const s = document.getElementById('veyoraAgentSelect'); if (s) s.value = currentAgent; });
+  const nb = document.getElementById('veyoraNewAgent'); if (nb) nb.addEventListener('click', () => createVeyoraAgent());
+  const eb = document.getElementById('veyoraEditAgent'); if (eb) eb.addEventListener('click', () => openVeyoraAgent());
 
   async function downloadPageText() {
     const tab = activeTab();
@@ -3170,7 +3173,7 @@ function openCheckout(tierId, cycle) {
   const al = backdrop.querySelector('#applyLocal');
   if (al) al.addEventListener('click', () => {
     activeProfile().tier = tierId; saveProfiles();
-    P.closeModal(); applyTheme(); renderModelSelects(); renderVeyraLock();
+    P.closeModal(); applyTheme(); renderModelSelects(); renderVeyoraLock();
     P.toast(t.name + ' applied locally (test \u2014 no charge).', 'ok');
   });
 }
@@ -3180,7 +3183,7 @@ function openTiers() {
     title: 'Experience tiers',
     body: '<p class="small muted" style="margin:0 0 12px">Prices in SAR \u00B7 billing and checkout on Whop.</p>' +
       '<div class="tier-grid" id="tierGrid"></div>' +
-      '<p class="tiny faint" style="line-height:1.6;margin-top:10px">Tiers control model access, Veyra, split screen, wallpapers, schedules, integrations and hourly request limits. Free includes schedules and integrations. Ultra is the complete experience. This build has no automatic entitlement yet, so use \u201CApply locally (test)\u201D in checkout to try a tier without buying.</p>',
+      '<p class="tiny faint" style="line-height:1.6;margin-top:10px">Tiers control model access, Veyora, split screen, wallpapers, schedules, integrations and hourly request limits. Free includes schedules and integrations. Ultra is the complete experience. This build has no automatic entitlement yet, so use \u201CApply locally (test)\u201D in checkout to try a tier without buying.</p>',
     foot: '<button class="btn" data-close>Close</button>',
   });
   backdrop.querySelector('#tierGrid').innerHTML = TIER_ORDER.map((id) => {
@@ -3202,7 +3205,7 @@ function openTiers() {
     if (activeProfile().tier === id) return;
     if (id === 'free') {
       activeProfile().tier = 'free'; saveProfiles();
-      P.closeModal(); applyTheme(); renderModelSelects(); renderVeyraLock();
+      P.closeModal(); applyTheme(); renderModelSelects(); renderVeyoraLock();
       P.toast('Free tier applied.', 'ok'); return;
     }
     P.closeModal();
@@ -3359,7 +3362,7 @@ function openProfiles() {
             <li>Tabs, history, bookmarks, downloads, profiles and tiers persist in this browser.</li>
             <li>Pages are fetched by the server and rendered in a sandboxed iframe, so X-Frame-Options no longer block them. The sandbox has no NorthD cookies or storage, so logins and payments are unavailable.</li>
             <li>ClickGPT calls the local API with server-side keys. AGPT is internal and not deployed, so it refuses rather than substituting a model.</li>
-            <li>Veyra fetches and analyzes with the selected model. When the Cloud computer permission is on and the task contains a code block or a <code>run:</code>/<code>execute:</code>/<code>cmd:</code> command, Veyra runs that command on the server host and includes the output in its answer.</li>
+            <li>Veyora fetches and analyzes with the selected model. When the Cloud computer permission is on and the task contains a code block or a <code>run:</code>/<code>execute:</code>/<code>cmd:</code> command, Veyora runs that command on the server host and includes the output in its answer.</li>
             <li>Extensions are a prototype registry only. There are no real extension hosts in this build.</li>
             <li class="slogan">chatgpt atlas will be eliminated by northd — our slogan: the search engine is chromium</li>
           </ul>
@@ -4434,7 +4437,7 @@ function openProfiles() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 428 && data.code === 'approval_required') { noteApprovalQueued(data); if (out) out.textContent = `${data.error || 'Waiting for your approval.'}\nApprove it under Veyra → Approvals and it runs once.`; return; }
+      if (res.status === 428 && data.code === 'approval_required') { noteApprovalQueued(data); if (out) out.textContent = `${data.error || 'Waiting for your approval.'}\nApprove it under Veyora → Approvals and it runs once.`; return; }
       if (!res.ok) { if (out) out.textContent = `Error: ${data.error || res.status}`; return; }
       if (data.dangerous) {
         const ok = window.confirm('This command looks destructive:\n\n' + command + '\n\nRun it in this cloud computer anyway?');
@@ -4443,7 +4446,7 @@ function openProfiles() {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command, confirm: true }),
         });
         const data2 = await res2.json().catch(() => ({}));
-        if (res2.status === 428 && data2.code === 'approval_required') { noteApprovalQueued(data2); if (out) out.textContent = `${data2.error || 'Waiting for your approval.'}\nApprove it under Veyra → Approvals and it runs once.`; return; }
+        if (res2.status === 428 && data2.code === 'approval_required') { noteApprovalQueued(data2); if (out) out.textContent = `${data2.error || 'Waiting for your approval.'}\nApprove it under Veyora → Approvals and it runs once.`; return; }
         if (out) out.textContent = data2.output || data2.error || '(no output)';
         return;
       }
@@ -4570,7 +4573,7 @@ async function cloudRunCommand(command) {
     try {
       const { res, data, blocked } = await runCloudExecuted(command);
       if (blocked) { if (out) out.textContent = data.message || 'Cancelled.'; return; }
-      if (res.status === 428 && data && data.code === 'approval_required') { noteApprovalQueued(data); if (out) out.textContent = `${data.error || 'Waiting for your approval.'}\nApprove it under Veyra → Approvals and it runs once.`; return; }
+      if (res.status === 428 && data && data.code === 'approval_required') { noteApprovalQueued(data); if (out) out.textContent = `${data.error || 'Waiting for your approval.'}\nApprove it under Veyora → Approvals and it runs once.`; return; }
       if (!res.ok) { if (out) out.textContent = `Error: ${data.error || res.status}`; return; }
       if (data && data.dangerous) { if (out) out.textContent = data.message || 'Destructive command cancelled.'; return; }
       if (out) out.textContent = renderCloudText(data);
@@ -4633,7 +4636,7 @@ async function cloudSendVm(data) {
     }
   }
 
-  /* ---------- Veyra: run a shell command in the cloud computer ---------- */
+  /* ---------- Veyora: run a shell command in the cloud computer ---------- */
 
   function extractCloudCommand(task) {
     if (!task) return null;
@@ -4781,9 +4784,9 @@ async function cloudSendVm(data) {
     { id: 'vm-mac', title: 'Start a macOS VM', hint: 'Persistent zsh VM', run: () => cloudCreateVm('mac') },
     { id: 'vm-windows', title: 'Start a Windows Server VM', hint: 'Refused if PowerShell is missing on the host', run: () => cloudCreateVm('windows') },
     { id: 'summarize', title: 'Summarize current page', hint: 'ClickGPT summarize', run: () => summarizeCurrentPage() },
-    { id: 'veyra', title: 'Run Veyra', hint: 'Run the agent on the task box', run: () => runVeyra() },
-    { id: 'veyra-agent', title: 'Veyra agents — identity, soul & memory', hint: 'Edit who Veyra is and what it remembers', run: () => openVeyraAgent() },
-    { id: 'stop', title: 'Stop Veyra', hint: 'Abort the running agent', run: () => stopVeyra() },
+    { id: 'veyora', title: 'Run Veyora', hint: 'Run the agent on the task box', run: () => runVeyora() },
+    { id: 'veyora-agent', title: 'Veyora agents — identity, soul & memory', hint: 'Edit who Veyora is and what it remembers', run: () => openVeyoraAgent() },
+    { id: 'stop', title: 'Stop Veyora', hint: 'Abort the running agent', run: () => stopVeyora() },
     { id: 'settings', title: 'Open settings', hint: 'Appearance, tiers, data', run: () => openSettings() },
     { id: 'tiers', title: 'Change tier', hint: 'Model access and limits', run: () => openTiers() },
     { id: 'bookmarks', title: 'Open bookmarks', hint: 'Saved pages', run: () => openBookmarks() },
@@ -5020,7 +5023,7 @@ async function runSchedule(s, silent) {
   renderSchedules();
   try {
     const content = await chatCompletion([
-      { role: 'system', content: 'You are Veyra, NorthD\u2019s browser agent. Complete the scheduled task concisely and factually. Say plainly if something cannot be done.' },
+      { role: 'system', content: 'You are Veyora, NorthD\u2019s browser agent. Complete the scheduled task concisely and factually. Say plainly if something cannot be done.' },
       { role: 'user', content: s.prompt },
     ]);
     s.lastRun = Date.now();
@@ -5416,7 +5419,7 @@ function bind() {
 
     // cloud computer
     $('#openCloudClick').addEventListener('click', () => switchSidebarTab('computer'));
-    $('#openCloudVeyra').addEventListener('click', () => switchSidebarTab('computer'));
+    $('#openCloudVeyora').addEventListener('click', () => switchSidebarTab('computer'));
     $('#cloudVmNew').addEventListener('click', () => cloudCreateVm('linux'));
     $('#cloudVmKill').addEventListener('click', () => cloudKillVm(cloudState.activeVm));
     $('#cloudVmSelect').addEventListener('change', (e) => {
@@ -5450,7 +5453,7 @@ function bind() {
     });
     // toolbar AI tools + quick bar
     $('#toolClickgpt').addEventListener('click', () => { ui.sidebarOpen = true; applyTheme(); saveUi(); switchSidebarTab('clickgpt'); });
-    $('#toolVeyra').addEventListener('click', () => { ui.sidebarOpen = true; applyTheme(); saveUi(); switchSidebarTab('veyra'); });
+    $('#toolVeyora').addEventListener('click', () => { ui.sidebarOpen = true; applyTheme(); saveUi(); switchSidebarTab('veyora'); });
     $('#aiAppsBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleAiPopover($('#aiAppsBtn')); });
     $('#quickForm').addEventListener('submit', (e) => { e.preventDefault(); handleQuick($('#quickInput').value); });
     $('#quickSettings').addEventListener('click', () => openSettings());
@@ -5491,16 +5494,16 @@ function bind() {
     $('#summarizePage').addEventListener('click', summarizeCurrentPage);
     $('#askSelection').addEventListener('click', askAboutSelection);
 
-    $('#veyraRun').addEventListener('click', runVeyra);
-    $('#veyraStop').addEventListener('click', stopVeyra);
-    initVeyraCalls();
-    initVeyraNumbers();
-    initVeyraMail();
-    initVeyraOps();
-    $('#veyraTask').addEventListener('keydown', (e) => {
+    $('#veyoraRun').addEventListener('click', runVeyora);
+    $('#veyoraStop').addEventListener('click', stopVeyora);
+    initVeyoraCalls();
+    initVeyoraNumbers();
+    initVeyoraMail();
+    initVeyoraOps();
+    $('#veyoraTask').addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
-        runVeyra();
+        runVeyora();
       }
     });
 
@@ -5772,12 +5775,12 @@ function bind() {
     render();
   }
 
-  /* ---------- Veyra ops: read aloud, approvals, routines, skills ---------- */
+  /* ---------- Veyora ops: read aloud, approvals, routines, skills ---------- */
   const APPROVAL_LABELS = { call: 'Phone calls', mail: 'Email', whatsapp: 'WhatsApp messages', buy_number: 'Buying a number', release_number: 'Releasing a number', shell: 'Shell commands' };
   const ROUTINE_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   let approvalsState = { rules: {}, actions: [], pending: [], loaded: false, busy: false };
   let routinesState = { routines: [], running: [], loaded: false };
-  let veyraSpeaking = false;
+  let veyoraSpeaking = false;
 
   function vxAgo(ts) {
     const t = Number(ts) || 0;
@@ -5791,23 +5794,23 @@ function bind() {
   }
 
   // ---- Read aloud (browser speech synthesis) ----
-  function veyraSpeakableText() {
-    const out = $('#veyraOutput');
+  function veyoraSpeakableText() {
+    const out = $('#veyoraOutput');
     if (!out) return '';
     return String(out.innerText || out.textContent || '').replace(/\s+\n/g, '\n').trim();
   }
-  function stopVeyraSpeech() {
+  function stopVeyoraSpeech() {
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
-    veyraSpeaking = false;
-    const btn = $('#veyraReadAloud');
+    veyoraSpeaking = false;
+    const btn = $('#veyoraReadAloud');
     if (btn) { btn.textContent = 'Read aloud'; btn.classList.remove('is-speaking'); }
   }
-  function speakVeyra(text) {
+  function speakVeyora(text) {
     const synth = window.speechSynthesis;
     if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') { P.toast('Read aloud is not supported in this browser.', 'warn'); return false; }
-    if (veyraSpeaking || synth.speaking) { stopVeyraSpeech(); return true; }
+    if (veyoraSpeaking || synth.speaking) { stopVeyoraSpeech(); return true; }
     const clean = String(text || '').replace(/[#*`>_|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 6000);
-    if (!clean) { P.toast('Nothing to read yet — run Veyra first.', 'warn'); return false; }
+    if (!clean) { P.toast('Nothing to read yet — run Veyora first.', 'warn'); return false; }
     try {
       const u = new SpeechSynthesisUtterance(clean);
       const lang = (navigator.language || 'en-US');
@@ -5816,19 +5819,19 @@ function bind() {
       const voice = voices.find((v) => v.lang === lang) || voices.find((v) => v.lang && v.lang.slice(0, 2) === lang.slice(0, 2)) || voices.find((v) => /^en/i.test(v.lang || '')) || null;
       if (voice) u.voice = voice;
       u.rate = 1;
-      const btn = $('#veyraReadAloud');
-      u.onstart = () => { veyraSpeaking = true; if (btn) { btn.textContent = 'Stop reading'; btn.classList.add('is-speaking'); } };
-      u.onend = () => stopVeyraSpeech();
-      u.onerror = () => stopVeyraSpeech();
+      const btn = $('#veyoraReadAloud');
+      u.onstart = () => { veyoraSpeaking = true; if (btn) { btn.textContent = 'Stop reading'; btn.classList.add('is-speaking'); } };
+      u.onend = () => stopVeyoraSpeech();
+      u.onerror = () => stopVeyoraSpeech();
       synth.speak(u);
       return true;
-    } catch (e) { stopVeyraSpeech(); P.toast('Could not start read aloud.', 'warn'); return false; }
+    } catch (e) { stopVeyoraSpeech(); P.toast('Could not start read aloud.', 'warn'); return false; }
   }
 
   // ---- Approvals: ask-first rules + queue of actions waiting for a decision ----
   async function refreshApprovals() {
     try {
-      const r = await fetch('/api/veyra/approvals');
+      const r = await fetch('/api/veyora/approvals');
       if (r.ok) {
         const d = await r.json().catch(() => ({}));
         approvalsState.rules = d.rules && typeof d.rules === 'object' ? d.rules : {};
@@ -5841,7 +5844,7 @@ function bind() {
     return approvalsState;
   }
   function renderApprovals() {
-    const stateEl = $('#veyraApprovalState'), rulesEl = $('#veyraApprovalRules'), listEl = $('#veyraApprovalList');
+    const stateEl = $('#veyoraApprovalState'), rulesEl = $('#veyoraApprovalRules'), listEl = $('#veyoraApprovalList');
     if (!stateEl && !rulesEl && !listEl) return;
     const pending = approvalsState.pending || [];
     if (stateEl) {
@@ -5860,25 +5863,25 @@ function bind() {
         <div class="vx-approval-item" data-approval-id="${esc(p.id)}">
           <div class="vx-approval-top"><span class="vx-approval-badge">${esc(APPROVAL_LABELS[p.action] || p.action)}</span><span class="vx-approval-when">${esc(vxAgo(p.createdAt))}</span></div>
           <div class="vx-approval-summary">${esc(p.summary || '')}</div>
-          <div class="vx-approval-meta">${esc(agentMeta(p.agent).name || p.agent || 'Veyra')}${p.source === 'veyra' ? ' · asked by Veyra' : ''}</div>
+          <div class="vx-approval-meta">${esc(agentMeta(p.agent).name || p.agent || 'Veyora')}${p.source === 'veyora' ? ' · asked by Veyora' : ''}</div>
           <div class="vx-approval-actions"><button class="btn btn-sm" type="button" data-approval-deny="${esc(p.id)}">Deny</button><button class="btn btn-sm btn-primary" type="button" data-approval-approve="${esc(p.id)}">Approve</button></div>
         </div>`).join('');
     }
   }
-  // Called whenever a Veyra action comes back 428 approval_required.
+  // Called whenever a Veyora action comes back 428 approval_required.
   function noteApprovalQueued(data) {
     const msg = (data && data.error) || 'Waiting for your approval.';
     P.toast(msg, 'warn');
     addActivity('Approval', msg, 'run');
     refreshApprovals().then(() => {
-      const box = $('#veyraApprovals');
+      const box = $('#veyoraApprovals');
       if (box && typeof box.scrollIntoView === 'function') { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
     });
     return { ok: false, pending: true, approval: data && data.approval, error: msg };
   }
   async function setApprovalRule(action, value) {
     try {
-      const r = await fetch('/api/veyra/approvals/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [action]: value }) });
+      const r = await fetch('/api/veyora/approvals/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [action]: value }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) { P.toast(d.error || 'Could not save the rule.', 'error'); return; }
       approvalsState.rules = d.rules || approvalsState.rules;
@@ -5891,7 +5894,7 @@ function bind() {
     if (action === 'call') return `Call placed${r.call && r.call.toMasked ? ' to ' + r.call.toMasked : ''}${r.call && r.call.status ? ' · ' + r.call.status : ''}.`;
     if (action === 'mail') return `Email sent${r.message && r.message.to ? ' to ' + r.message.to : ''}.`;
     if (action === 'whatsapp') return `WhatsApp message sent${r.toMasked ? ' to ' + r.toMasked : ''}.`;
-    if (action === 'buy_number') return `Bought ${(r.number && r.number.number) || 'the number'} — Veyra can call from it now.`;
+    if (action === 'buy_number') return `Bought ${(r.number && r.number.number) || 'the number'} — Veyora can call from it now.`;
     if (action === 'release_number') return 'Number released.';
     if (action === 'shell') return `Command finished${r.exitCode !== null && r.exitCode !== undefined ? ' · exit ' + r.exitCode : ''}.`;
     return 'Approved and done.';
@@ -5911,7 +5914,7 @@ function bind() {
     if (!id || approvalsState.busy) return;
     approvalsState.busy = true;
     try {
-      const r = await fetch(`/api/veyra/approvals/${encodeURIComponent(id)}/${decision}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const r = await fetch(`/api/veyora/approvals/${encodeURIComponent(id)}/${decision}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) {
         P.toast(d.code === 'already_decided' ? 'That request was already handled.' : (d.error || 'Could not update the approval.'), 'error');
@@ -5941,7 +5944,7 @@ function bind() {
   // ---- Routines: scheduled prompts that run on the server, even when NorthD is closed ----
   async function refreshRoutines() {
     try {
-      const r = await fetch('/api/veyra/routines');
+      const r = await fetch('/api/veyora/routines');
       if (r.ok) {
         const d = await r.json().catch(() => ({}));
         routinesState.routines = Array.isArray(d.routines) ? d.routines : [];
@@ -5962,7 +5965,7 @@ function bind() {
     return String(r.freq || '');
   }
   function renderRoutines() {
-    const stateEl = $('#veyraRoutineState'), listEl = $('#veyraRoutineList');
+    const stateEl = $('#veyoraRoutineState'), listEl = $('#veyoraRoutineList');
     if (!stateEl && !listEl) return;
     const list = routinesState.routines || [];
     const active = list.filter((r) => r.enabled && r.freq !== 'manual').length;
@@ -5973,7 +5976,7 @@ function bind() {
     }
     if (!listEl) return;
     if (!list.length) {
-      listEl.innerHTML = '<div class="vx-routine-empty">No routines yet. Make one for a morning brief, a weekly check-in, or anything Veyra should do on its own.</div>';
+      listEl.innerHTML = '<div class="vx-routine-empty">No routines yet. Make one for a morning brief, a weekly check-in, or anything Veyora should do on its own.</div>';
       return;
     }
     listEl.innerHTML = list.map((r) => {
@@ -5985,7 +5988,7 @@ function bind() {
         else last = `<div class="vx-routine-out">${esc(when)}${r.lastOutput ? ' · ' + esc(String(r.lastOutput).replace(/\s+/g, ' ').slice(0, 220)) : ''}${r.lastError ? ' · ' + esc(r.lastError) : ''}</div>`;
       }
       const meta = [
-        esc(agentMeta(r.agent).name || r.agent || 'Veyra'),
+        esc(agentMeta(r.agent).name || r.agent || 'Veyora'),
         r.skill ? 'skill: ' + esc(r.skill) : '',
         r.deliver === 'mail' ? 'emails ' + esc(r.deliverTo) : '',
       ].filter(Boolean).join(' · ');
@@ -6005,7 +6008,7 @@ function bind() {
   function routineErrorText(d, status) {
     const code = d && d.code;
     if (code === 'name_required') return 'Give the routine a name.';
-    if (code === 'prompt_required') return 'Tell Veyra what to do.';
+    if (code === 'prompt_required') return 'Tell Veyora what to do.';
     if (code === 'run_at_required') return 'Pick a date and time for the one-time run.';
     if (code === 'run_at_past') return 'That time has already passed — pick a future time.';
     if (code === 'deliver_to_required') return 'Add the email address that should receive the result.';
@@ -6015,10 +6018,10 @@ function bind() {
     return (d && d.error) || 'Could not save the routine.';
   }
   function openRoutineModal(r) {
-    if (!can('veyra')) return openTiers();
+    if (!can('veyora')) return openTiers();
     const editing = !!r;
-    const cur = r || { name: '', prompt: '', freq: 'manual', time: '09:00', weekday: 1, everyMinutes: 60, runAt: null, enabled: true, agent: currentAgent || 'veyra', skill: '', deliver: 'none', deliverTo: '' };
-    const agentOpts = agents.map((x) => `<option value="${esc(x.id)}"${x.id === (cur.agent || 'veyra') ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+    const cur = r || { name: '', prompt: '', freq: 'manual', time: '09:00', weekday: 1, everyMinutes: 60, runAt: null, enabled: true, agent: currentAgent || 'veyora', skill: '', deliver: 'none', deliverTo: '' };
+    const agentOpts = agents.map((x) => `<option value="${esc(x.id)}"${x.id === (cur.agent || 'veyora') ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
     const dayOpts = ROUTINE_DAYS.map((d, i) => `<option value="${i}"${i === (cur.weekday == null ? 1 : cur.weekday) ? ' selected' : ''}>${d}</option>`).join('');
     const freqOpts = [['manual', 'Manual — only when I press Run'], ['once', 'Once — at a set date and time'], ['daily', 'Daily — at a set time'], ['weekly', 'Weekly — on a set day and time'], ['interval', 'Every N minutes']]
       .map(([v, l]) => `<option value="${v}"${v === cur.freq ? ' selected' : ''}>${l}</option>`).join('');
@@ -6030,7 +6033,7 @@ function bind() {
       <div class="stack gap-sm">
         <label class="tiny faint" for="rtName">Name</label>
         <input class="input" id="rtName" maxlength="80" placeholder="e.g. Morning brief" value="${esc(cur.name || '')}">
-        <label class="tiny faint" for="rtPrompt">What should Veyra do?</label>
+        <label class="tiny faint" for="rtPrompt">What should Veyora do?</label>
         <textarea class="input" id="rtPrompt" rows="5" maxlength="4000" placeholder="e.g. Summarize today's top tech news in 5 bullets and save it to memory.">${esc(cur.prompt || '')}</textarea>
         <div class="vx-rt-grid">
           <label class="vx-rt-wide" for="rtFreq">Schedule<select class="input" id="rtFreq">${freqOpts}</select></label>
@@ -6061,7 +6064,7 @@ function bind() {
     q('#rtDeliver').addEventListener('change', sync);
     q('[data-rt-cancel]').addEventListener('click', () => P.closeModal());
     // Saved skills for the picker (best effort; the modal works without them).
-    fetch('/api/veyra/skills').then((r) => r.ok ? r.json() : null).then((d) => {
+    fetch('/api/veyora/skills').then((r) => r.ok ? r.json() : null).then((d) => {
       const sel = q('#rtSkill');
       if (!d || !sel) return;
       const list = Array.isArray(d.skills) ? d.skills : [];
@@ -6078,7 +6081,7 @@ function bind() {
         time: val('rtTime') || '09:00',
         weekday: Number(val('rtWeekday') || 1),
         everyMinutes: Number(val('rtEvery') || 60),
-        agent: val('rtAgent') || 'veyra',
+        agent: val('rtAgent') || 'veyora',
         skill: val('rtSkill') || '',
         deliver: val('rtDeliver') || 'none',
         deliverTo: val('rtDeliverTo').trim(),
@@ -6091,12 +6094,12 @@ function bind() {
         payload.runAt = at;
       }
       if (!payload.name) { errEl.textContent = 'Give the routine a name.'; return; }
-      if (!payload.prompt) { errEl.textContent = 'Tell Veyra what to do.'; return; }
+      if (!payload.prompt) { errEl.textContent = 'Tell Veyora what to do.'; return; }
       if (payload.deliver === 'mail' && !payload.deliverTo) { errEl.textContent = 'Add the email address that should receive the result.'; return; }
       errEl.textContent = '';
       saveBtn.disabled = true;
       try {
-        const url = editing ? `/api/veyra/routines/${encodeURIComponent(cur.id)}/update` : '/api/veyra/routines';
+        const url = editing ? `/api/veyora/routines/${encodeURIComponent(cur.id)}/update` : '/api/veyora/routines';
         const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const d = await res.json().catch(() => ({}));
         if (!res.ok || !d.ok) { const msg = routineErrorText(d, res.status); errEl.textContent = msg; P.toast(msg, 'error'); saveBtn.disabled = false; return; }
@@ -6110,12 +6113,12 @@ function bind() {
   async function runRoutineNow(id) {
     const r = routinesState.routines.find((x) => x.id === id);
     if (!r) return;
-    if (!can('veyra')) return openTiers();
+    if (!can('veyora')) return openTiers();
     if (!(routinesState.running || []).includes(id)) routinesState.running = (routinesState.running || []).concat(id);
     renderRoutines();
     P.toast(`Running “${r.name}”…`, '');
     try {
-      const res = await fetch(`/api/veyra/routines/${encodeURIComponent(id)}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const res = await fetch(`/api/veyora/routines/${encodeURIComponent(id)}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.ok) {
         const msg = (d && d.error) || 'The routine failed.';
@@ -6126,7 +6129,7 @@ function bind() {
         const note = d.deliveryError ? `Ran, but the email failed: ${d.deliveryError}` : (d.delivered ? `Routine ran and emailed the result to ${r.deliverTo}.` : 'Routine ran.');
         P.toast(note, d.deliveryError ? 'warn' : 'ok');
         addActivity('Routine', `${r.name} ran`, 'done');
-        const outEl = $('#veyraOutput');
+        const outEl = $('#veyoraOutput');
         if (outEl && out) outEl.innerHTML = `<div class="answer"><div class="tiny faint">Routine · ${esc(r.name)}</div>${P.md(out)}</div>`;
       }
     } catch (e) {
@@ -6141,7 +6144,7 @@ function bind() {
     if (!r) return;
     if (!r.enabled && r.freq === 'once' && r.lastRun) { P.toast('That one-time routine already ran — pick a new time to re-arm it.', 'warn'); openRoutineModal(r); return; }
     try {
-      const res = await fetch(`/api/veyra/routines/${encodeURIComponent(id)}/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !r.enabled }) });
+      const res = await fetch(`/api/veyora/routines/${encodeURIComponent(id)}/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !r.enabled }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.ok) { P.toast(routineErrorText(d, res.status), 'error'); return; }
       P.toast(d.routine.enabled ? `“${d.routine.name}” is on.` : `“${d.routine.name}” is paused.`, 'ok');
@@ -6154,7 +6157,7 @@ function bind() {
     const ok = await P.confirmDialog({ title: 'Delete routine?', body: `“${esc(r.name)}” will stop running and be removed.`, confirmLabel: 'Delete', danger: true });
     if (!ok) return;
     try {
-      const res = await fetch(`/api/veyra/routines/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const res = await fetch(`/api/veyora/routines/${encodeURIComponent(id)}`, { method: 'DELETE' });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || !d.ok) { P.toast(routineErrorText(d, res.status), 'error'); return; }
       P.toast('Routine deleted.', 'ok');
@@ -6176,7 +6179,7 @@ function bind() {
     const listEl = backdrop && backdrop.querySelector('#veSkillList');
     if (!listEl) return;
     try {
-      const r = await fetch('/api/veyra/skills?agent=' + encodeURIComponent(currentAgent));
+      const r = await fetch('/api/veyora/skills?agent=' + encodeURIComponent(currentAgent));
       const d = await r.json().catch(() => ({}));
       const list = Array.isArray(d.skills) ? d.skills : [];
       listEl.innerHTML = list.length ? list.map((s) => `<div class="vx-skill-item" data-skill-id="${esc(s.id)}">
@@ -6194,7 +6197,7 @@ function bind() {
       const del = e.target.closest('[data-skill-del]');
       if (!del) return;
       try {
-        const res = await fetch('/api/veyra/skills/' + encodeURIComponent(del.dataset.skillDel), { method: 'DELETE' });
+        const res = await fetch('/api/veyora/skills/' + encodeURIComponent(del.dataset.skillDel), { method: 'DELETE' });
         const d = await res.json().catch(() => ({}));
         if (!res.ok || !d.ok) { P.toast(skillErrorText(d, res.status), 'error'); return; }
         P.toast('Skill deleted.', 'ok');
@@ -6210,7 +6213,7 @@ function bind() {
       if (!steps.trim()) { P.toast('Write the steps for the skill.', 'warn'); return; }
       addBtn.disabled = true;
       try {
-        const res = await fetch('/api/veyra/skills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: currentAgent, name: name.trim(), description: description.trim(), steps: steps.trim() }) });
+        const res = await fetch('/api/veyora/skills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: currentAgent, name: name.trim(), description: description.trim(), steps: steps.trim() }) });
         const d = await res.json().catch(() => ({}));
         if (!res.ok || !d.ok) { P.toast(skillErrorText(d, res.status), 'error'); return; }
         const clear = (id) => { const el = backdrop.querySelector('#' + id); if (el) el.value = ''; };
@@ -6223,9 +6226,9 @@ function bind() {
   }
 
   // Saved skills for an agent, shaped like the server's SkillCore.promptFor block.
-  async function veyraSkillsPrompt(agentId, max = 4000) {
+  async function veyoraSkillsPrompt(agentId, max = 4000) {
     try {
-      const r = await fetch('/api/veyra/skills?agent=' + encodeURIComponent(agentId || currentAgent || 'veyra'));
+      const r = await fetch('/api/veyora/skills?agent=' + encodeURIComponent(agentId || currentAgent || 'veyora'));
       if (!r.ok) return '';
       const d = await r.json().catch(() => ({}));
       const list = Array.isArray(d.skills) ? d.skills : [];
@@ -6235,26 +6238,26 @@ function bind() {
     } catch (e) { return ''; }
   }
 
-  function initVeyraOps() {
-    const readBtn = $('#veyraReadAloud');
-    if (readBtn) readBtn.addEventListener('click', () => speakVeyra(veyraSpeakableText()));
-    const newBtn = $('#veyraRoutineNew');
+  function initVeyoraOps() {
+    const readBtn = $('#veyoraReadAloud');
+    if (readBtn) readBtn.addEventListener('click', () => speakVeyora(veyoraSpeakableText()));
+    const newBtn = $('#veyoraRoutineNew');
     if (newBtn) newBtn.addEventListener('click', () => openRoutineModal(null));
-    const refBtn = $('#veyraRoutineRefresh');
+    const refBtn = $('#veyoraRoutineRefresh');
     if (refBtn) refBtn.addEventListener('click', async () => { await refreshRoutines(); await refreshApprovals(); P.toast('Refreshed.', 'ok'); });
-    const rList = $('#veyraRoutineList');
+    const rList = $('#veyoraRoutineList');
     if (rList) rList.addEventListener('click', (e) => {
       const run = e.target.closest('[data-routine-run]'); if (run) { runRoutineNow(run.dataset.routineRun); return; }
       const edit = e.target.closest('[data-routine-edit]'); if (edit) { openRoutineModal(routinesState.routines.find((x) => x.id === edit.dataset.routineEdit) || null); return; }
       const tog = e.target.closest('[data-routine-toggle]'); if (tog) { toggleRoutine(tog.dataset.routineToggle); return; }
       const del = e.target.closest('[data-routine-del]'); if (del) { deleteRoutine(del.dataset.routineDel); return; }
     });
-    const rulesEl = $('#veyraApprovalRules');
+    const rulesEl = $('#veyoraApprovalRules');
     if (rulesEl) rulesEl.addEventListener('change', (e) => {
       const sel = e.target.closest('[data-approval-rule]');
       if (sel) setApprovalRule(sel.dataset.approvalRule, sel.value);
     });
-    const aList = $('#veyraApprovalList');
+    const aList = $('#veyoraApprovalList');
     if (aList) aList.addEventListener('click', (e) => {
       const ap = e.target.closest('[data-approval-approve]'); if (ap) { decideApproval(ap.dataset.approvalApprove, 'approve'); return; }
       const dn = e.target.closest('[data-approval-deny]'); if (dn) { decideApproval(dn.dataset.approvalDeny, 'deny'); return; }
@@ -6265,7 +6268,7 @@ function bind() {
     refreshRoutines();
     try { window.addEventListener('beforeunload', () => { if (window.speechSynthesis) window.speechSynthesis.cancel(); }); } catch (e) {}
     // Keep the approval queue fresh while the tab is open.
-    setInterval(() => { if (document.visibilityState === 'visible' && can('veyra')) refreshApprovals(); }, 30000);
+    setInterval(() => { if (document.visibilityState === 'visible' && can('veyora')) refreshApprovals(); }, 30000);
   }
 
   function init() {

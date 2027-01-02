@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Veyra outbound calling core.
+ * Veyora outbound calling core.
  *
  * Places real outbound voice calls through Twilio's REST API using inline
  * TwiML (<Say>), so no public webhook is required for a spoken-message call.
@@ -224,7 +224,7 @@ function sanitizeVoice(value, language) {
 
 function sanitizeAgent(value) {
   const a = String(value || '').trim().toLowerCase();
-  return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(a) ? a : 'veyra';
+  return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(a) ? a : 'veyora';
 }
 
 function buildTwiml({ message, voice, language }) {
@@ -241,7 +241,7 @@ function validateCall(input) {
   }
   const message = String(body.message == null ? '' : body.message).replace(/\r\n/g, '\n').trim();
   if (!message) {
-    return { ok: false, status: 400, code: 'invalid_message', error: 'What should Veyra say on the call?' };
+    return { ok: false, status: 400, code: 'invalid_message', error: 'What should Veyora say on the call?' };
   }
   if (message.length > MAX_MESSAGE) {
     return { ok: false, status: 400, code: 'message_too_long', error: `Keep the spoken message under ${MAX_MESSAGE} characters.` };
@@ -389,7 +389,7 @@ const TWILIO_ERROR_HINTS = {
   21421: { kind: 'invalid', title: 'Twilio rejected that number', fix: 'Pick a number from the search results.', link: '' },
   20003: { kind: 'auth', title: 'Twilio rejected the credentials', fix: 'TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN (or the API key pair) on the server are wrong or were rotated. Copy them again from the Twilio Console and restart.', link: TWILIO_CONSOLE_URL },
   20429: { kind: 'rate_limit', title: 'Twilio rate limit', fix: 'Twilio is throttling requests. Wait a minute and try again.', link: '' },
-  21606: { kind: 'from', title: 'Caller ID is not usable', fix: 'TWILIO_FROM_NUMBER is not a voice-capable number on this Twilio account. Buy a number in Veyra or set a number this account owns.', link: '' },
+  21606: { kind: 'from', title: 'Caller ID is not usable', fix: 'TWILIO_FROM_NUMBER is not a voice-capable number on this Twilio account. Buy a number in Veyora or set a number this account owns.', link: '' },
 };
 function classifyTwilioError(data, httpStatus) {
   const d = data && typeof data === 'object' ? data : {};

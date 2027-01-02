@@ -1,10 +1,10 @@
 'use strict';
 /**
- * Veyra skills — reusable procedures an agent saves and reuses.
+ * Veyora skills — reusable procedures an agent saves and reuses.
  *
  * A skill is a short named set of steps ("how to write a class reminder call",
  * "how to summarize a repo"). Skills belong to an agent and live in
- * DATA_DIR/veyra/skills.json, never in the repo. The Veyra system prompt
+ * DATA_DIR/veyora/skills.json, never in the repo. The Veyora system prompt
  * includes the agent's skills so every job and routine can follow them.
  */
 const fs = require('node:fs');
@@ -15,7 +15,17 @@ const NAME_MAX = 60;
 const STEPS_MAX = 8000;
 const DESC_MAX = 240;
 
-function skillsFile(dataDir) { return path.join(dataDir, 'veyra', 'skills.json'); }
+// Data dir for Veyora state. Installs from before the Veyra -> Veyora rename
+// kept everything in DATA_DIR/veyra; move that folder over once so existing
+// skills are not lost (and fall back to it if the move is not possible).
+function veyoraDataDir(dataDir) {
+  const next = path.join(dataDir, 'veyora'), prev = path.join(dataDir, 'veyra');
+  if (!fs.existsSync(next) && fs.existsSync(prev)) {
+    try { fs.renameSync(prev, next); } catch { return prev; }
+  }
+  return next;
+}
+function skillsFile(dataDir) { return path.join(veyoraDataDir(dataDir), 'skills.json'); }
 function load(dataDir) {
   try {
     const v = JSON.parse(fs.readFileSync(skillsFile(dataDir), 'utf8'));
@@ -43,9 +53,10 @@ function slug(name) {
   return s && SKILL_ID.test(s) ? s : 'skill';
 }
 function validId(id) { return typeof id === 'string' && SKILL_ID.test(id); }
-function sanitizeAgent(v) { const s = String(v == null ? '' : v).trim(); return AGENT_ID.test(s) ? s : 'veyra'; }
+// Legacy agent id: records saved before the rename point at 'veyra'.
+function sanitizeAgent(v) { const s = String(v == null ? '' : v).trim(); if (s === 'veyra') return 'veyora'; return AGENT_ID.test(s) ? s : 'veyora'; }
 function publicSkill(s) {
-  return { id: s.id, agent: s.agent || 'veyra', name: s.name, description: s.description || '', steps: s.steps, createdAt: s.createdAt || 0, updatedAt: s.updatedAt || 0 };
+  return { id: s.id, agent: sanitizeAgent(s.agent), name: s.name, description: s.description || '', steps: s.steps, createdAt: s.createdAt || 0, updatedAt: s.updatedAt || 0 };
 }
 function list(dataDir, agent) {
   const all = load(dataDir).map(publicSkill);

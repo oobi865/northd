@@ -1,6 +1,7 @@
 # API reference
 
 Base: `http://localhost:8787` (override with `PORT`).
+Legacy: every `/api/veyora/*` route also answers on `/api/veyra/*` (pre-rename clients), `/api/status` returns the same block under `veyora` and `veyra`, and the agent id `veyra` resolves to `veyora`.
 
 ## Chat / fetch / view
 - `POST /api/chat` — `{messages, model, provider?, upstreamModel?, agent?}` → `{answer, ...}`. With `agent` (a valid agent id) the server prepends that agent's identity, soul, memory and saved skills as a system message.
@@ -10,7 +11,7 @@ Base: `http://localhost:8787` (override with `PORT`).
 - `POST /api/search` — DuckDuckGo HTML parse (flaky in some environments).
 - `GET /api/status` — configured providers, call readiness (no secrets).
 
-## Veyra outgoing calls
+## Veyora outgoing calls
 
 Server-side Twilio integration. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`
 and `TWILIO_FROM_NUMBER` (or `TWILIO_API_KEY` + `TWILIO_API_SECRET`) before
@@ -48,7 +49,7 @@ calls_not_configured` and nothing is dialed or stored.
     `Polly.Hala-Neural`/`Polly.Zayd-Neural` (`ar-AE`), and so on per locale.
   - The preview/plan includes `languageLabel` (native name) for display.
   - Per-agent call voice: when `voice`/`language` are omitted or `auto`, the
-    named agent's saved `voice`/`language` (from `POST /api/veyra/agents/:id/update`)
+    named agent's saved `voice`/`language` (from `POST /api/veyora/agents/:id/update`)
     is used; explicit values in the request always win. A chosen voice with
     `language: "auto"` keeps that voice and uses its own locale (e.g.
     `Polly.Joey` → `en-US`, `Polly.Zeina` → `arb`), so the TwiML pair is
@@ -64,48 +65,48 @@ calls_not_configured` and nothing is dialed or stored.
 Optional env: `TWILIO_TWIML_URL` (webhook mode for an interactive conversation),
 `TWILIO_STATUS_CALLBACK_URL` (delivery/status webhook).
 
-## Veyra agents
-Agents live in `DATA_DIR/veyra/agents/<id>/` (`identity.md`, `soul.md`,
-`memory.md`) with `index.json`. Built-ins (`veyra`, `scout`, `scribe`) are
-seeded on first read from `NorthD/veyra/`.
-- `GET /api/veyra/agents` → `[{id, name, description, builtin, creator, owner, default, createdAt, updatedAt}]`, Veyra first.
-- `GET /api/veyra/agent?agent=<id>` → the same fields plus `identity, soul, memory`. `400 bad agent id`, `404 unknown agent`.
-- `POST /api/veyra/agents` — `{id?, name, description?, persona?, voice?, language?, creator?: "user"|"veyra", token?}`.
+## Veyora agents
+Agents live in `DATA_DIR/veyora/agents/<id>/` (`identity.md`, `soul.md`,
+`memory.md`) with `index.json`. Built-ins (`veyora`, `scout`, `scribe`) are
+seeded on first read from `NorthD/veyora/`.
+- `GET /api/veyora/agents` → `[{id, name, description, builtin, creator, owner, default, createdAt, updatedAt}]`, Veyora first.
+- `GET /api/veyora/agent?agent=<id>` → the same fields plus `identity, soul, memory`. `400 bad agent id`, `404 unknown agent`. The pre-rename id `veyra` is accepted and resolved to `veyora`.
+- `POST /api/veyora/agents` — `{id?, name, description?, persona?, voice?, language?, creator?: "user"|"veyora", token?}`.
   - `id` is optional: slugified from `name` and made unique (`tutor`, `tutor-2`, …). An explicit duplicate id returns `409 {code:"exists"}`.
   - `persona` is written into `identity.md`; `soul.md` and `memory.md` get templates.
   - `201 {ok:true, id, agent}`. `400 name_required` / `bad_id`, `429 rate_limited`.
-  - `owner` is the signed-in username for `token`, else `local`; `creator` records `user` or `veyra`.
-- `POST /api/veyra/agent` — `{agent, name: "identity"|"soul"|"memory", content, token?}` → `{ok:true, agent, name}`. `404 unknown agent`, `403 forbidden` for another user's agent, `413 too_large`.
-- `POST /api/veyra/agents/:id/update` — `{name?, description?, voice?, language?, token?}` → `{ok:true, agent}`. `voice` is a Twilio voice name (`Polly.Joey`) or `auto`/empty; `language` is a locale code (`en-US`, `arb`) or `auto`/empty. Invalid values are cleared rather than stored. Agent payloads include `voice` and `language`.
-- `DELETE /api/veyra/agents/:id` — `{token?}` → `{ok:true, id}`. Built-ins return `403 {code:"builtin_agent"}`; another user's agent `403 forbidden`; missing `404`.
-## Veyra routines
-Routines are server-side scheduled prompts stored in `DATA_DIR/veyra/routines.json`.
+  - `owner` is the signed-in username for `token`, else `local`; `creator` records `user` or `veyora`.
+- `POST /api/veyora/agent` — `{agent, name: "identity"|"soul"|"memory", content, token?}` → `{ok:true, agent, name}`. `404 unknown agent`, `403 forbidden` for another user's agent, `413 too_large`.
+- `POST /api/veyora/agents/:id/update` — `{name?, description?, voice?, language?, token?}` → `{ok:true, agent}`. `voice` is a Twilio voice name (`Polly.Joey`) or `auto`/empty; `language` is a locale code (`en-US`, `arb`) or `auto`/empty. Invalid values are cleared rather than stored. Agent payloads include `voice` and `language`.
+- `DELETE /api/veyora/agents/:id` — `{token?}` → `{ok:true, id}`. Built-ins return `403 {code:"builtin_agent"}`; another user's agent `403 forbidden`; missing `404`.
+## Veyora routines
+Routines are server-side scheduled prompts stored in `DATA_DIR/veyora/routines.json`.
 A 20-second background runner fires due routines while the server is up (even
 with no browser open); set `NORTHD_ROUTINE_RUNNER=0` to disable it. The model
 call uses `NORTHD_ROUTINE_PROVIDER` (default `pollinations`), or the selected
 provider's key. Results are appended to the agent's `memory.md`.
-- `GET /api/veyra/routines` → `{routines:[{id, name, prompt, freq, time, weekday, everyMinutes, runAt, enabled, agent, skill, deliver, deliverTo, createdAt, updatedAt, lastRun, lastOutput, lastError, lastStatus, runCount, nextRun}], running}`.
-- `POST /api/veyra/routines` — `{name (≤80), prompt (≤4000), freq: "manual"|"once"|"daily"|"weekly"|"interval", time "HH:MM", weekday 0–6, everyMinutes 5–10080, runAt (ms) or minutesFromNow (for once), agent, skill, deliver: "none"|"mail", deliverTo, enabled}` → `201 {ok:true, routine}`.
+- `GET /api/veyora/routines` → `{routines:[{id, name, prompt, freq, time, weekday, everyMinutes, runAt, enabled, agent, skill, deliver, deliverTo, createdAt, updatedAt, lastRun, lastOutput, lastError, lastStatus, runCount, nextRun}], running}`.
+- `POST /api/veyora/routines` — `{name (≤80), prompt (≤4000), freq: "manual"|"once"|"daily"|"weekly"|"interval", time "HH:MM", weekday 0–6, everyMinutes 5–10080, runAt (ms) or minutesFromNow (for once), agent, skill, deliver: "none"|"mail", deliverTo, enabled}` → `201 {ok:true, routine}`.
   - `400 name_required` / `prompt_required` / `run_at_required` / `run_at_past` / `deliver_to_required` / `unknown_skill`, `404 unknown agent`, `429 rate_limited`.
   - `once` disables itself after it runs; re-enabling a finished one-time routine without a new `runAt` needs a fresh time.
-- `POST /api/veyra/routines/:id/update` — any of the same fields (omitted fields keep their values) → `{ok:true, routine}`.
-- `DELETE /api/veyra/routines/:id` → `{ok:true, id}`.
-- `POST /api/veyra/routines/:id/run` — runs it now → `{ok:true, routine, delivered, deliveryError}`; a model failure returns `502 {ok:false, code:"provider_error", routine}` and is recorded in `lastError`.
-## Veyra skills
-- `GET /api/veyra/skills?agent=<id>` → `{skills:[{id, agent, name, description, steps, createdAt, updatedAt}], agents:[{id, name}]}`.
-- `POST /api/veyra/skills` — `{agent, name (≤60), description (≤240), steps (≤8000), id?}` → `201 {ok:true, skill}`. The id is a unique slug (`-2`, `-3` on collision); an explicit duplicate returns `409 {code:"exists"}`. `400 name_required` / `steps_required` / `bad_id`, `404 unknown agent`.
-- `POST /api/veyra/skills/:id/update` — `{name?, description?, steps?}` → `{ok:true, skill}`; `DELETE /api/veyra/skills/:id` → `{ok:true, id}`.
-- Skills are injected into `POST /api/chat` (with `agent`), the Veyra run prompt, and routines that run as that agent (or attach a skill).
-## Veyra approvals
+- `POST /api/veyora/routines/:id/update` — any of the same fields (omitted fields keep their values) → `{ok:true, routine}`.
+- `DELETE /api/veyora/routines/:id` → `{ok:true, id}`.
+- `POST /api/veyora/routines/:id/run` — runs it now → `{ok:true, routine, delivered, deliveryError}`; a model failure returns `502 {ok:false, code:"provider_error", routine}` and is recorded in `lastError`.
+## Veyora skills
+- `GET /api/veyora/skills?agent=<id>` → `{skills:[{id, agent, name, description, steps, createdAt, updatedAt}], agents:[{id, name}]}`.
+- `POST /api/veyora/skills` — `{agent, name (≤60), description (≤240), steps (≤8000), id?}` → `201 {ok:true, skill}`. The id is a unique slug (`-2`, `-3` on collision); an explicit duplicate returns `409 {code:"exists"}`. `400 name_required` / `steps_required` / `bad_id`, `404 unknown agent`.
+- `POST /api/veyora/skills/:id/update` — `{name?, description?, steps?}` → `{ok:true, skill}`; `DELETE /api/veyora/skills/:id` → `{ok:true, id}`.
+- Skills are injected into `POST /api/chat` (with `agent`), the Veyora run prompt, and routines that run as that agent (or attach a skill).
+## Veyora approvals
 Per-action rules decide whether a side-effect action runs immediately or waits
 for a click. Actions: `call`, `mail`, `whatsapp`, `buy_number`,
 `release_number`, `shell`. Defaults are `auto`; set any to `ask`.
-- `GET /api/veyra/approvals` → `{rules:{call:"auto"|"ask", …}, actions:[…], pending:[{id, action, summary, payload, agent, source, status, createdAt, decidedAt}]}`.
-- `POST /api/veyra/approvals/rules` — `{call:"ask", …}` → `{ok:true, rules}`.
+- `GET /api/veyora/approvals` → `{rules:{call:"auto"|"ask", …}, actions:[…], pending:[{id, action, summary, payload, agent, source, status, createdAt, decidedAt}]}`.
+- `POST /api/veyora/approvals/rules` — `{call:"ask", …}` → `{ok:true, rules}`.
 - When a rule is `ask`, the action endpoint answers `428 {ok:false, code:"approval_required", error:"Waiting for your approval: …", approval}` and does **not** act. The stored payload drops `token` and `approvalId`; pending requests expire after 30 minutes.
-- `POST /api/veyra/approvals/:id/approve` → `{ok:true, approval, result, resultStatus}` — executes the action once through the same core as the direct endpoint and returns its real result (`result.ok === false` with the provider error, e.g. `mail_not_configured`, when it fails).
-- `POST /api/veyra/approvals/:id/deny` → `{ok:true, approval}`. A second decision returns `409 already_decided`; unknown id `404 not_found`.
-- `POST /api/veyra/approvals/clear` → `{ok:true, removed, pending}` removes decided history.
+- `POST /api/veyora/approvals/:id/approve` → `{ok:true, approval, result, resultStatus}` — executes the action once through the same core as the direct endpoint and returns its real result (`result.ok === false` with the provider error, e.g. `mail_not_configured`, when it fails).
+- `POST /api/veyora/approvals/:id/deny` → `{ok:true, approval}`. A second decision returns `409 already_decided`; unknown id `404 not_found`.
+- `POST /api/veyora/approvals/clear` → `{ok:true, removed, pending}` removes decided history.
 ## Real phone numbers
 - `GET /api/calls/numbers` → `{configured, missing, owned:[{sid, number, friendlyName, locality, region, country, capabilities}], health, whatsapp:{configured, missing, linkMode:true}}`. `health` is the Twilio account diagnosis (see below); add `?refresh=1` to bypass the 45 s cache.
 - `GET /api/calls/status` now also returns `health` (the same diagnosis), `healthy` (boolean) and `problem` (`health.issue` or `null`). `?refresh=1` forces a fresh check.
@@ -130,11 +131,11 @@ for a click. Actions: `call`, `mail`, `whatsapp`, `buy_number`,
 ## WhatsApp
 - `POST /api/whatsapp/preview` — `{to, message?}` → `{ok, to, toMasked, message, link, apiConfigured}`. `link` is `https://wa.me/<digits>?text=<message>`; `400 invalid_phone`.
 - `POST /api/whatsapp/send` — `{to, message, confirm: true}`. Without `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` returns `503 whatsapp_not_configured` with the `wa.me` link. Without `confirm:true` returns `428 confirmation_required`. With both, sends through the WhatsApp Cloud API (`v21.0/<phone-number-id>/messages`) and returns `{ok, id, link}`.
-## Veyra Mail (own domain only)
+## Veyora Mail (own domain only)
 Email is sent from a mailbox on a domain **you own** — consumer mailboxes
 (`gmail.com`, `hotmail.com`, `outlook.com`, `yahoo.com`, `icloud.com`,
 `proton.me`, …) are rejected as a sender domain with
-`domainError: "consumer_domain"`. The default sender is `veyra@northd.email`
+`domainError: "consumer_domain"`. The default sender is `veyora@northd.email`
 (override with `NORTHD_MAIL_DOMAIN` / `NORTHD_MAIL_LOCAL`).
 Provider: **Resend** when `RESEND_API_KEY` is set, else **SMTP**
 (`SMTP_HOST`, `SMTP_PORT` default 587, `SMTP_USER`, `SMTP_PASS`,
@@ -149,7 +150,7 @@ Provider: **Resend** when `RESEND_API_KEY` is set, else **SMTP**
   - `to` is one address or a comma-separated list (max 5); `subject` 1–200
     chars (newlines stripped); `body` 1–20,000 chars.
   - `preview: true` validates and returns `{ok, preview, needsConfirm, plan}`
-    where `plan` has `from`, `fromName`, `fromHeader` (`Veyra <veyra@domain>`),
+    where `plan` has `from`, `fromName`, `fromHeader` (`Veyora <veyora@domain>`),
     `to`, `subject`, `bodyPreview`, `agent`, `domain`, `provider`.
   - Without `confirm: true` returns `428 confirmation_required` (never sends).
   - With `confirm: true` sends through Resend (`POST {RESEND_API_BASE}/emails`,
@@ -157,7 +158,7 @@ Provider: **Resend** when `RESEND_API_KEY` is set, else **SMTP**
     `AUTH LOGIN`, `MAIL FROM`/`RCPT TO`/`DATA` with a UTF-8 MIME body), records
     the message and returns `{ok, message}`. Provider failures return
     `502 provider_error`. Rate limit: 10/min.
-  - The sender mailbox is per agent: `veyra@domain`, `support@domain`, …
+  - The sender mailbox is per agent: `veyora@domain`, `support@domain`, …
 - `POST /api/mail/inbound` — `{from, to?, subject?, text}` stores an incoming
   message in the inbox. If `NORTHD_MAIL_WEBHOOK_SECRET` is set, the request
   must carry it in the `x-northd-mail-secret` header (or `secret` body field),

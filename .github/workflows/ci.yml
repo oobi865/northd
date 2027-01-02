@@ -25,7 +25,7 @@ jobs:
           node --check server/skill-core.js
           node --check server/approval-core.js
           node --check NorthD/app.js
-          node --check NorthD/veyra-ui.js
+          node --check NorthD/veyora-ui.js
       - name: Verify cloud, call, and command endpoints are wired
         run: |
           grep -q "/api/cloud/run" server/server.js
@@ -36,28 +36,28 @@ jobs:
           grep -q "extractCloudCommand" NorthD/app.js
           grep -q "handleChatCommand" NorthD/app.js
           grep -q "BANG_HELP" NorthD/app.js
-          grep -q "placeVeyraCall" NorthD/app.js
+          grep -q "placeVeyoraCall" NorthD/app.js
           grep -q "/api/mail" server/server.js
           grep -q "/api/mail/inbound" server/server.js
           grep -q "/api/cloud/computers" server/server.js
-          grep -q "sendVeyraMail" NorthD/app.js
+          grep -q "sendVeyoraMail" NorthD/app.js
           grep -q "parseMailCommand" NorthD/app.js
           grep -q "cloudRefreshComputers" NorthD/app.js
-          grep -q "/api/veyra/agents" server/server.js
+          grep -q "/api/veyora/agents" server/server.js
           grep -q "/api/calls/numbers" server/server.js
           grep -q "/api/whatsapp/preview" server/server.js
-          grep -q "createVeyraAgent" NorthD/app.js
+          grep -q "createVeyoraAgent" NorthD/app.js
           grep -q "clickAgentCommand" NorthD/app.js
           grep -q "parseWhatsAppCommand" NorthD/app.js
-          grep -q "searchVeyraNumbers" NorthD/app.js
-          grep -q "/api/veyra/routines" server/server.js
-          grep -q "/api/veyra/skills" server/server.js
-          grep -q "/api/veyra/approvals" server/server.js
-          grep -q "runVeyraRoutine" server/server.js
+          grep -q "searchVeyoraNumbers" NorthD/app.js
+          grep -q "/api/veyora/routines" server/server.js
+          grep -q "/api/veyora/skills" server/server.js
+          grep -q "/api/veyora/approvals" server/server.js
+          grep -q "runVeyoraRoutine" server/server.js
           grep -q "executeApproval" server/server.js
-          grep -q "veyraReadAloud" NorthD/app.js
-          grep -q "veyraRoutineNew" NorthD/app.js
-          grep -q "veyraApprovals" NorthD/app.js
+          grep -q "veyoraReadAloud" NorthD/app.js
+          grep -q "veyoraRoutineNew" NorthD/app.js
+          grep -q "veyoraApprovals" NorthD/app.js
           grep -q "noteApprovalQueued" NorthD/app.js
           grep -q "openRoutineModal" NorthD/app.js
           grep -q "bindAgentSkills" NorthD/app.js
@@ -70,6 +70,6 @@ jobs:
           node tests/mail_core.test.mjs
           node tests/cloud_core.test.mjs
           node tests/agent_core.test.mjs
-          node tests/veyra_ops_core.test.mjs
+          node tests/veyora_ops_core.test.mjs
           node tests/server_endpoints.test.mjs
           node tests/ui.test.mjs

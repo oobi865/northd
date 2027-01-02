@@ -1,6 +1,6 @@
-// NorthD/computer-use-core.js — orchestration for Veyra Computer Use.
+// NorthD/computer-use-core.js — orchestration for Veyora Computer Use.
 // The loop itself has no DOM and no network; the app injects chat/runCommand.
-// At the bottom, a small loader pulls in veyra.css + veyra-ui.js for the panel.
+// At the bottom, a small loader pulls in veyora.css + veyora-ui.js for the panel.
 (function (global) {
   'use strict';
 
@@ -8,7 +8,7 @@
   // that one claimed Linux/macOS/Windows VMs that don't exist and said nothing
   // about how to write the answer, so the core owns it now.
   var CU_SYSTEM = [
-    'You are Veyra. You complete the task by running shell commands on one machine, one command per turn.',
+    'You are Veyora. You complete the task by running shell commands on one machine, one command per turn.',
     'The machine is either the NorthD host or a throwaway Docker container (the user picks). Do not claim anything else about it.',
     '',
     'Each reply is ONE of these, nothing before or after it:',
@@ -122,7 +122,7 @@
         raw = await chat({ system: systemPrompt, user: buildUser('You just proposed `' + action.command + '` again. It already ran (see above). Do something different or reply DONE.') });
         action = parseAction(raw);
         if (action.type === 'cmd' && action.command === last.command) {
-          return { answer: 'Stopped: Veyra kept repeating `' + last.command + '`. Last output:\n\n```\n' + String(last.output).slice(0, 1500) + '\n```', steps: history, stopped: false, limit: false };
+          return { answer: 'Stopped: Veyora kept repeating `' + last.command + '`. Last output:\n\n```\n' + String(last.output).slice(0, 1500) + '\n```', steps: history, stopped: false, limit: false };
         }
       }
 
@@ -276,7 +276,7 @@
   }
 
   function computerUsePlan(task) {
-    return 'Veyra will run shell commands, one at a time, to do this:\n\n  ' + String(task || '').trim() + '\n\n' +
+    return 'Veyora will run shell commands, one at a time, to do this:\n\n  ' + String(task || '').trim() + '\n\n' +
       'You can watch each command and its output, and press Stop at any point.';
   }
 
@@ -289,14 +289,14 @@
   };
 
   // Panel styling + layout, loaded from here so index.html needs no edits.
-  if (typeof document !== 'undefined' && document.head && !document.getElementById('veyra-ui-css')) {
+  if (typeof document !== 'undefined' && document.head && !document.getElementById('veyora-ui-css')) {
     var link = document.createElement('link');
-    link.id = 'veyra-ui-css'; link.rel = 'stylesheet'; link.href = 'veyra.css';
+    link.id = 'veyora-ui-css'; link.rel = 'stylesheet'; link.href = 'veyora.css';
     document.head.appendChild(link);
     var s = document.createElement('script');
-    s.src = 'veyra-ui.js'; s.defer = true;
+    s.src = 'veyora-ui.js'; s.defer = true;
     document.head.appendChild(s);
     var p = document.createElement('script'); p.src = 'polish.js'; p.defer = true; document.head.appendChild(p);
-    ['veyra-browser.js', 'currency.js'].forEach(function (f) { var x = document.createElement('script'); x.src = f; x.defer = true; document.head.appendChild(x); });
+    ['veyora-browser.js', 'currency.js'].forEach(function (f) { var x = document.createElement('script'); x.src = f; x.defer = true; document.head.appendChild(x); });
   }
 })(typeof window !== 'undefined' ? window : globalThis);

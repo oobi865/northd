@@ -104,8 +104,8 @@ struct Tier: Identifiable, Equatable, CaseIterable {
              features: ["Everything in Free", "AGPT Reason & Code", "Split screen", "Unlimited tabs"], colour: "#3b82f6"),
         Tier(id: "elite", name: "Elite", price: 20, period: "month", blurb: "Vision models and the workspace layout.",
              features: ["Everything in Plus", "AGPT Vision", "Workspace layout", "Prioritised queue"], colour: "#8b5cf6"),
-        Tier(id: "pro", name: "Pro", price: 40, period: "month", blurb: "The studio layout and Pro-only Veyra.",
-             features: ["Everything in Elite", "AGPT Vision on Pro", "Studio layout", "Veyra Pro"], colour: "#ec4899"),
+        Tier(id: "pro", name: "Pro", price: 40, period: "month", blurb: "The studio layout and Pro-only Veyora.",
+             features: ["Everything in Elite", "AGPT Vision on Pro", "Studio layout", "Veyora Pro"], colour: "#ec4899"),
         Tier(id: "ultra", name: "Ultra", price: 80, period: "month", blurb: "The nexus layout, every model and no caps.",
              features: ["Everything in Pro", "AGPT Voice", "Nexus layout", "Unlimited everything"], colour: "#f59e0b")
     ]

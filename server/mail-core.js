@@ -1,9 +1,9 @@
 'use strict';
 /**
- * Veyra Mail core — email on NorthD's own domain, never a consumer mailbox.
+ * Veyora Mail core — email on NorthD's own domain, never a consumer mailbox.
  *
- * Veyra sends from a branded address on the configured domain (default
- * `veyra@northd.email`). Consumer mailbox domains such as gmail.com or
+ * Veyora sends from a branded address on the configured domain (default
+ * `veyora@northd.email`). Consumer mailbox domains such as gmail.com or
  * hotmail.com are refused as the sender domain: the whole point is a real
  * product address, not a personal inbox. Recipients can be any valid address.
  *
@@ -22,13 +22,13 @@ const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 
 const DEFAULT_DOMAIN = 'northd.email';
-const DEFAULT_LOCAL = 'veyra';
+const DEFAULT_LOCAL = 'veyora';
 const MAX_SUBJECT = 200;
 const MAX_BODY = 20000;
 const MAX_RECIPIENTS = 5;
 const DEFAULT_RESEND_BASE = 'https://api.resend.com';
 
-// Free consumer mailbox domains. Never allowed as Veyra's own sender domain.
+// Free consumer mailbox domains. Never allowed as Veyora's own sender domain.
 const CONSUMER_DOMAINS = new Set([
   'gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.co.uk', 'hotmail.fr', 'hotmail.de', 'hotmail.it', 'hotmail.es',
   'outlook.com', 'outlook.co.uk', 'live.com', 'live.co.uk', 'msn.com',
@@ -64,19 +64,20 @@ function addressFor(agent, domain) {
 
 function displayName(agent) {
   const a = sanitizeLocal(agent);
-  if (a === 'veyra') return 'Veyra';
+  // 'veyra' is the pre-rename local part: keep showing the current brand.
+  if (a === 'veyora' || a === 'veyra') return 'Veyora';
   return a.charAt(0).toUpperCase() + a.slice(1);
 }
 
 // Each agent sends from its own mailbox on the configured domain
-// (veyra@domain, support@domain, …), never from a consumer mailbox.
+// (veyora@domain, support@domain, …), never from a consumer mailbox.
 function senderFor(agent, cfg) {
   return `${sanitizeLocal(agent)}@${cfg.domain}`;
 }
 
 function sanitizeAgent(value) {
   const a = String(value || '').trim().toLowerCase();
-  return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(a) ? a : 'veyra';
+  return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(a) ? a : 'veyora';
 }
 
 function normalizeEmail(value) {
@@ -145,19 +146,19 @@ function publicStatus(env = process.env) {
     provider: cfg.provider,
     domain: cfg.domain,
     address: agentAddress,
-    agents: [{ id: 'veyra', name: 'Veyra', address: agentAddress }],
+    agents: [{ id: 'veyora', name: 'Veyora', address: agentAddress }],
     missing: cfg.missing,
     domainError: cfg.domainError || null,
     inbound: { configured: Boolean(String(env.NORTHD_MAIL_WEBHOOK_SECRET || '').trim()), endpoint: '/api/mail/inbound' },
     features: { outbound: true, inbound: true, draft: true, customDomainOnly: true },
     setup: setupSteps(cfg.domain),
     note: cfg.domainError === 'consumer_domain'
-      ? 'Veyra Mail needs its own domain. Consumer mailboxes like gmail.com or hotmail.com are not allowed — set NORTHD_MAIL_DOMAIN to a domain you own.'
+      ? 'Veyora Mail needs its own domain. Consumer mailboxes like gmail.com or hotmail.com are not allowed — set NORTHD_MAIL_DOMAIN to a domain you own.'
       : cfg.domainError === 'invalid_domain'
         ? 'NORTHD_MAIL_DOMAIN is not a valid domain name. Use a domain you own, e.g. northd.email.'
         : cfg.configured
-          ? `Veyra sends from ${agentAddress} on ${cfg.domain}. Every email asks for confirmation before it is sent.`
-          : 'Veyra Mail is not configured on the server. Add a domain and an email provider (Resend or SMTP) as listed in README.md, then restart.',
+          ? `Veyora sends from ${agentAddress} on ${cfg.domain}. Every email asks for confirmation before it is sent.`
+          : 'Veyora Mail is not configured on the server. Add a domain and an email provider (Resend or SMTP) as listed in README.md, then restart.',
   };
 }
 
@@ -216,10 +217,10 @@ function planFor(value, cfg) {
 
 function notConfigured(cfg, plan) {
   const why = cfg.domainError === 'consumer_domain'
-    ? 'Veyra Mail needs its own domain. Consumer mailboxes like gmail.com or hotmail.com are not allowed. Set NORTHD_MAIL_DOMAIN to a domain you own.'
+    ? 'Veyora Mail needs its own domain. Consumer mailboxes like gmail.com or hotmail.com are not allowed. Set NORTHD_MAIL_DOMAIN to a domain you own.'
     : cfg.domainError === 'invalid_domain'
       ? 'NORTHD_MAIL_DOMAIN is not a valid domain name. Use a domain you own, e.g. northd.email.'
-      : 'Veyra Mail is not configured on the server. Add a domain and an email provider (RESEND_API_KEY, or SMTP_HOST/SMTP_USER/SMTP_PASS) and restart.';
+      : 'Veyora Mail is not configured on the server. Add a domain and an email provider (RESEND_API_KEY, or SMTP_HOST/SMTP_USER/SMTP_PASS) and restart.';
   return {
     ok: false,
     status: 503,
@@ -256,7 +257,7 @@ function buildMime({ fromName, fromAddr, to, subject, body, date, messageId, dom
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=utf-8',
     'Content-Transfer-Encoding: base64',
-    'X-Mailer: NorthD Veyra Mail',
+    'X-Mailer: NorthD Veyora Mail',
   ];
   const b64 = Buffer.from(body, 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n').trimEnd();
   return { mime: headers.join('\r\n') + '\r\n\r\n' + b64, messageId: `<${messageId}@${domain || 'northd.email'}>` };
