@@ -1,5 +1,9 @@
 # Changelog
 ## Unreleased
+- **Browser toolbar: links, extensions, page tools and a Chrome-style menu.**
+  - Added a page-link popover (show URL, copy link/title, open in a browser tab), a long address/search bar with bookmark/history suggestions, an extensions panel with four built-ins and URL-only custom shortcuts, page info, a local screen preview, share, copy link/title/page text, edit page text, per-site zoom, a downloads list, and a Chrome-style tools menu (new/private tab, history, bookmarks, find, print, translate, full screen, reader view, page source, notes, settings and help).
+  - The sandboxed `/api/view` iframe has an opaque origin, so login/cookie/payment access, reading selected text inside the frame, Chrome `.crx` extensions, casting and live editing of the original site are unavailable. The UI states these limits and uses server-fetched text for reader, find, print, copy-page-text and edit-copy tools. Screen capture is a local `getDisplayMedia` preview only. Zoom and the night filter apply to the main pane; split screen keeps its own view.
+  - Tests: +26 `ui` (197 -> 223) -> 800 checks across ten suites; 109 live headless-Chromium toolbar interactions passed with no page errors.
 - **Rename: Veyra -> Veyora** across the app, server, docs and tests.
   - Every persona string, DOM id, CSS class, function, route, storage key,
     folder and test suite now says Veyora: `NorthD/veyora-ui.js`,

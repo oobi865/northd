@@ -268,6 +268,10 @@
     sideLeft: false,
     clickModel: '',
     extensions: { adblock: false, reader: false, notes: false, night: true },
+    customExtensions: [],
+    zoom: 1,
+    zoomSites: {},
+    notes: {},
   });
 
   let profiles = loadProfiles();
@@ -338,7 +342,17 @@
   function loadUi() {
     try {
       const raw = localStorage.getItem(UI_KEY);
-      return raw ? { ...DEFAULT_UI(), ...JSON.parse(raw), extensions: { ...DEFAULT_UI().extensions, ...((JSON.parse(raw).extensions) || {}) } } : DEFAULT_UI();
+      if (!raw) return DEFAULT_UI();
+      const parsed = JSON.parse(raw) || {};
+      const base = DEFAULT_UI();
+      return {
+        ...base,
+        ...parsed,
+        extensions: { ...base.extensions, ...(parsed.extensions || {}) },
+        customExtensions: Array.isArray(parsed.customExtensions) ? parsed.customExtensions : [],
+        zoomSites: { ...(parsed.zoomSites || {}) },
+        notes: { ...(parsed.notes || {}) },
+      };
     } catch {
       return DEFAULT_UI();
     }
@@ -490,6 +504,8 @@
     const index = tabs.findIndex((t) => t.id === id);
     if (index < 0) return;
     tabs.splice(index, 1);
+    if (notesTabId === id) { notesUrl = null; notesTabId = null; const overlay = $('#notesOverlay'); if (overlay) overlay.hidden = true; }
+    for (const key of privateNotes.keys()) if (key.startsWith(id + '\n')) privateNotes.delete(key);
     if (!tabs.length) {
       tabs = [makeTab()];
       activeTabId = tabs[0].id;
@@ -551,6 +567,7 @@
     } else {
       split.hidden = true;
     }
+    applyPageEffects();
   }
 
   function loadUrl(tab, url, record = true) {
@@ -562,6 +579,9 @@
     try { tab.title = new URL(url).host; } catch { /* keep */ }
     tab.url = url;
     tab.newtab = false;
+    if (isExtensionOn('adblock') && isTrackerHost(hostOf(url))) {
+      P.toast(`Tracker warning: ${hostOf(url)} is a known ad/tracker host. It still loads in the sandbox.`, 'warn');
+    }
     if (tab === activeTab()) {
       renderTabs();
       renderMain();
@@ -578,7 +598,7 @@
       const res = await fetch('/api/title?url=' + encodeURIComponent(url));
       if (!res.ok) return;
       const data = await res.json();
-      if (data && data.title) {
+      if (data && data.title && tab.url === url) {
         tab.title = data.title.slice(0, 160);
         if (tab === activeTab()) {
           renderTabs();
@@ -630,6 +650,7 @@
   function updateAddress() {
     const tab = activeTab();
     $('#address').value = tab?.newtab ? 'about:newtab' : (tab?.url || '');
+    updateNavSecurity();
   }
 
   function updatePagePanel() {
@@ -3029,12 +3050,7 @@
       const page = await P.fetchPage(tab.url);
       const name = `${String(page.title || tab.url).replace(/[^\w.-]+/g, '-').slice(0, 80)}-${Date.now()}.txt`;
       P.download(name, page.text, 'text/plain;charset=utf-8');
-      data.downloads.unshift({
-        id: P.uid(), name, url: page.url, size: new Blob([page.text]).size,
-        time: Date.now(), status: 'Complete',
-      });
-      data.downloads = data.downloads.slice(0, 100);
-      saveData();
+      recordDownload(name, page.url, new Blob([page.text]).size, 'text', tab.private);
       P.toast('Page text downloaded.', 'ok');
     } catch (err) {
       P.toast(`Could not download: ${err.message}`, 'error');
@@ -3073,7 +3089,7 @@
       body,
       foot: `<button class="btn" data-close>Close</button>`,
     });
-    backdrop.querySelector('[data-close]').addEventListener('click', () => P.closeModal());
+    backdrop.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => P.closeModal()));
     backdrop.querySelectorAll('[data-open-bookmark]').forEach((btn) => btn.addEventListener('click', () => {
       P.closeModal();
       loadUrl(activeTab(), btn.dataset.openBookmark);
@@ -3100,6 +3116,7 @@
       body,
       foot: `<button class="btn btn-danger" id="clearHistory">Clear all history</button><button class="btn" data-close>Close</button>`,
     });
+    backdrop.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => P.closeModal()));
     backdrop.querySelectorAll('[data-open-history]').forEach((btn) => btn.addEventListener('click', () => {
       P.closeModal();
       loadUrl(activeTab(), btn.dataset.openHistory);
@@ -3120,18 +3137,1205 @@
   }
 
   function openDownloads() {
-    const body = data.downloads.length
-      ? `<div class="stack gap-sm">${data.downloads.map((d) => `
-          <div class="row between" style="gap:12px;padding:9px 11px;border:1px solid var(--border);border-radius:10px">
-            <div class="grow"><strong style="font-size:12px">${esc(d.name)}</strong><div class="tiny faint">${esc(d.url)} · ${Math.round(d.size / 1024)} KB · ${P.timeAgo(d.time)}</div></div>
-            <span class="badge ok">${esc(d.status)}</span>
-          </div>`).join('')}</div>`
-      : '<p class="muted small">No downloads yet. Use Page → Download text.</p>';
-    P.showModal({
+    const rows = data.downloads.map((d) => {
+      const openable = /^https?:\/\//i.test(d.url || '');
+      return `
+          <div class="row between nd-download" style="gap:12px;padding:9px 11px;border:1px solid var(--border);border-radius:10px">
+            <div class="grow"><strong style="font-size:12px">${esc(d.name)}</strong><div class="tiny faint">${esc(d.url || 'NorthD export')} · ${Math.max(0, Math.round((d.size || 0) / 1024))} KB · ${P.timeAgo(d.time)}</div></div>
+            <span class="badge ok">${esc(d.status || 'Complete')}</span>
+            ${openable ? `<button class="btn btn-sm" data-open-download="${esc(d.url)}" type="button">Open source</button>` : ''}
+            <button class="btn btn-sm btn-danger" data-del-download="${esc(d.id)}" type="button" title="Remove from this list" aria-label="Remove ${esc(d.name)} from downloads">✕</button>
+          </div>`;
+    }).join('');
+    const body = (data.downloads.length
+      ? `<div class="stack gap-sm">${rows}</div>`
+      : '<p class="muted small">No downloads yet. Export the page text from Page → Download text, save an edited copy, or save a wallpaper.</p>')
+      + '<p class="tiny faint" style="line-height:1.6;margin-top:10px">These are files NorthD exported (page text, edited text, profile JSON, wallpapers). The browser saves them to its own Downloads folder; NorthD keeps this list only.</p>';
+    const backdrop = P.showModal({
       title: 'Downloads',
       body,
-      foot: `<button class="btn" data-close>Close</button>`,
-    }).querySelector('[data-close]').addEventListener('click', () => P.closeModal());
+      foot: `<a class="btn btn-sm" href="/website/" target="_self" id="downloadsPageLink">Downloads page</a><button class="btn btn-danger" id="clearDownloads" type="button">Clear list</button><button class="btn" data-close>Close</button>`,
+    });
+    backdrop.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => P.closeModal()));
+    backdrop.querySelectorAll('[data-open-download]').forEach((btn) => btn.addEventListener('click', () => {
+      P.closeModal();
+      loadUrl(activeTab(), btn.dataset.openDownload);
+    }));
+    backdrop.querySelectorAll('[data-del-download]').forEach((btn) => btn.addEventListener('click', () => {
+      data.downloads = data.downloads.filter((d) => d.id !== btn.dataset.delDownload);
+      saveData();
+      P.closeModal();
+      openDownloads();
+    }));
+    const clear = backdrop.querySelector('#clearDownloads');
+    if (clear) clear.addEventListener('click', () => {
+      data.downloads = [];
+      saveData();
+      P.closeModal();
+      P.toast('Downloads list cleared. Files the browser already saved stay in its Downloads folder.', 'ok');
+    });
+  }
+
+  /* ---------- browser toolbar: link, omnibox, extensions, info, screen share, share, copy, edit, zoom, downloads, Chrome tools ---------- */
+
+  const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+  const TRACKER_HOSTS = ['doubleclick.net', 'googlesyndication.com', 'googleadservices.com', 'adservice.google.com', 'taboola.com', 'outbrain.com', 'criteo.com', 'adnxs.com', 'facebook.net'];
+  const BUILTIN_EXTENSIONS = [
+    { id: 'adblock', name: 'Banner hider & tracker warning', desc: 'Hides NorthD’s sponsored banner and warns on known tracker hosts. It does not block site ads or requests.', action: '' },
+    { id: 'reader', name: 'Reader view', desc: 'Adds a clean, text-only reading view of the current page (fetched by the server).', action: 'reader' },
+    { id: 'notes', name: 'Page notes', desc: 'Adds a per-page notes overlay, saved in this browser.', action: 'notes' },
+    { id: 'night', name: 'Night filter', desc: 'Inverts page colours for dark reading. Images are inverted too.', action: '' },
+  ];
+
+  let screenStream = null;
+  let editDirect = false;
+  let editUrl = null;
+  let editTabId = null;
+  let notesUrl = null;
+  let notesTabId = null;
+  let notesPrivate = false;
+  const privateNotes = new Map();
+  let findState = { url: '', text: null, matches: [], index: 0 };
+  let omniItems = [];
+  let omniIndex = -1;
+
+  function hostOf(url) {
+    try { return new URL(url).hostname.toLowerCase(); } catch { return ''; }
+  }
+  function isTrackerHost(host) {
+    const h = String(host || '').toLowerCase();
+    return TRACKER_HOSTS.some((t) => h === t || h.endsWith('.' + t));
+  }
+  function currentPageUrl() {
+    const tab = activeTab();
+    return tab && !tab.newtab && tab.url ? tab.url : '';
+  }
+
+  /* ---- extensions: registry shared by the toolbar panel and Settings ---- */
+
+  function customExtensions() { return Array.isArray(ui.customExtensions) ? ui.customExtensions : []; }
+  function isExtensionOn(id) { return Boolean(ui.extensions && ui.extensions[id]); }
+  function allExtensions() {
+    const builtins = BUILTIN_EXTENSIONS.map((e) => ({ ...e, builtin: true, on: isExtensionOn(e.id) }));
+    const custom = customExtensions().map((e) => ({
+      id: e.id, name: e.name || 'Extension', url: e.url || '', match: e.match || '',
+      desc: '', action: '', builtin: false, on: isExtensionOn(e.id),
+    }));
+    return builtins.concat(custom);
+  }
+  function extensionMatches(ext, url) {
+    if (ext.builtin || !ext.match) return true;
+    if (!url) return false;
+    const host = hostOf(url);
+    const match = String(ext.match).toLowerCase();
+    return host.includes(match) || String(url).toLowerCase().includes(match);
+  }
+  function activeExtensionsForCurrentPage() {
+    const url = currentPageUrl();
+    return allExtensions().filter((e) => e.on && extensionMatches(e, url));
+  }
+  function extensionRowHTML(e) {
+    const badge = e.builtin ? 'Built-in' : 'Added by you';
+    const effect = e.builtin
+      ? esc(e.desc)
+      : `Site shortcut — opens ${esc(e.url)}${e.match ? ` on pages matching ${esc(e.match)}` : ' from this panel'}`;
+    const action = e.builtin && e.action === 'reader'
+      ? `<button class="btn btn-sm" data-ext-action="reader" type="button" ${e.on ? '' : 'disabled'}>Reader view</button>`
+      : e.builtin && e.action === 'notes'
+        ? `<button class="btn btn-sm" data-ext-action="notes" type="button" ${e.on ? '' : 'disabled'}>Page notes</button>`
+        : !e.builtin
+          ? `<button class="btn btn-sm" data-ext-open="${esc(e.id)}" type="button" ${e.on ? '' : 'disabled'}>Open</button>`
+          : '';
+    return `<div class="nd-ext ${e.on ? 'on' : ''}" data-ext-row="${esc(e.id)}">
+        <div class="nd-ext-info">
+          <strong>${esc(e.name)} <span class="badge muted">${badge}</span></strong>
+          <span class="tiny faint">${effect}</span>
+        </div>
+        <div class="nd-ext-actions">
+          ${action}
+          ${e.builtin ? '' : `<button class="btn btn-sm btn-danger" data-ext-remove="${esc(e.id)}" type="button" title="Remove extension" aria-label="Remove ${esc(e.name)}">✕</button>`}
+          <label class="switch"><input type="checkbox" data-ext-toggle="${esc(e.id)}" ${e.on ? 'checked' : ''} aria-label="${esc(e.name)} on"><span class="track"></span></label>
+        </div>
+      </div>`;
+  }
+  function renderExtensionsPanel() {
+    const host = $('#extList');
+    if (host) host.innerHTML = allExtensions().map(extensionRowHTML).join('');
+    const all = allExtensions();
+    const on = all.filter((e) => e.on);
+    const count = $('#extCount');
+    if (count) count.textContent = `${on.length} on`;
+    const note = $('#extNote');
+    if (note) {
+      const page = activeExtensionsForCurrentPage().map((e) => e.name);
+      note.textContent = `Enabled for this page: ${page.join(', ') || 'none'}. Added entries are site shortcuts, not scripts; built-in NorthD tools and shortcuts are stored in this browser. Chrome Web Store extensions (.crx) cannot be installed or run here.`;
+    }
+  }
+  function applyExtensions() {
+    const on = allExtensions().filter((e) => e.on);
+    const banner = document.getElementById('adsBanner');
+    if (banner) banner.hidden = isExtensionOn('adblock') || banner.dataset.dismissed === 'true';
+    const frame = $('#mainFrame');
+    if (frame) frame.style.filter = isExtensionOn('night') ? 'invert(.92) hue-rotate(180deg)' : '';
+    const notes = document.getElementById('notesOverlay');
+    if (notes && !isExtensionOn('notes')) notes.hidden = true;
+    const btn = $('#extBtn');
+    if (btn) {
+      btn.classList.toggle('has-active', on.length > 0);
+      btn.dataset.count = String(on.length);
+      btn.title = `Extensions — ${on.length} on`;
+    }
+    renderExtensionsPanel();
+  }
+  function setExtensionOn(id, on) {
+    ui.extensions[id] = Boolean(on);
+    saveUi();
+    $$('[data-extension]').forEach((el) => { if (el.dataset.extension === id) el.checked = Boolean(on); });
+    applyExtensions();
+  }
+  function addCustomExtension() {
+    const nameEl = $('#extName'), urlEl = $('#extUrl'), matchEl = $('#extMatch');
+    const name = (nameEl?.value || '').trim();
+    let url = (urlEl?.value || '').trim();
+    const match = (matchEl?.value || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+    if (!name) return P.toast('Give the extension a name first.', 'warn');
+    if (!url) return P.toast('Add the URL the extension should open.', 'warn');
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = 'https://' + url;
+    try {
+      const parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) throw new Error('Invalid URL');
+      url = parsed.href;
+    } catch { return P.toast('Enter a valid HTTP or HTTPS URL.', 'error'); }
+    const id = 'ext_' + P.uid().replace(/[^a-z0-9]/gi, '').slice(0, 10);
+    ui.customExtensions = customExtensions().concat([{ id, name: name.slice(0, 60), url, match }]);
+    ui.extensions[id] = true;
+    saveUi();
+    if (nameEl) nameEl.value = '';
+    if (urlEl) urlEl.value = '';
+    if (matchEl) matchEl.value = '';
+    applyExtensions();
+    P.toast(`Extension “${name}” added.`, 'ok');
+  }
+  function removeCustomExtension(id) {
+    const ext = customExtensions().find((e) => e.id === id);
+    if (!ext) return;
+    ui.customExtensions = customExtensions().filter((e) => e.id !== id);
+    delete ui.extensions[id];
+    saveUi();
+    applyExtensions();
+    P.toast(`Extension “${ext.name}” removed.`, 'ok');
+  }
+
+  /* ---- popovers ---- */
+
+  function closePopovers(except) {
+    $$('.nd-pop').forEach((p) => { if (p !== except) p.hidden = true; });
+  }
+  function openPopover(pop, anchor) {
+    if (!pop) return false;
+    const wasHidden = pop.hidden;
+    closePopovers(pop);
+    if (!wasHidden) { pop.hidden = true; return false; }
+    pop.hidden = false;
+    pop.style.visibility = 'hidden';
+    const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 12, right: 12, top: 56, bottom: 64 };
+    const w = pop.offsetWidth || 320;
+    const h = pop.offsetHeight || 240;
+    let left = r.left;
+    if (left + w > window.innerWidth - 12) left = Math.max(8, r.right - w);
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    let top = r.bottom + 8;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.visibility = '';
+    return true;
+  }
+
+  /* ---- URL link ---- */
+
+  function updateNavSecurity() {
+    const chip = $('#navSecurity');
+    if (!chip) return;
+    const url = currentPageUrl();
+    if (!url) {
+      chip.textContent = '◌';
+      chip.className = 'nd-globe';
+      chip.title = 'New tab';
+      return;
+    }
+    let proto = '';
+    try { proto = new URL(url).protocol; } catch { /* ignore */ }
+    const secure = proto === 'https:';
+    chip.textContent = secure ? '🔒' : '⚠';
+    chip.className = 'nd-globe ' + (secure ? 'is-secure' : 'is-insecure');
+    chip.title = secure
+      ? 'HTTPS — shown in a sandboxed NorthD frame (no cookies or logins)'
+      : 'HTTP — not encrypted, shown in a sandboxed NorthD frame';
+  }
+  function openUrlPopover() {
+    const pop = $('#urlPopover');
+    if (!pop) return;
+    if (!pop.hidden) { pop.hidden = true; return; }
+    const url = currentPageUrl();
+    const input = $('#urlLinkText');
+    if (input) input.value = url || 'about:newtab';
+    const note = $('#urlLinkNote');
+    if (note) note.textContent = url
+      ? 'This is the link NorthD is showing. Copy it or open it in a new browser tab.'
+      : 'No page open — the link appears once you open a page.';
+    ['urlLinkCopy', 'urlLinkOpen', 'urlLinkTitle'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.disabled = !url;
+    });
+    openPopover(pop, $('#urlLinkBtn'));
+  }
+  function openCurrentInNewTab() {
+    const url = currentPageUrl();
+    if (!url) return P.toast('Open a page first.', 'warn');
+    // With noopener browsers may return null even when a tab opened successfully.
+    window.open(url, '_blank', 'noopener');
+  }
+
+  /* ---- omnibox suggestions (Chrome-style address bar) ---- */
+
+  function omniSuggestions(query) {
+    const q = String(query || '').trim();
+    const items = [];
+    const seen = new Set();
+    const push = (item) => { if (item.url && !seen.has(item.url)) { seen.add(item.url); items.push(item); } };
+    const bms = (data.bookmarks || []).filter((b) => b.url);
+    const hist = (data.history || []).filter((h) => h.url && !/^about:/i.test(h.url));
+    if (!q) {
+      bms.slice(0, 3).forEach((b) => push({ kind: 'bookmark', title: b.title || b.url, url: b.url, icon: '★' }));
+      hist.slice(0, 6).forEach((h) => push({ kind: 'history', title: h.title || h.url, url: h.url, icon: '◷' }));
+      return items.slice(0, 7);
+    }
+    const looksUrl = /^https?:\/\//i.test(q) || (/^[^\s/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(q) && !q.includes(' '));
+    const target = normalizeInput(q);
+    if (looksUrl) push({ kind: 'open', title: `Open ${target}`, url: target, icon: '↗' });
+    else push({ kind: 'search', title: `Search DuckDuckGo for “${q}”`, url: target, icon: '⌕' });
+    const lower = q.toLowerCase();
+    const matches = bms.map((b) => ({ ...b, icon: '★' })).concat(hist.map((h) => ({ ...h, icon: '◷' })))
+      .filter((h) => String(h.url || '').toLowerCase().includes(lower) || String(h.title || '').toLowerCase().includes(lower));
+    matches.slice(0, 6).forEach((h) => push({ kind: 'history', title: h.title || h.url, url: h.url, icon: h.icon }));
+    return items.slice(0, 8);
+  }
+  function hideOmniSuggest() {
+    const box = $('#omniSuggest');
+    if (box) box.hidden = true;
+    omniItems = [];
+    omniIndex = -1;
+  }
+  function paintOmniActive() {
+    const box = $('#omniSuggest');
+    if (!box) return;
+    box.querySelectorAll('[data-omni]').forEach((el) => {
+      const active = Number(el.dataset.omni) === omniIndex;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-selected', String(active));
+    });
+  }
+  function renderOmniSuggest() {
+    const box = $('#omniSuggest');
+    if (!box) return;
+    const input = $('#address');
+    const q = input ? input.value : '';
+    if (document.activeElement !== input) { hideOmniSuggest(); return; }
+    omniItems = omniSuggestions(q);
+    omniIndex = q.trim() && omniItems.length ? 0 : -1;
+    if (!omniItems.length) { box.hidden = true; return; }
+    box.innerHTML = omniItems.map((it, i) => `
+      <button type="button" class="nd-omni-item ${i === omniIndex ? 'active' : ''}" data-omni="${i}" role="option" aria-selected="${i === omniIndex}">
+        <span class="nd-omni-ico">${it.icon}</span>
+        <span class="nd-omni-text"><strong>${esc(it.title)}</strong><small>${esc(it.url)}</small></span>
+      </button>`).join('');
+    box.hidden = false;
+    const form = $('#navForm');
+    if (form) {
+      const r = form.getBoundingClientRect();
+      box.style.left = `${Math.round(r.left)}px`;
+      box.style.top = `${Math.round(r.bottom + 6)}px`;
+      box.style.width = `${Math.round(r.width)}px`;
+    }
+  }
+
+  /* ---- zoom (persisted per site, global fallback) ---- */
+
+  function zoomKey() {
+    const url = currentPageUrl();
+    return url ? hostOf(url) : '';
+  }
+  function currentZoom() {
+    const key = zoomKey();
+    const tab = activeTab();
+    const sites = tab?.private ? (tab.privateZoomSites || {}) : (ui.zoomSites || {});
+    if (Object.prototype.hasOwnProperty.call(sites, key)) return Number(sites[key]) || 1;
+    return Number(ui.zoom) || 1;
+  }
+  function setZoom(level) {
+    const z = Math.min(5, Math.max(0.25, Number(level) || 1));
+    const key = zoomKey();
+    const tab = activeTab();
+    if (tab?.private) {
+      tab.privateZoomSites = tab.privateZoomSites || {};
+      tab.privateZoomSites[key] = z;
+    } else if (key) {
+      ui.zoomSites = ui.zoomSites || {};
+      ui.zoomSites[key] = z;
+      saveUi();
+    } else {
+      ui.zoom = z;
+      saveUi();
+    }
+    applyZoom();
+  }
+  function zoomBy(dir) {
+    const cur = currentZoom();
+    if (dir === 'reset') return setZoom(1);
+    if (dir === 'in') {
+      const next = ZOOM_STEPS.find((s) => s > cur + 0.001);
+      return setZoom(next || ZOOM_STEPS[ZOOM_STEPS.length - 1]);
+    }
+    const prev = ZOOM_STEPS.slice().reverse().find((s) => s < cur - 0.001);
+    return setZoom(prev || ZOOM_STEPS[0]);
+  }
+  function applyZoom() {
+    const z = currentZoom();
+    const frame = $('#mainFrame');
+    if (frame) {
+      if (Math.abs(z - 1) < 0.001) {
+        frame.style.transform = '';
+        frame.style.transformOrigin = '';
+        frame.style.width = '';
+        frame.style.height = '';
+      } else {
+        frame.style.transformOrigin = '0 0';
+        frame.style.transform = `scale(${z})`;
+        frame.style.width = `${(100 / z).toFixed(4)}%`;
+        frame.style.height = `${(100 / z).toFixed(4)}%`;
+      }
+    }
+    const label = `${Math.round(z * 100)}%`;
+    const zb = $('#zoomBtn');
+    if (zb) {
+      zb.textContent = label;
+      zb.title = activeTab()?.private ? `Zoom ${label} — temporary for this private tab` : `Zoom ${label} — saved for ${zoomKey() || 'all tabs'} (main pane)`;
+      zb.setAttribute('aria-label', `Zoom level: ${label}`);
+    }
+    const zl = $('#zoomLevel');
+    if (zl) zl.textContent = label;
+    const cml = $('#cmZoomLevel');
+    if (cml) cml.textContent = label;
+    const zn = $('#zoomNote');
+    if (zn) zn.textContent = activeTab()?.private
+      ? 'Private tab zoom is temporary and applies to the main pane.'
+      : zoomKey() ? `Saved for ${zoomKey()} in the main pane. Other sites keep their own zoom.`
+        : 'Default zoom is saved for the main pane.';
+  }
+  function applyPageEffects() {
+    const url = currentPageUrl();
+    if (editUrl && (editUrl !== url || editTabId !== activeTabId)) closeEditMode();
+    const notes = $('#notesOverlay');
+    if (notes && !notes.hidden && notesUrl && (notesUrl !== url || notesTabId !== activeTabId)) {
+      saveNotes();
+      if (url) loadNotesFor(url);
+      else notes.hidden = true;
+    }
+    applyZoom();
+    applyExtensions();
+  }
+
+  /* ---- clipboard, copy, share ---- */
+
+  function flashCopied() {
+    const btn = $('#copyBtn');
+    if (!btn) return;
+    btn.classList.add('copied');
+    setTimeout(() => btn.classList.remove('copied'), 1300);
+  }
+  async function copyText(text, okMessage) {
+    const value = String(text == null ? '' : text);
+    if (!value) { P.toast('Nothing to copy.', 'warn'); return false; }
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+        copied = true;
+      }
+    } catch { copied = false; }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch { copied = false; }
+    }
+    if (copied) {
+      P.toast(okMessage || 'Copied to clipboard.', 'ok');
+      flashCopied();
+    } else {
+      P.toast('Could not copy — the clipboard is blocked in this browser.', 'error');
+    }
+    return copied;
+  }
+  function copyLink() {
+    const url = currentPageUrl();
+    if (!url) return P.toast('Open a page first.', 'warn');
+    return copyText(url, 'Link copied.');
+  }
+  function copyTitleLink() {
+    const tab = activeTab();
+    const url = currentPageUrl();
+    if (!url) return P.toast('Open a page first.', 'warn');
+    return copyText(`${tab?.title || url}\n${url}`, 'Title and link copied.');
+  }
+  async function copyPageText() {
+    const tab = activeTab();
+    if (!currentPageUrl()) return P.toast('Open a page first.', 'warn');
+    P.toast('Fetching page text…', '');
+    try {
+      const page = await P.fetchPage(tab.url);
+      const text = String(page.text || '').trim();
+      if (!text) return P.toast('That page has no readable text.', 'warn');
+      return copyText(text, `Page text copied (${text.length} characters).`);
+    } catch (err) {
+      P.toast(`Could not read the page: ${err.message}`, 'error');
+    }
+  }
+  function copySelection() {
+    let text = '';
+    try { text = String(window.getSelection ? window.getSelection() : '').trim(); } catch { /* ignore */ }
+    if (!text) {
+      try {
+        const doc = $('#mainFrame').contentDocument;
+        if (doc) text = String(doc.getSelection ? doc.getSelection() : '').trim();
+      } catch { /* opaque origin */ }
+    }
+    if (!text) {
+      return P.toast('Nothing is selected outside the page. Text selected inside the sandboxed page cannot be read by the shell — use Copy page text.', 'warn');
+    }
+    return copyText(text, 'Selection copied.');
+  }
+  async function shareCurrentPage() {
+    const tab = activeTab();
+    const url = currentPageUrl();
+    if (!url) return P.toast('Open a page first.', 'warn');
+    const payload = { title: tab?.title || url, url };
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share(payload);
+        P.toast('Shared.', 'ok');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        P.toast('System share did not complete — copying the link instead.', 'warn');
+      }
+    } else {
+      P.toast('System share is not available in this browser — copying the link instead.', '');
+    }
+    await copyText(url, 'Link copied instead of sharing.');
+  }
+  function openCopyPopover() {
+    const pop = $('#copyPopover');
+    if (!pop) return;
+    if (!pop.hidden) { pop.hidden = true; return; }
+    const note = $('#copyNote');
+    if (note) note.textContent = currentPageUrl()
+      ? 'Text selected inside the sandboxed page cannot be read by the shell; use Copy page text instead.'
+      : 'Open a page to copy its link or text.';
+    openPopover(pop, $('#copyBtn'));
+  }
+
+  /* ---- screen share ---- */
+
+  function updateScreenShareUI() {
+    const active = Boolean(screenStream);
+    const panel = $('#screenSharePanel');
+    if (panel) panel.hidden = !active;
+    const btn = $('#screenShareBtn');
+    if (btn) {
+      btn.classList.toggle('active', active);
+      btn.title = active ? 'Stop screen capture' : 'Preview screen capture locally — not broadcast';
+    }
+    const state = $('#screenShareState');
+    if (state) state.textContent = active ? 'Local preview only — not sent to anyone' : 'Not capturing';
+  }
+  async function startScreenShare() {
+    if (screenStream) return;
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+      P.toast('Screen sharing is not available here. It needs a secure page (HTTPS or localhost) and a browser that supports getDisplayMedia.', 'error');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      screenStream = stream;
+      const track = stream.getVideoTracks()[0];
+      if (track) track.addEventListener('ended', () => { stopScreenShare(true); });
+      const video = $('#screenShareVideo');
+      if (video) video.srcObject = stream;
+      updateScreenShareUI();
+      if (video) {
+        try { await video.play(); } catch { /* autoplay may be blocked; the stream still runs */ }
+      }
+      if (screenStream === stream) P.toast('Screen preview started on this device only. Use Stop sharing to end it.', 'ok');
+    } catch (err) {
+      const name = err && err.name;
+      if (name === 'NotAllowedError' || name === 'AbortError') P.toast('Screen share was cancelled or denied by the browser.', 'warn');
+      else if (name === 'NotFoundError') P.toast('No screen or window was available to share.', 'warn');
+      else if (name === 'NotReadableError') P.toast('The screen could not be read — it may be in use by another app.', 'error');
+      else P.toast(`Screen sharing could not start: ${(err && err.message) || err}`, 'error');
+      screenStream = null;
+      updateScreenShareUI();
+    }
+  }
+  function stopScreenShare(fromBrowser) {
+    if (screenStream) {
+      try { screenStream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+      screenStream = null;
+    }
+    const video = $('#screenShareVideo');
+    if (video) video.srcObject = null;
+    updateScreenShareUI();
+    if (!fromBrowser) P.toast('Screen sharing stopped.', '');
+  }
+  function toggleScreenShare() {
+    if (screenStream) stopScreenShare();
+    else startScreenShare();
+  }
+
+  /* ---- edit mode: live page when accessible, editable copy otherwise ---- */
+
+  function closeEditMode() {
+    editUrl = null;
+    editTabId = null;
+    const overlay = $('#editOverlay');
+    if (overlay) overlay.hidden = true;
+    const btn = $('#editBtn');
+    if (btn) btn.classList.remove('active');
+    if (editDirect) {
+      try {
+        const doc = $('#mainFrame').contentDocument;
+        if (doc && doc.body) doc.body.removeAttribute('contenteditable');
+      } catch { /* ignore */ }
+      editDirect = false;
+    }
+  }
+  async function openEditMode() {
+    const tab = activeTab();
+    if (!tab?.url || tab.newtab) return P.toast('Open a page first.', 'warn');
+    const overlay = $('#editOverlay');
+    if (!overlay) return;
+    editUrl = tab.url;
+    editTabId = tab.id;
+    const requestedUrl = tab.url;
+    const requestedTabId = tab.id;
+    // Same-origin frames can be edited live when the browser allows it.
+    try {
+      const doc = $('#mainFrame').contentDocument;
+      if (doc && doc.body) {
+        doc.body.setAttribute('contenteditable', 'true');
+        doc.body.focus();
+        editDirect = true;
+        overlay.hidden = true;
+        const btn = $('#editBtn');
+        if (btn) btn.classList.add('active');
+        P.toast('Editing the live page text. Click Edit again when you are done.', 'ok');
+        return;
+      }
+    } catch { /* sandboxed opaque origin — fall through to the overlay */ }
+    overlay.hidden = false;
+    const btn = $('#editBtn');
+    if (btn) btn.classList.add('active');
+    const note = $('#editNote');
+    const ta = $('#editText');
+    if (note) note.textContent = 'This page runs in a sandboxed frame, so the live page cannot be changed. Edit this server-fetched copy instead.';
+    if (ta) { ta.value = 'Loading page text…'; ta.disabled = true; }
+    try {
+      const page = await P.fetchPage(requestedUrl);
+      if (editUrl !== requestedUrl || currentPageUrl() !== requestedUrl || activeTabId !== requestedTabId) return;
+      const text = String(page.text || '').trim();
+      if (ta) {
+        ta.value = text;
+        ta.disabled = false;
+        ta.focus();
+      }
+      if (note) note.textContent = `Sandboxed page — editing a copy of the text fetched by the server (${text.length} characters). Download or copy it when done.`;
+    } catch (err) {
+      if (editUrl !== requestedUrl || currentPageUrl() !== requestedUrl || activeTabId !== requestedTabId) return;
+      if (ta) { ta.value = ''; ta.disabled = false; }
+      if (note) note.textContent = `Could not fetch the page text: ${err.message}`;
+    }
+  }
+  function toggleEditMode() {
+    const overlay = $('#editOverlay');
+    if ((overlay && !overlay.hidden) || editDirect) closeEditMode();
+    else openEditMode();
+  }
+  function downloadEditedText() {
+    const ta = $('#editText');
+    const text = ta ? ta.value : '';
+    if (!text.trim()) return P.toast('Nothing to download yet.', 'warn');
+    const tab = activeTab();
+    const name = `${String(tab?.title || tab?.url || 'edited-page').replace(/[^\w.-]+/g, '-').slice(0, 60)}-edited.txt`;
+    P.download(name, text, 'text/plain;charset=utf-8');
+    recordDownload(name, tab?.url || '', new Blob([text]).size, 'edit');
+    P.toast('Edited text downloaded.', 'ok');
+  }
+
+  /* ---- page info ---- */
+
+  function openPageInfo() {
+    const tab = activeTab();
+    const url = currentPageUrl();
+    const host = url ? hostOf(url) : '';
+    let scheme = '—';
+    if (url) { try { scheme = new URL(url).protocol.replace(':', '').toUpperCase(); } catch { /* ignore */ } }
+    const z = currentZoom();
+    const overlay = $('#editOverlay');
+    const editState = editDirect ? 'Live page text (editable)' : (overlay && !overlay.hidden ? 'Editing a fetched copy' : 'Off');
+    const extRows = allExtensions().filter((e) => e.on).map((e) => {
+      const effect = e.builtin ? esc(e.desc) : `site shortcut → ${esc(e.url)}${e.match ? ` (matches ${esc(e.match)})` : ''}`;
+      return `<li><strong>${esc(e.name)}</strong> — ${effect}</li>`;
+    }).join('');
+    const body = `<div class="nd-info-grid">
+        <div><span class="label">Title</span><div>${esc(tab?.title || 'New Tab')}</div></div>
+        <div><span class="label">URL</span><div class="nd-info-url">${esc(url || 'about:newtab')}</div></div>
+        <div><span class="label">Host</span><div>${esc(host || '—')}</div></div>
+        <div><span class="label">Scheme</span><div>${esc(scheme)}</div></div>
+        <div><span class="label">Zoom</span><div>${Math.round(z * 100)}%${tab?.private ? ' · temporary for this private tab' : url ? ` · saved for ${esc(host)}` : ' · all tabs'} (main pane)</div></div>
+        <div><span class="label">Renderer</span><div>Sandboxed iframe (<code>/api/view</code>)</div></div>
+        <div><span class="label">Sandbox</span><div>Opaque origin: scripts run, but no cookies, logins, storage or payments</div></div>
+        <div><span class="label">Screen capture</span><div>${screenStream ? 'Local preview only — not transmitted' : 'Off'}</div></div>
+        <div><span class="label">Edit mode</span><div>${editState}</div></div>
+      </div>
+      <div class="label" style="margin-top:12px">Extensions on</div>
+      <ul class="nd-info-list">${extRows || '<li class="muted small">No extensions enabled.</li>'}</ul>
+      <p class="tiny faint" style="line-height:1.6">Pages are fetched by the NorthD server and shown in a sandboxed frame. That is why the toolbar can copy, find, print and edit the page text, but cannot run Chrome extensions, cast to a device or change the live page from outside the frame.</p>`;
+    const backdrop = P.showModal({
+      title: 'Page info',
+      body,
+      wide: true,
+      foot: '<button class="btn" id="infoCopyUrl" type="button">Copy URL</button><button class="btn" id="infoOpenTab" type="button">Open in new tab</button><button class="btn" data-close>Close</button>',
+    });
+    backdrop.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => P.closeModal()));
+    const copyBtn = backdrop.querySelector('#infoCopyUrl');
+    if (copyBtn) copyBtn.addEventListener('click', () => copyLink());
+    const openBtn = backdrop.querySelector('#infoOpenTab');
+    if (openBtn) openBtn.addEventListener('click', () => openCurrentInNewTab());
+  }
+
+  /* ---- find in page, print, translate, full screen, reader view, source ---- */
+
+  function openFindBar() {
+    const bar = $('#findBar');
+    if (!bar) return;
+    bar.hidden = false;
+    const url = currentPageUrl();
+    if (findState.url !== url) findState = { url, text: null, matches: [], index: 0 };
+    const input = $('#findInput');
+    if (input) { input.focus(); input.select(); }
+    renderFindMatch();
+  }
+  function closeFindBar() {
+    const bar = $('#findBar');
+    if (bar) bar.hidden = true;
+  }
+  async function ensureFindText() {
+    const url = currentPageUrl();
+    if (!url) return '';
+    if (findState.text != null && findState.url === url) return findState.text;
+    const page = await P.fetchPage(url);
+    const text = String(page.text || '');
+    if (currentPageUrl() === url && findState.url === url) findState.text = text;
+    return text;
+  }
+  async function runFind() {
+    const q = $('#findInput')?.value || '';
+    const countEl = $('#findCount');
+    const snip = $('#findSnippet');
+    if (!currentPageUrl()) {
+      findState.matches = [];
+      if (countEl) countEl.textContent = '—';
+      if (snip) snip.textContent = 'Open a page to search its text.';
+      return;
+    }
+    if (!q.trim()) {
+      findState.matches = [];
+      findState.index = 0;
+      if (countEl) countEl.textContent = '0/0';
+      if (snip) snip.textContent = 'Type to search the server-fetched page text.';
+      return;
+    }
+    if (countEl) countEl.textContent = '…';
+    const url = currentPageUrl();
+    if (findState.url !== url) findState = { url, text: null, matches: [], index: 0 };
+    try {
+      const text = await ensureFindText();
+      if (currentPageUrl() !== url || ($('#findInput')?.value || '') !== q) return;
+      const hay = text.toLowerCase();
+      const needle = q.toLowerCase();
+      const matches = [];
+      let from = 0;
+      while (matches.length < 500) {
+        const i = hay.indexOf(needle, from);
+        if (i < 0) break;
+        matches.push(i);
+        from = i + Math.max(1, needle.length);
+      }
+      findState.matches = matches;
+      findState.index = matches.length ? Math.min(findState.index, matches.length - 1) : 0;
+      renderFindMatch();
+    } catch (err) {
+      if (currentPageUrl() !== url || ($('#findInput')?.value || '') !== q) return;
+      findState.matches = [];
+      if (countEl) countEl.textContent = '0/0';
+      if (snip) snip.textContent = `Could not read the page text: ${err.message}`;
+    }
+  }
+  function renderFindMatch() {
+    const countEl = $('#findCount');
+    const snip = $('#findSnippet');
+    const total = findState.matches.length;
+    if (!total) {
+      if (countEl) countEl.textContent = '0/0';
+      if (snip) {
+        const q = ($('#findInput')?.value || '').trim();
+        snip.textContent = q && findState.text != null
+          ? 'No matches in the server-fetched page text.'
+          : 'Type to search the server-fetched page text.';
+      }
+      return;
+    }
+    if (countEl) countEl.textContent = `${findState.index + 1}/${total}`;
+    const i = findState.matches[findState.index];
+    const text = findState.text || '';
+    const q = $('#findInput')?.value || '';
+    const start = Math.max(0, i - 60);
+    const end = Math.min(text.length, i + q.length + 120);
+    const before = text.slice(start, i);
+    const hit = text.slice(i, i + q.length);
+    const after = text.slice(i + q.length, end);
+    if (snip) {
+      snip.innerHTML = `${start > 0 ? '…' : ''}${esc(before)}<mark>${esc(hit)}</mark>${esc(after)}${end < text.length ? '…' : ''}<div class="tiny faint">Matches come from the server-fetched text; the sandboxed page cannot be highlighted or scrolled.</div>`;
+    }
+  }
+  function findStep(delta) {
+    const total = findState.matches.length;
+    if (!total) return;
+    findState.index = (findState.index + delta + total) % total;
+    renderFindMatch();
+  }
+  async function printCurrentPage() {
+    const tab = activeTab();
+    if (!tab?.url || tab.newtab) return P.toast('Open a page first.', 'warn');
+    P.toast('Preparing a printable copy of the page text…', '');
+    try {
+      const page = await P.fetchPage(tab.url);
+      const title = page.title || tab.title || tab.url;
+      const frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(frame);
+      const doc = frame.contentDocument;
+      if (!doc) throw new Error('The print frame could not be created.');
+      doc.open();
+      doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:12pt/1.6 Georgia,serif;color:#111;padding:28px;max-width:760px;margin:0 auto}h1{font-size:17pt;margin:0 0 4px}.src{font:10pt system-ui,sans-serif;color:#555;word-break:break-all;margin-bottom:18px}pre{white-space:pre-wrap;font:12pt/1.6 Georgia,serif;margin:0}</style></head><body><h1>${esc(title)}</h1><div class="src">${esc(tab.url)}</div><pre>${esc(String(page.text || '').trim())}</pre></body></html>`);
+      doc.close();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+      setTimeout(() => frame.remove(), 60000);
+      P.toast('Printing the fetched page text — the original layout is not reproduced.', '');
+    } catch (err) {
+      P.toast(`Could not print: ${err.message}`, 'error');
+    }
+  }
+  function openTranslate() {
+    const url = currentPageUrl();
+    if (!url) return P.toast('Open a page first.', 'warn');
+    const target = `https://translate.google.com/translate?sl=auto&tl=en&u=${encodeURIComponent(url)}`;
+    const backdrop = P.showModal({
+      title: 'Translate page',
+      body: `<p class="small muted" style="line-height:1.6">NorthD does not run a translation engine inside the sandboxed page, so it cannot rewrite the page in place. It can open the page in Google Translate in a new tab instead.</p><p class="tiny faint" style="word-break:break-all">${esc(url)}</p>`,
+      foot: `<button class="btn" data-close>Close</button><a class="btn btn-primary" id="translateOpen" href="${esc(target)}" target="_blank" rel="noopener">Open in Google Translate</a>`,
+    });
+    backdrop.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => P.closeModal()));
+    const link = backdrop.querySelector('#translateOpen');
+    if (link) link.addEventListener('click', () => { P.closeModal(); P.toast('Opened Google Translate in a new tab.', 'ok'); });
+  }
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        P.toast('Full screen is not available in this browser.', 'warn');
+      }
+    } catch (err) {
+      P.toast(`Full screen was blocked: ${err.message}`, 'error');
+    }
+  }
+  async function openReaderView() {
+    const tab = activeTab();
+    if (!tab?.url || tab.newtab) return P.toast('Open a page first.', 'warn');
+    const requestedUrl = tab.url;
+    const backdrop = P.showModal({
+      title: 'Reader view',
+      body: '<p class="muted small">Fetching a clean copy of the page text…</p>',
+      wide: true,
+      foot: '<button class="btn" data-close>Close</button>',
+    });
+    backdrop.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => P.closeModal()));
+    try {
+      const page = await P.fetchPage(requestedUrl);
+      if (!backdrop.isConnected || activeTabId !== tab.id || tab.url !== requestedUrl) return;
+      const text = String(page.text || '').trim();
+      const body = backdrop.querySelector('.modal-body');
+      if (body) {
+        body.innerHTML = `<article class="nd-reader"><h3>${esc(page.title || tab.title || requestedUrl)}</h3><div class="tiny faint">${esc(requestedUrl)} · server-fetched text${page.truncated ? ' (truncated)' : ''}</div><pre class="nd-reader-text">${esc(text || 'No readable text found on this page.')}</pre></article>`;
+      }
+      const foot = backdrop.querySelector('.modal-foot');
+      if (foot) {
+        foot.innerHTML = '<button class="btn btn-sm" id="readerDownload" type="button">Download text</button><button class="btn" data-close>Close</button>';
+        const dl = foot.querySelector('#readerDownload');
+        if (dl) dl.addEventListener('click', () => {
+          const name = `${String(page.title || requestedUrl).replace(/[^\w.-]+/g, '-').slice(0, 80)}-reader.txt`;
+          P.download(name, text, 'text/plain;charset=utf-8');
+          recordDownload(name, requestedUrl, new Blob([text]).size, 'text', tab.private);
+        });
+        const cl = foot.querySelector('[data-close]');
+        if (cl) cl.addEventListener('click', () => P.closeModal());
+      }
+    } catch (err) {
+      const body = backdrop.querySelector('.modal-body');
+      if (body) body.innerHTML = `<p class="small">Could not build the reader view: ${esc(err.message)}</p><p class="tiny faint">Reader view uses the text the NorthD server fetches from the page; pages that block the server or have no text cannot be read this way.</p>`;
+    }
+  }
+  async function viewPageSource() {
+    const tab = activeTab();
+    if (!tab?.url || tab.newtab) return P.toast('Open a page first.', 'warn');
+    const requestedUrl = tab.url;
+    const backdrop = P.showModal({
+      title: 'Page source',
+      body: '<p class="muted small">Loading the server-rendered HTML…</p>',
+      wide: true,
+      foot: '<button class="btn" data-close>Close</button>',
+    });
+    backdrop.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => P.closeModal()));
+    try {
+      const res = await fetch('/api/view?url=' + encodeURIComponent(requestedUrl));
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      const source = await res.text();
+      if (!backdrop.isConnected || activeTabId !== tab.id || tab.url !== requestedUrl) return;
+      const clipped = source.slice(0, 60000);
+      const body = backdrop.querySelector('.modal-body');
+      if (body) {
+        body.innerHTML = `<p class="tiny faint">Server-rendered HTML from <code>/api/view</code>${source.length > clipped.length ? ' (first 60,000 characters)' : ''}. This is the sandboxed copy NorthD displays, not the site's raw response.</p><pre class="nd-source">${esc(clipped)}</pre>`;
+      }
+    } catch (err) {
+      const body = backdrop.querySelector('.modal-body');
+      if (body) body.innerHTML = `<p class="small">Could not load the source: ${esc(err.message)}</p>`;
+    }
+  }
+
+  /* ---- page notes overlay (Page notes extension) ---- */
+
+  function loadNotesFor(url) {
+    notesUrl = url;
+    notesTabId = activeTabId;
+    notesPrivate = Boolean(activeTab()?.private);
+    const ta = $('#notesText');
+    const key = `${notesTabId}\n${url}`;
+    const value = notesPrivate ? privateNotes.get(key) : (ui.notes && ui.notes[url]);
+    if (ta) ta.value = value || '';
+    const st = $('#notesState');
+    if (st) st.textContent = notesPrivate ? 'Private notes: temporary until tab closes' : value ? 'Saved in this browser' : 'No notes yet';
+  }
+  function saveNotes() {
+    if (!notesUrl) return;
+    const value = $('#notesText')?.value || '';
+    if (notesPrivate) {
+      const key = `${notesTabId}\n${notesUrl}`;
+      if (value) privateNotes.set(key, value);
+      else privateNotes.delete(key);
+    } else {
+      ui.notes = ui.notes || {};
+      if (value) ui.notes[notesUrl] = value;
+      else delete ui.notes[notesUrl];
+      saveUi();
+    }
+    const st = $('#notesState');
+    if (st) st.textContent = notesPrivate ? 'Private notes: temporary until tab closes' : value ? 'Saved · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'No notes yet';
+  }
+  function toggleNotesOverlay(force) {
+    const el = $('#notesOverlay');
+    if (!el) return;
+    if (!isExtensionOn('notes')) {
+      P.toast('Turn on the Page notes extension first (Extensions → Page notes).', 'warn');
+      openExtensionsPanel();
+      return;
+    }
+    const url = currentPageUrl();
+    if (!url) return P.toast('Open a page first.', 'warn');
+    const show = force === undefined ? el.hidden : Boolean(force);
+    el.hidden = !show;
+    if (show) loadNotesFor(url);
+  }
+
+  /* ---- Chrome-style tools menu ---- */
+
+  function openChromeMenu() {
+    const menu = $('#chromeMenu');
+    if (!menu) return;
+    if (!menu.hidden) { menu.hidden = true; return; }
+    applyZoom();
+    openPopover(menu, $('#chromeMenuBtn'));
+  }
+  function openExtensionsPanel() {
+    const panel = $('#extPanel');
+    if (!panel) return;
+    if (!panel.hidden) { panel.hidden = true; return; }
+    applyExtensions();
+    openPopover(panel, $('#extBtn'));
+  }
+
+  /* ---- downloads bookkeeping ---- */
+
+  function recordDownload(name, url, size, kind, isPrivate = activeTab()?.private) {
+    if (isPrivate) return;
+    data.downloads.unshift({
+      id: P.uid(), name, url: url || 'about:newtab', size: Number(size) || 0,
+      time: Date.now(), status: 'Complete', kind: kind || 'export',
+    });
+    data.downloads = data.downloads.slice(0, 100);
+    saveData();
+  }
+
+  function initToolbar() {
+    const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+    on('urlLinkBtn', openUrlPopover);
+    on('urlLinkCopy', () => { copyLink(); });
+    on('urlLinkOpen', openCurrentInNewTab);
+    on('urlLinkTitle', copyTitleLink);
+    on('extBtn', openExtensionsPanel);
+    on('pageInfoBtn', openPageInfo);
+    on('screenShareBtn', toggleScreenShare);
+    on('screenShareStop', () => stopScreenShare());
+    on('shareBtn', shareCurrentPage);
+    on('copyBtn', openCopyPopover);
+    on('copyLinkOpt', () => { copyLink(); closePopovers(); });
+    on('copyTitleOpt', () => { copyTitleLink(); closePopovers(); });
+    on('copyTextOpt', () => { copyPageText(); closePopovers(); });
+    on('copySelectionOpt', () => { copySelection(); closePopovers(); });
+    on('editBtn', toggleEditMode);
+    on('editClose', closeEditMode);
+    on('editCopy', () => { const ta = $('#editText'); copyText(ta ? ta.value : '', 'Edited text copied.'); });
+    on('editDownload', downloadEditedText);
+    on('zoomBtn', () => openPopover($('#zoomPopover'), $('#zoomBtn')));
+    on('zoomIn', () => zoomBy('in'));
+    on('zoomOut', () => zoomBy('out'));
+    on('zoomReset', () => zoomBy('reset'));
+    on('downloadsBtn', openDownloads);
+    on('chromeMenuBtn', openChromeMenu);
+    on('cmNewTab', () => { closePopovers(); makeNewTab(); });
+    on('cmNewPrivate', () => {
+      closePopovers();
+      const tab = makeTab({ private: true, title: 'Private Tab' });
+      tabs.push(tab);
+      activateTab(tab.id);
+      P.toast('Private tab — not saved to history or bookmarks.', '');
+    });
+    on('cmHistory', () => { closePopovers(); openHistory(); });
+    on('cmBookmarks', () => { closePopovers(); openBookmarks(); });
+    on('cmDownloads', () => { closePopovers(); openDownloads(); });
+    on('cmZoomIn', () => zoomBy('in'));
+    on('cmZoomOut', () => zoomBy('out'));
+    on('cmZoomReset', () => zoomBy('reset'));
+    on('cmFind', () => { closePopovers(); openFindBar(); });
+    on('cmPrint', () => { closePopovers(); printCurrentPage(); });
+    on('cmTranslate', () => { closePopovers(); openTranslate(); });
+    on('cmFullscreen', () => { closePopovers(); toggleFullscreen(); });
+    on('cmShare', () => { closePopovers(); shareCurrentPage(); });
+    on('cmShareScreen', () => { closePopovers(); toggleScreenShare(); });
+    on('cmSaveText', () => { closePopovers(); downloadPageText(); });
+    on('cmCopyLink', () => { closePopovers(); copyLink(); });
+    on('cmReader', () => { closePopovers(); openReaderView(); });
+    on('cmEdit', () => { closePopovers(); toggleEditMode(); });
+    on('cmNotes', () => { closePopovers(); toggleNotesOverlay(true); });
+    on('cmSource', () => { closePopovers(); viewPageSource(); });
+    on('cmInfo', () => { closePopovers(); openPageInfo(); });
+    on('cmExtensions', () => { closePopovers(); openExtensionsPanel(); });
+    on('cmSettings', () => { closePopovers(); openSettings(); });
+    on('cmHelp', () => { closePopovers(); window.open('/docs/', '_blank', 'noopener'); });
+    on('extAdd', addCustomExtension);
+    on('notesClose', () => { const el = $('#notesOverlay'); if (el) el.hidden = true; saveNotes(); });
+    on('findClose', closeFindBar);
+    on('findPrev', () => findStep(-1));
+    on('findNext', () => findStep(1));
+
+    const extPanel = $('#extPanel');
+    if (extPanel) {
+      extPanel.addEventListener('change', (e) => {
+        const toggle = e.target.closest('[data-ext-toggle]');
+        if (toggle) setExtensionOn(toggle.dataset.extToggle, toggle.checked);
+      });
+      extPanel.addEventListener('click', (e) => {
+        const remove = e.target.closest('[data-ext-remove]');
+        if (remove) { removeCustomExtension(remove.dataset.extRemove); return; }
+        const action = e.target.closest('[data-ext-action]');
+        if (action) {
+          closePopovers();
+          if (action.dataset.extAction === 'reader') openReaderView();
+          if (action.dataset.extAction === 'notes') toggleNotesOverlay(true);
+          return;
+        }
+        const open = e.target.closest('[data-ext-open]');
+        if (open) {
+          const ext = customExtensions().find((x) => x.id === open.dataset.extOpen);
+          if (ext && ext.url) {
+            closePopovers();
+            // Create the tab already pointed at the shortcut URL. Rendering an
+            // intermediate about:blank tab first races the real frame load.
+            const tab = makeTab();
+            tabs.push(tab);
+            activeTabId = tab.id;
+            loadUrl(tab, ext.url);
+          }
+        }
+      });
+    }
+
+    const omni = $('#omniSuggest');
+    if (omni) {
+      omni.addEventListener('mousedown', (e) => {
+        const item = e.target.closest('[data-omni]');
+        if (!item) return;
+        e.preventDefault();
+        const picked = omniItems[Number(item.dataset.omni)];
+        hideOmniSuggest();
+        if (picked) navigate(picked.url);
+      });
+    }
+
+    const addr = $('#address');
+    if (addr) {
+      addr.addEventListener('focus', renderOmniSuggest);
+      addr.addEventListener('input', renderOmniSuggest);
+      addr.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          if (!omniItems.length) renderOmniSuggest();
+          if (omniItems.length) {
+            e.preventDefault();
+            omniIndex = (omniIndex + 1) % omniItems.length;
+            paintOmniActive();
+          }
+        } else if (e.key === 'ArrowUp') {
+          if (omniItems.length) {
+            e.preventDefault();
+            omniIndex = (omniIndex - 1 + omniItems.length) % omniItems.length;
+            paintOmniActive();
+          }
+        } else if (e.key === 'Enter') {
+          if (omniIndex >= 0 && omniItems[omniIndex]) {
+            e.preventDefault();
+            const picked = omniItems[omniIndex];
+            hideOmniSuggest();
+            navigate(picked.url);
+          }
+        } else if (e.key === 'Escape') {
+          hideOmniSuggest();
+          updateAddress();
+          addr.blur();
+        } else if (e.key === 'Tab') {
+          hideOmniSuggest();
+        }
+      });
+    }
+
+    const findInput = $('#findInput');
+    if (findInput) {
+      const debouncedFind = P.debounce(() => { findState.index = 0; runFind(); }, 260);
+      findInput.addEventListener('input', debouncedFind);
+      findInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (findState.matches.length) findStep(e.shiftKey ? -1 : 1);
+          else runFind();
+        } else if (e.key === 'Escape') {
+          closeFindBar();
+        }
+      });
+    }
+
+    const notesText = $('#notesText');
+    if (notesText) {
+      const saveSoon = P.debounce(saveNotes, 350);
+      notesText.addEventListener('input', saveSoon);
+    }
+
+    document.addEventListener('click', (e) => {
+      // Use the dispatch path: a click inside a re-rendered popover (e.g. removing
+      // a shortcut) detaches its target before the event reaches document.
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+      const inside = path.some((node) => node instanceof Element && node.matches('.nd-pop, #urlLinkBtn, #extBtn, #copyBtn, #zoomBtn, #chromeMenuBtn'));
+      if (inside) return;
+      closePopovers();
+      const box = $('#omniSuggest');
+      if (box && !box.hidden && !e.target.closest('#omniSuggest') && !e.target.closest('#navForm')) hideOmniSuggest();
+    });
+    window.addEventListener('resize', () => {
+      closePopovers();
+      hideOmniSuggest();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const anyPop = $$('.nd-pop').some((p) => !p.hidden);
+        if (anyPop) { closePopovers(); return; }
+        const bar = $('#findBar');
+        if (bar && !bar.hidden) { closeFindBar(); return; }
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = String(e.key || '').toLowerCase();
+      if (key === 'l') {
+        e.preventDefault();
+        const a = $('#address');
+        if (a) { a.focus(); a.select(); renderOmniSuggest(); }
+      } else if (key === 't' && !e.shiftKey) {
+        e.preventDefault();
+        makeNewTab();
+      } else if (key === 'f' && !e.shiftKey) {
+        e.preventDefault();
+        openFindBar();
+      } else if (key === 'd' && !e.shiftKey) {
+        e.preventDefault();
+        toggleBookmark();
+      } else if (key === '=' || key === '+') {
+        e.preventDefault();
+        zoomBy('in');
+      } else if (key === '-') {
+        e.preventDefault();
+        zoomBy('out');
+      } else if (key === '0') {
+        e.preventDefault();
+        zoomBy('reset');
+      } else if (key === 'p') {
+        e.preventDefault();
+        printCurrentPage();
+      }
+    });
+
+    updateScreenShareUI();
+    applyExtensions();
+    applyZoom();
   }
 
   /* ---------- profiles / tiers / settings ---------- */
@@ -3339,12 +4543,14 @@ function openProfiles() {
         <div class="settings-section">
           <div class="label">Extensions</div>
           <div class="extension-list" style="margin-top:8px">
-            ${Object.entries(ui.extensions).map(([key, value]) => `
+            ${allExtensions().map((e) => `
               <div class="extension">
-                <div class="grow"><strong>${key}</strong><span>Prototype registry — does not run in this build.</span></div>
-                <label class="switch"><input type="checkbox" data-extension="${key}" ${value ? 'checked' : ''}><span class="track"></span></label>
+                <div class="grow"><strong>${esc(e.name)}</strong><span>${esc(e.builtin ? e.desc : 'Site shortcut — opens ' + e.url + (e.match ? ' on pages matching ' + e.match : ''))}</span></div>
+                <label class="switch"><input type="checkbox" data-extension="${esc(e.id)}" ${e.on ? 'checked' : ''} aria-label="${esc(e.name)} on"><span class="track"></span></label>
               </div>`).join('')}
           </div>
+          <p class="tiny faint" style="margin-top:8px;line-height:1.6">Same registry as the puzzle button in the toolbar. Built-in NorthD extensions run inside the shell; Chrome Web Store extensions (.crx) cannot be installed or run here.</p>
+          <div class="field-row"><button class="btn btn-sm" id="settingsExtensionsBtn" type="button">Open extensions panel</button></div>
         </div>
 
         <div class="settings-section">
@@ -3505,9 +4711,10 @@ function openProfiles() {
     });
 
     backdrop.querySelectorAll('[data-extension]').forEach((input) => input.addEventListener('change', () => {
-      ui.extensions[input.dataset.extension] = input.checked;
-      saveUi();
+      setExtensionOn(input.dataset.extension, input.checked);
     }));
+    const extBtnSettings = backdrop.querySelector('#settingsExtensionsBtn');
+    if (extBtnSettings) extBtnSettings.addEventListener('click', () => { P.closeModal(); openExtensionsPanel(); });
 
     $('#changeTier', backdrop).addEventListener('click', () => {
       P.closeModal();
@@ -3520,7 +4727,10 @@ function openProfiles() {
     });
 
     $('#exportData', backdrop).addEventListener('click', () => {
-      P.download(`northd-${activeProfile().name.toLowerCase().replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ profile: activeProfile(), data, ui }, null, 2));
+      const exportName = `northd-${activeProfile().name.toLowerCase().replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`;
+      const exportBody = JSON.stringify({ profile: activeProfile(), data, ui }, null, 2);
+      P.download(exportName, exportBody);
+      recordDownload(exportName, 'about:profile', new Blob([exportBody]).size, 'profile');
       P.toast('Export downloaded.', 'ok');
     });
 
@@ -3639,6 +4849,13 @@ function openProfiles() {
     split: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>',
     sidebar: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></svg>',
     private: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><path d="M7 11h10l1.5 4H5.5z"/><path d="M10 15v4M14 15v4"/></svg>',
+    link: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>',
+    puzzle: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h4a1.5 1.5 0 0 1 1.5 1.5V7a2 2 0 1 0 4 0V6h1.5A1.5 1.5 0 0 1 21.5 7.5v4H20a2 2 0 1 0 0 4h1.5v4a1.5 1.5 0 0 1-1.5 1.5h-4V20a2 2 0 1 0-4 0v1H8a1.5 1.5 0 0 1-1.5-1.5v-4H5a2 2 0 1 1 0-4h1.5v-4A1.5 1.5 0 0 1 8 4z"/></svg>',
+    info: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>',
+    screen: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>',
+    share: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg>',
+    copy: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg>',
+    edit: '<svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 7.5l2 2"/></svg>',
   };
 
   function applyIcons() {
@@ -4959,6 +6176,7 @@ async function cloudSendVm(data) {
       al.download = 'northd-wallpaper-' + (ui.hero || 'backdrop') + '.png';
       al.href = cv.toDataURL('image/png');
       document.body.appendChild(al); al.click(); al.remove();
+      recordDownload(al.download, 'about:wallpaper', Math.round(al.href.length * 0.75), 'wallpaper');
       P.toast('Wallpaper saved.', 'ok');
     } catch (err) { P.toast('Could not save: ' + err.message, 'error'); }
   }
@@ -5362,6 +6580,7 @@ function bind() {
 
     $('#navForm').addEventListener('submit', (e) => {
       e.preventDefault();
+      hideOmniSuggest();
       navigate($('#address').value);
     });
     $('#ntSearchForm').addEventListener('submit', (e) => {
@@ -6297,8 +7516,10 @@ function bind() {
     if (adsBanner) {
       adsBanner.hidden = false;
       const close = document.getElementById('adsClose');
-      if (close) close.addEventListener('click', () => { adsBanner.hidden = true; });
+      if (close) close.addEventListener('click', () => { adsBanner.dataset.dismissed = 'true'; adsBanner.hidden = true; });
     }
+    initToolbar();
+    applyPageEffects();
     $('#address').focus();
 
     // Address bar easter egg

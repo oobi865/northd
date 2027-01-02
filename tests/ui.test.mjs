@@ -30,6 +30,53 @@ for (const id of ['toolClickgpt', 'toolVeyora', 'aiAppsBtn', 'quickForm', 'quick
 ok(html.includes('AhmadGPT'), 'home has AhmadGPT logo text');
 ok(html.includes('id="ntSearchForm"'), 'home search form present');
 
+// Toolbar contract + integration: verify the rendered controls have usable
+// semantics and that each action is connected to the behavior it advertises.
+const toolbar = html.match(/<div class="nd-tools"[\s\S]*?<\/div>/)?.[0] || '';
+const toolbarButtons = [...toolbar.matchAll(/<button\b([^>]*)>/g)].map((m) => m[1]);
+const toolbarIds = toolbarButtons.map((attrs) => attrs.match(/\bid="([^"]+)"/)?.[1]).filter(Boolean);
+const toolbarActions = ['urlLinkBtn', 'extBtn', 'pageInfoBtn', 'screenShareBtn', 'shareBtn', 'copyBtn', 'editBtn', 'zoomBtn', 'downloadsBtn'];
+ok(toolbarButtons.length === toolbarActions.length, `page-tools toolbar has ${toolbarActions.length} buttons (got ${toolbarButtons.length})`);
+ok(new Set(toolbarIds).size === toolbarIds.length && toolbarActions.every((id) => toolbarIds.includes(id)), 'page-tools toolbar ids are unique and complete');
+ok(toolbarButtons.every((attrs) => !/\btype="submit"/.test(attrs)) && toolbarButtons.some((attrs) => /\btype="button"/.test(attrs)), 'page-tools buttons are not submit controls');
+ok(toolbarButtons.every((attrs) => /\baria-label="[^"]+"/.test(attrs) || /\btitle="[^"]+"/.test(attrs)), 'page-tools buttons expose an accessible name');
+
+const functionBody = (name) => {
+  const start = app.indexOf(`function ${name}(`);
+  if (start < 0) return '';
+  const open = app.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < app.length; i++) {
+    if (app[i] === '{') depth++;
+    else if (app[i] === '}' && --depth === 0) return app.slice(open, i + 1);
+  }
+  return '';
+};
+const toolbarInit = functionBody('initToolbar');
+const toolbarBindings = {
+  urlLinkBtn: 'openUrlPopover', extBtn: 'openExtensionsPanel', pageInfoBtn: 'openPageInfo',
+  screenShareBtn: 'toggleScreenShare', shareBtn: 'shareCurrentPage', copyBtn: 'openCopyPopover',
+  editBtn: 'toggleEditMode', downloadsBtn: 'openDownloads', chromeMenuBtn: 'openChromeMenu',
+};
+for (const [id, handler] of Object.entries(toolbarBindings)) {
+  ok(new RegExp(`on\\('${id}',\\s*${handler}\\)`).test(toolbarInit), `toolbar #${id} invokes ${handler}`);
+}
+ok(/on\('zoomBtn',[\s\S]*?openPopover\(\$\('#zoomPopover'\)/.test(toolbarInit), 'zoom button opens the zoom controls');
+ok(/on\('copyLinkOpt',[\s\S]*?copyLink\(\)[\s\S]*?closePopovers/.test(toolbarInit), 'copy-link action copies then closes its popover');
+ok(/on\('editClose',[\s\S]*?closeEditMode\)/.test(toolbarInit) && /on\('editDownload',[\s\S]*?downloadEditedText/.test(toolbarInit), 'edit overlay actions close and download through their handlers');
+ok(/data-ext-open[\s\S]*?const tab = makeTab\(\);[\s\S]*?tabs\.push\(tab\);[\s\S]*?activeTabId = tab\.id;[\s\S]*?loadUrl\(tab, ext\.url\);[\s\S]*?const omni/.test(toolbarInit) && !/makeNewTab\(\);\s*loadUrl\(activeTab\(\), ext\.url\)/.test(toolbarInit), 'custom shortcut opens a new tab directly without an about:blank render');
+ok(/const path = typeof e\.composedPath === 'function' \? e\.composedPath\(\) : \[\][\s\S]*?if \(inside\) return;[\s\S]*?closePopovers\(\)/.test(toolbarInit), 'outside-click close uses composedPath after a popover re-render');
+ok(functionBody('openBookmarks').includes("querySelectorAll('[data-close]').forEach") && functionBody('openHistory').includes("querySelectorAll('[data-close]').forEach"), 'Bookmarks and History footers bind every Close button');
+ok(/recordDownload\(name, requestedUrl, new Blob\(\[text\]\)\.size, 'text', tab\.private\)/.test(functionBody('openReaderView')), 'reader download records the captured text with the source tab privacy');
+
+const quickBody = functionBody('handleQuick');
+ok(/switchSidebarTab\('clickgpt'\)/.test(quickBody) && /Commands run in ClickGPT/.test(quickBody), 'quick bar routes slash commands to ClickGPT');
+ok(/lite\.duckduckgo\.com\/lite/.test(quickBody) && /makeTab\(\{ url, title:/.test(quickBody) && /activateTab\(t\.id\)/.test(quickBody), 'quick bar turns searches into a new active tab');
+ok(/#toolClickgpt['\"]\)?\.addEventListener\('click',[\s\S]*?switchSidebarTab\('clickgpt'\)/.test(app), 'ClickGPT toolbar action opens its sidebar tab');
+ok(/#toolVeyora['\"]\)?\.addEventListener\('click',[\s\S]*?switchSidebarTab\('veyora'\)/.test(app), 'Veyora toolbar action opens its sidebar tab');
+ok(/#aiAppsBtn['\"]\)?\.addEventListener\('click',[\s\S]*?toggleAiPopover\(\$\('#aiAppsBtn'\)\)/.test(app), 'AI toolbar action toggles its popover and stops propagation');
+ok(/#quickForm['\"]\)?\.addEventListener\('submit',[\s\S]*?preventDefault\(\)[\s\S]*?handleQuick\(\$\('#quickInput'\)\.value\)/.test(app), 'quick form submits through handleQuick without navigating the document');
+
 // Settings backdrops + logo + render wiring in app.js
 ok(app.includes('id="settingsBackgrounds"'), 'settings has #settingsBackgrounds');
 ok(app.includes('id="logoInput"') && app.includes('id="logoReset"'), 'settings has logo controls');

@@ -30,18 +30,29 @@
       <button class="icon-btn" id="forwardBtn" title="Forward" data-icon="forward"></button>
       <button class="icon-btn" id="reloadBtn" title="Reload" data-icon="reload"></button>
       <form id="navForm" class="nd-address-form">
-        <span class="nd-globe">◌</span>
-        <input id="address" class="nd-address" placeholder="Search or enter address" autocomplete="off" spellcheck="false">
+        <span class="nd-globe" id="navSecurity" title="Connection">◌</span>
+        <input id="address" class="nd-address" placeholder="Search or enter address" autocomplete="off" spellcheck="false" aria-label="Address and search bar">
       </form>
+      <div class="nd-tools" role="toolbar" aria-label="Page tools">
+        <button class="icon-btn" id="urlLinkBtn" title="Page link — show, copy or open in a new tab" aria-label="Page link" data-icon="link"></button>
+        <button class="icon-btn" id="extBtn" title="Extensions" aria-label="Extensions" data-icon="puzzle"></button>
+        <button class="icon-btn" id="pageInfoBtn" title="Page info" aria-label="Page info" data-icon="info"></button>
+        <button class="icon-btn" id="screenShareBtn" title="Preview screen capture locally — not broadcast" aria-label="Preview screen capture" data-icon="screen"></button>
+        <button class="icon-btn" id="shareBtn" title="Share this page" aria-label="Share this page" data-icon="share"></button>
+        <button class="icon-btn" id="copyBtn" title="Copy link or page text" aria-label="Copy" data-icon="copy"></button>
+        <button class="icon-btn" id="editBtn" title="Edit page text" aria-label="Edit page text" data-icon="edit"></button>
+        <button class="nd-zoom-btn" id="zoomBtn" type="button" title="Zoom — Ctrl + / Ctrl - / Ctrl 0" aria-label="Zoom level: 100%">100%</button>
+        <button class="icon-btn" id="downloadsBtn" title="Downloads" aria-label="Downloads" data-icon="download"></button>
+      </div>
       <button class="icon-btn" id="bookmarkBtn" title="Bookmark this page" data-icon="bookmark"></button>
       <button class="nd-tier-pill" id="tierBtn" title="Experience tier">Free</button>
-      <a class="icon-btn" href="/website/" title="Downloads" target="_self" data-icon="download"></a>
       <button class="nd-tool" id="toolClickgpt" title="ClickGPT" type="button">GPT</button>
       <button class="nd-tool" id="toolVeyora" title="Veyora" type="button"><img class="nd-tool-logo" src="veyora-logo.svg" alt="" style="height:20px;width:20px;vertical-align:middle"></button>
       <button class="nd-tool nd-tool--ai" id="aiAppsBtn" title="AI apps" type="button">AI</button>
       <span class="nd-spacer"></span>
       <button class="nd-profile" id="profileBtn" title="Switch profile">◉ <span>Ahmad</span></button>
       <button class="icon-btn" id="settingsBtn" title="Settings" data-icon="settings"></button>
+      <button class="icon-btn" id="chromeMenuBtn" title="Tools — Chrome-style menu" aria-label="Tools menu" aria-haspopup="menu">⋮</button>
     </div>
 
     <form class="nd-quickbar" id="quickForm">
@@ -136,6 +147,39 @@
             </div>
           </div>
           <div class="nd-overlay-note" id="overlayNote" hidden>Sandboxed preview — logins, cookies and payments are not available.</div>
+          <div class="nd-screen-share" id="screenSharePanel" hidden>
+            <video id="screenShareVideo" autoplay muted playsinline></video>
+            <div class="nd-screen-share-meta"><span class="dot ok"></span><span id="screenShareState">Local preview only — not sent to anyone</span></div>
+            <button class="btn btn-sm btn-danger" id="screenShareStop" type="button">Stop sharing</button>
+          </div>
+          <div class="nd-findbar" id="findBar" hidden>
+            <div class="nd-findbar-row">
+              <input id="findInput" placeholder="Find in page" autocomplete="off" spellcheck="false" aria-label="Find in page">
+              <span class="nd-find-count" id="findCount">0/0</span>
+              <button class="icon-btn" id="findPrev" title="Previous match" aria-label="Previous match" type="button">↑</button>
+              <button class="icon-btn" id="findNext" title="Next match" aria-label="Next match" type="button">↓</button>
+              <button class="icon-btn" id="findClose" title="Close find bar" aria-label="Close find bar" data-icon="close"></button>
+            </div>
+            <div class="nd-find-snippet" id="findSnippet"></div>
+          </div>
+          <div class="nd-notes" id="notesOverlay" hidden>
+            <div class="nd-notes-head">
+              <strong>Page notes</strong>
+              <span class="tiny faint" id="notesState"></span>
+              <button class="icon-btn" id="notesClose" title="Hide notes" aria-label="Hide page notes" data-icon="close"></button>
+            </div>
+            <textarea id="notesText" placeholder="Notes for this page (saved in this browser)" spellcheck="false" aria-label="Page notes"></textarea>
+          </div>
+          <div class="nd-edit-overlay" id="editOverlay" hidden>
+            <div class="nd-edit-head">
+              <strong>Edit page text</strong>
+              <span class="tiny faint" id="editNote"></span>
+              <button class="btn btn-sm" id="editCopy" type="button">Copy</button>
+              <button class="btn btn-sm" id="editDownload" type="button">Download .txt</button>
+              <button class="btn btn-sm btn-primary" id="editClose" type="button">Done</button>
+            </div>
+            <textarea id="editText" spellcheck="false" aria-label="Editable page text"></textarea>
+          </div>
         </div>
 
         <div class="nd-split-pane" id="splitPane" hidden>
@@ -478,6 +522,91 @@
       <span id="statusLeft">New Tab</span>
       <span id="statusRight">Free · 0/20 requests this hour</span>
     </div>
+  </div>
+
+  <!-- NorthD toolbar popovers -->
+  <div class="nd-omni-suggest" id="omniSuggest" role="listbox" aria-label="Address suggestions" hidden></div>
+
+  <div class="nd-pop" id="urlPopover" role="dialog" aria-label="Page link" hidden>
+    <div class="nd-pop-title">Page link</div>
+    <input class="input" id="urlLinkText" readonly aria-label="Current page URL" placeholder="Open a page to get its link">
+    <div class="nd-pop-actions">
+      <button class="btn btn-sm btn-primary" id="urlLinkCopy" type="button">Copy link</button>
+      <button class="btn btn-sm" id="urlLinkOpen" type="button">Open in new tab</button>
+      <button class="btn btn-sm" id="urlLinkTitle" type="button">Copy title + link</button>
+    </div>
+    <div class="tiny faint" id="urlLinkNote"></div>
+  </div>
+
+  <div class="nd-pop" id="copyPopover" role="dialog" aria-label="Copy" hidden>
+    <div class="nd-pop-title">Copy</div>
+    <button class="nd-pop-item" id="copyLinkOpt" type="button">Copy link</button>
+    <button class="nd-pop-item" id="copyTitleOpt" type="button">Copy title + link</button>
+    <button class="nd-pop-item" id="copyTextOpt" type="button">Copy page text</button>
+    <button class="nd-pop-item" id="copySelectionOpt" type="button">Copy selected text</button>
+    <div class="tiny faint" id="copyNote">Text selected inside the sandboxed page cannot be read by the shell; use Copy page text instead.</div>
+  </div>
+
+  <div class="nd-pop" id="zoomPopover" role="dialog" aria-label="Zoom" hidden>
+    <div class="nd-pop-title">Zoom</div>
+    <div class="nd-zoom-row">
+      <button class="icon-btn" id="zoomOut" title="Zoom out (Ctrl -)" aria-label="Zoom out" type="button">−</button>
+      <span class="nd-zoom-value" id="zoomLevel">100%</span>
+      <button class="icon-btn" id="zoomIn" title="Zoom in (Ctrl +)" aria-label="Zoom in" type="button">＋</button>
+    </div>
+    <button class="btn btn-sm" id="zoomReset" type="button">Reset to 100%</button>
+    <div class="tiny faint" id="zoomNote">Saved for this site.</div>
+  </div>
+
+  <div class="nd-pop nd-ext-panel" id="extPanel" role="dialog" aria-label="Extensions" hidden>
+    <div class="nd-pop-title">Extensions <span class="badge muted" id="extCount">0 on</span></div>
+    <div class="nd-ext-list" id="extList"></div>
+    <div class="nd-ext-add">
+      <input class="input" id="extName" placeholder="Extension name" autocomplete="off" aria-label="Extension name">
+      <input class="input" id="extUrl" placeholder="https://example.com/tool" autocomplete="off" aria-label="Extension URL">
+      <input class="input" id="extMatch" placeholder="Match host (optional), e.g. github.com" autocomplete="off" aria-label="Match host">
+      <button class="btn btn-sm btn-primary" id="extAdd" type="button">Add extension</button>
+    </div>
+    <div class="tiny faint" id="extNote">Built-in NorthD extensions and site shortcuts are stored in this browser. Chrome Web Store extensions (.crx) cannot be installed or run here.</div>
+  </div>
+
+  <div class="nd-pop nd-menu" id="chromeMenu" role="menu" aria-label="Chrome tools" hidden>
+    <button class="nd-menu-item" id="cmNewTab" role="menuitem" type="button">New tab <kbd>Ctrl+T</kbd></button>
+    <button class="nd-menu-item" id="cmNewPrivate" role="menuitem" type="button">New private tab</button>
+    <button class="nd-menu-item" id="cmHistory" role="menuitem" type="button">History</button>
+    <button class="nd-menu-item" id="cmBookmarks" role="menuitem" type="button">Bookmarks</button>
+    <button class="nd-menu-item" id="cmDownloads" role="menuitem" type="button">Downloads</button>
+    <div class="nd-menu-sep"></div>
+    <div class="nd-menu-zoom">
+      <span>Zoom</span>
+      <button class="icon-btn" id="cmZoomOut" title="Zoom out" aria-label="Zoom out" type="button">−</button>
+      <span id="cmZoomLevel">100%</span>
+      <button class="icon-btn" id="cmZoomIn" title="Zoom in" aria-label="Zoom in" type="button">＋</button>
+      <button class="btn btn-sm" id="cmZoomReset" type="button">Reset</button>
+    </div>
+    <div class="nd-menu-sep"></div>
+    <button class="nd-menu-item" id="cmFind" role="menuitem" type="button">Find in page… <kbd>Ctrl+F</kbd></button>
+    <button class="nd-menu-item" id="cmPrint" role="menuitem" type="button">Print… <kbd>Ctrl+P</kbd></button>
+    <button class="nd-menu-item" id="cmTranslate" role="menuitem" type="button">Translate…</button>
+    <button class="nd-menu-item" id="cmFullscreen" role="menuitem" type="button">Full screen</button>
+    <div class="nd-menu-sep"></div>
+    <div class="nd-menu-label">Cast, save and share</div>
+    <button class="nd-menu-item" id="cmShare" role="menuitem" type="button">Share this page…</button>
+    <button class="nd-menu-item" id="cmShareScreen" role="menuitem" type="button">Share your screen…</button>
+    <button class="nd-menu-item" id="cmSaveText" role="menuitem" type="button">Save page text…</button>
+    <button class="nd-menu-item" id="cmCopyLink" role="menuitem" type="button">Copy link</button>
+    <div class="nd-menu-sep"></div>
+    <div class="nd-menu-label">More tools</div>
+    <button class="nd-menu-item" id="cmReader" role="menuitem" type="button">Reader view</button>
+    <button class="nd-menu-item" id="cmEdit" role="menuitem" type="button">Edit page text</button>
+    <button class="nd-menu-item" id="cmNotes" role="menuitem" type="button">Page notes</button>
+    <button class="nd-menu-item" id="cmSource" role="menuitem" type="button">View page source</button>
+    <button class="nd-menu-item" id="cmInfo" role="menuitem" type="button">Page info</button>
+    <button class="nd-menu-item" id="cmExtensions" role="menuitem" type="button">Extensions</button>
+    <div class="nd-menu-sep"></div>
+    <button class="nd-menu-item" id="cmSettings" role="menuitem" type="button">Settings</button>
+    <button class="nd-menu-item" id="cmHelp" role="menuitem" type="button">Help &amp; docs</button>
+    <div class="nd-menu-note">NorthD runs pages in a sandboxed frame. Chrome Web Store extensions, casting and DevTools are not available here; Translate opens Google Translate and the other page tools are NorthD's own.</div>
   </div>
 
   <div id="root"></div>

@@ -124,9 +124,22 @@ Implemented:
   speech synthesis in the device language and stops when a new run starts.
 - Split screen with its own address bar.
 - Theme presets (Liquid Blue, Midnight, Galaxy, Aqua, Gold, Cyber), custom accent, font, wallpaper upload (Pro/Ultra), animations, sidebar position, AI-generated themes (provider required).
-- Settings, profile switching, extension registry (UI only), export/clear data, limitations list.
+- Settings, profile switching, built-in tools and custom site-shortcut registry, export/clear data, limitations list.
 
-Not implemented in this build: a real browser engine/tab groups/sync, extension runtime, password manager, translation, AI Theme Store backend, form filling, full multi-agent workflows. Cloud-computer command execution is real (one-shot plus named PTY virtual machines) but runs on the machine hosting the NorthD server, not in the browser sandbox. Outgoing calls speak a fixed message (or run your `TWILIO_TWIML_URL` webhook); they do not hold a free-form live AI conversation by themselves.
+### NorthD toolbar
+
+The browser toolbar currently provides:
+
+- Back, forward, reload, an address/search bar with bookmark/history suggestions, page link actions, bookmarks, downloads, profiles, settings, and a Chrome-style tools menu.
+- Page tools for page information, sharing the current link, copying a link/title/page text, editing page text, per-site zoom, and a local screen preview. Zoom and the night filter apply to the main preview pane; split screen keeps its own view.
+- An Extensions panel with four built-in tools (NorthD banner hider & tracker warning, reader view, page notes, and a night filter) plus user-created **site shortcuts**. The banner hider hides NorthD's sponsored banner and warns about known tracker hosts; it does not block site ads or network requests. A custom entry stores a name, URL, and optional hostname match and opens that URL; it is not an extension runtime.
+- ClickGPT, Veyora, and the AI-app launcher directly in the toolbar, plus the separate quick search/command bar.
+
+The page area is a server-fetched, sandboxed iframe (`/api/view`) with an opaque origin. This can display pages that would otherwise reject embedding with `X-Frame-Options` or `frame-ancestors`, but it is not a full browser engine: the preview has no NorthD cookies, storage, login session, or payment access, and page content cannot read or control the NorthD shell. Text selected inside the frame cannot be read directly by the shell; use **Copy page text** when needed. Consequently NorthD cannot install or run Chrome Web Store extensions (`.crx`), inject arbitrary extension scripts, cast the page, or promise live editing of the original site. Reader view and edit mode may instead work with server-fetched page text or an editable copy.
+
+**Share your screen** is a local browser preview. It uses the browser's `getDisplayMedia` permission to show a selected screen or window in NorthD while the stream is active; it does not upload, relay, or remotely transmit the screen to NorthD's server or another device. It requires a browser that supports display capture on HTTPS or localhost, and the user can stop the preview at any time.
+
+Not implemented in this build: tab groups/sync, password manager, translation, AI Theme Store backend, form filling, full multi-agent workflows, and Chrome extension runtime support. Custom toolbar entries are URL shortcuts, not Chrome extensions. Cloud-computer command execution is real (one-shot plus named PTY virtual machines) but runs on the machine hosting the NorthD server, not in the browser sandbox. Outgoing calls speak a fixed message (or run your `TWILIO_TWIML_URL` webhook); they do not hold a free-form live AI conversation by themselves.
 
 ## Cloud computer
 
@@ -369,7 +382,7 @@ isolated workspace. `call_core.test.mjs` mocks Twilio's REST API and
 emails or credentials are needed. `cloud_core.test.mjs` exercises the saved
 cloud computer registry and workspace files in a temp directory.
 `veyora_ops_core.test.mjs` covers routines, skills and approvals. CI runs the
-same ten suites (774 checks).
+same ten suites (800 checks).
 
 ## Verification performed
 
